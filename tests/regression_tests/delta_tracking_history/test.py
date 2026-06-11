@@ -58,7 +58,7 @@ def model():
 
 
 @pytest.mark.parametrize("photon", [False, True])
-def test_lattice_checkerboard(model, photon):
+def test_lattice(model, photon):
     with change_directory(str(photon)):
         model.settings.photon_transport = photon
         if photon:

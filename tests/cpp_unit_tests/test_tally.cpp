@@ -1,6 +1,7 @@
 #include "openmc/capi.h"
 #include "openmc/particle.h"
 #include "openmc/settings.h"
+#include "openmc/tallies/filter_delayedgroupborn.h"
 #include "openmc/tallies/filter_energy.h"
 #include "openmc/tallies/filter_legendre.h"
 #include "openmc/tallies/filter_lifetime_moment.h"
@@ -758,4 +759,62 @@ TEST_CASE("Run-time lifetime moment tallies follow the estimator rules of "
       }
     }
   }
+}
+
+TEST_CASE("Delayed group born filter bins by the birth delayed group")
+{
+  auto* filter =
+    dynamic_cast<DelayedGroupBornFilter*>(Filter::create("delayedgroupborn"));
+  REQUIRE(filter);
+  REQUIRE(filter->type_str() == "delayedgroupborn");
+  REQUIRE(filter->type() == FilterType::DELAYED_GROUP_BORN);
+
+  // A filter without groups matches nothing
+  Particle p;
+  FilterMatch empty;
+  filter->get_all_bins(p, TallyEstimator::TRACKLENGTH, empty);
+  REQUIRE(empty.bins_.empty());
+
+  vector<int> groups {0, 2, 3};
+  filter->set_groups(groups);
+  REQUIRE(filter->n_bins() == 3);
+  REQUIRE(filter->text_label(0) == "Born Prompt");
+  REQUIRE(filter->text_label(2) == "Born from Delayed Group 3");
+
+  // Groups outside [0, MAX_DELAYED_GROUPS] and repeated groups are rejected,
+  // and the filter is left unchanged
+  vector<int> negative {0, -1};
+  vector<int> too_large {MAX_DELAYED_GROUPS + 1};
+  vector<int> repeated {1, 2, 1};
+  REQUIRE_THROWS_AS(filter->set_groups(negative), std::invalid_argument);
+  REQUIRE_THROWS_AS(filter->set_groups(too_large), std::invalid_argument);
+  REQUIRE_THROWS_AS(filter->set_groups(repeated), std::invalid_argument);
+  REQUIRE(filter->groups() == groups);
+  REQUIRE(filter->n_bins() == 3);
+
+  // The bin is given by the delayed group of the particle
+  for (int bin = 0; bin < 3; ++bin) {
+    p.delayed_group() = groups[bin];
+    FilterMatch match;
+    filter->get_all_bins(p, TallyEstimator::TRACKLENGTH, match);
+    REQUIRE(match.bins_ == vector<int> {bin});
+    REQUIRE(match.weights_ == vector<double> {1.0});
+  }
+
+  // A delayed group without a bin, or outside [0, MAX_DELAYED_GROUPS], is not
+  // matched
+  for (int g : {1, -1, MAX_DELAYED_GROUPS + 1}) {
+    p.delayed_group() = g;
+    FilterMatch no_match;
+    filter->get_all_bins(p, TallyEstimator::ANALOG, no_match);
+    REQUIRE(no_match.bins_.empty());
+  }
+
+  // A tally does not treat the filter as a delayed group filter, so the score
+  // restrictions of DelayedGroupFilter do not apply
+  Tally* tally = Tally::create();
+  tally->add_filter(filter);
+  REQUIRE(tally->delayedgroup_filter_ == C_NONE);
+  tally->set_scores({"nu-fission", "absorption"});
+  REQUIRE(tally->scores_.size() == 2);
 }

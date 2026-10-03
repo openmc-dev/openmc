@@ -151,6 +151,56 @@ example, for the variance of that time. The time ends at the fission event:
 for the delayed neutrons produced, the decay time of their precursors is not
 included.
 
+.. _usersguide_delayed_group_born:
+
+Events by Birth Delayed Group
+-----------------------------
+
+The :class:`openmc.DelayedGroupBornFilter` bins the events of a tally by the
+delayed group of the scoring particle: bin value 0 selects neutrons born
+prompt, and a value :math:`g \ge 1` selects delayed neutrons emitted by
+precursors of delayed group :math:`g`. A particle takes its delayed group from
+the source site that it was started from and keeps it along its history, and a
+neutron produced by an :math:`(n,xn)` reaction or by weight-window splitting
+takes the delayed group of the neutron that it comes from. In an eigenvalue
+calculation, the source sites are the fission sites banked in the previous
+generation, so the filter separates the contributions of the prompt neutrons
+from those of the delayed neutrons of each precursor group. The delayed group
+does not change along a history, so the filter works with any estimator and
+with any score except ``pulse-height``, which accepts only cell and energy
+filters. A filter that lists all groups, from 0 to the number of delayed groups
+in the data, has bins that add up to the tally without the filter.
+
+:class:`openmc.DelayedGroupFilter`, in contrast, bins the delayed neutrons
+*produced* in an event by their precursor group. The two filters can be
+combined. For example, the following tallies give the fission matrix between
+mesh elements separately for neutrons born prompt and from each delayed group,
+and the delayed production of each precursor group by each birth group::
+
+  born_group = openmc.DelayedGroupBornFilter([0, 1, 2, 3, 4, 5, 6])
+  born = openmc.MeshBornFilter(mesh)
+  where = openmc.MeshFilter(mesh)
+
+  tally = openmc.Tally(name='fission matrix by birth group')
+  tally.filters = [born_group, born, where]
+  tally.scores = ['nu-fission', 'prompt-nu-fission']
+
+  delayed = openmc.Tally(name='delayed production by birth group')
+  delayed.filters = [born_group, born, where,
+                     openmc.DelayedGroupFilter([1, 2, 3, 4, 5, 6])]
+  delayed.scores = ['delayed-nu-fission']
+
+.. note:: External source particles and secondary particles other than
+   neutrons, such as photons, count as born prompt (group 0): their sites
+   carry group 0, unless a source file gives another group. In a coupled
+   neutron-photon calculation, all photon, electron and positron
+   contributions are therefore in bin 0. Fission neutrons keep the delayed
+   group of their fission site, also when a fixed-source calculation
+   transports them as secondary particles or starts from a source file of
+   fission sites. The birth position and birth cell used by
+   :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`, in
+   contrast, are those of the collision or split that created a neutron.
+
 .. _usersguide_scores:
 
 ------

@@ -64,6 +64,14 @@ public:
   void calculate_sab_xs(int i_sab, double sab_frac, Particle& p);
 
   double nu(double E, EmissionMode mode, int group = 0) const;
+
+  //! Determine whether a delayed group has a delayed neutron product
+  //
+  //! \param[in] group  Delayed group index, starting at 1
+  //! \return Whether the product of the first fission reaction at index group
+  //!   exists and is a delayed neutron
+  bool has_delayed_group(int group) const;
+
   void calculate_elastic_xs(Particle& p) const;
 
   //! Determines the microscopic 0K elastic cross section at a trial relative

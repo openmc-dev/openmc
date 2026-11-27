@@ -337,7 +337,16 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
       runtime_group, "writing statepoints", time_statepoint.elapsed());
     close_group(runtime_group);
 
-    file_close(file_id);
+    const auto& control = settings::execution_control;
+    if (!control.stop_file.empty() || control.max_walltime > 0.0 ||
+        control.checkpoint_interval > 0.0 || control.keep_statepoints > 0) {
+      if (H5Fflush(file_id, H5F_SCOPE_LOCAL) < 0)
+        fatal_error("Failed to flush statepoint HDF5 file.");
+      if (H5Fclose(file_id) < 0)
+        fatal_error("Failed to close statepoint HDF5 file.");
+    } else {
+      file_close(file_id);
+    }
   }
 
 #ifdef PHDF5

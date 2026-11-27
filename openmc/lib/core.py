@@ -434,7 +434,7 @@ def next_batch():
     -------
     int
         Status after running a batch (0=normal, 1=reached maximum number of
-        batches, 2=tally triggers reached)
+        batches, 2=tally triggers reached, 3=external stop requested)
 
     """
     status = c_int()

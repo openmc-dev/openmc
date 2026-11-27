@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Mapping, MutableSequence, Sequence
 from enum import Enum
 import itertools
-from math import ceil
+from math import ceil, isfinite
 from numbers import Integral, Real
 from pathlib import Path
 import textwrap
@@ -110,6 +110,10 @@ class Settings:
         history-based parallelism.
 
         .. versionadded:: 0.12
+    execution_control : dict
+        Experimental execution controls for fresh fixed-source Monte Carlo runs.
+        Keys: stop_file (path), max_walltime (seconds), checkpoint_interval
+        (seconds), keep_statepoints (number; zero disables pruning).
     free_gas_threshold : float
         Energy multiplier (in units of :math:`kT`) below which the free gas
         scattering treatment is applied for elastic scattering. If not
@@ -472,6 +476,7 @@ class Settings:
 
         # Output options
         self._statepoint = {}
+        self._execution_control = {}
         self._sourcepoint = {}
 
         self._surf_source_read = {}
@@ -891,6 +896,32 @@ class Settings:
                 raise ValueError(f"Unknown key '{key}' encountered when "
                                  "setting sourcepoint options.")
         self._sourcepoint = sourcepoint
+
+    @property
+    def execution_control(self) -> dict:
+        return self._execution_control
+
+    @execution_control.setter
+    def execution_control(self, options: dict):
+        cv.check_type('execution_control', options, Mapping)
+        result = {}
+        for key, value in options.items():
+            if key == 'stop_file':
+                cv.check_type(key, value, (str, Path))
+                result[key] = str(value)
+            elif key in ('max_walltime', 'checkpoint_interval'):
+                cv.check_type(key, value, Real)
+                if isinstance(value, bool) or not isfinite(value) or value < 0:
+                    raise ValueError(f'{key} must be finite and nonnegative')
+                result[key] = float(value)
+            elif key == 'keep_statepoints':
+                cv.check_type(key, value, Integral)
+                if isinstance(value, bool) or not 0 <= value <= 2147483647:
+                    raise ValueError(f'{key} must be a nonnegative C++ int')
+                result[key] = int(value)
+            else:
+                raise ValueError(f'Unknown execution-control option: {key}')
+        self._execution_control = result
 
     @property
     def statepoint(self) -> dict:
@@ -2664,6 +2695,10 @@ class Settings:
         self._create_source_subelement(element, mesh_memo)
         self._create_output_subelement(element)
         self._create_statepoint_subelement(element)
+        if self.execution_control:
+            control = ET.SubElement(element, 'execution_control')
+            for key, value in self.execution_control.items():
+                ET.SubElement(control, key).text = str(value)
         self._create_sourcepoint_subelement(element)
         self._create_surf_source_read_subelement(element)
         self._create_surf_source_write_subelement(element)
@@ -2784,6 +2819,13 @@ class Settings:
         settings._volume_calcs_from_xml_element(elem)
         settings._output_from_xml_element(elem)
         settings._statepoint_from_xml_element(elem)
+        control = elem.find('execution_control')
+        if control is not None:
+            converters = {'stop_file': str, 'max_walltime': float,
+                          'checkpoint_interval': float, 'keep_statepoints': int}
+            settings.execution_control = {
+                child.tag: converters.get(child.tag, str)(child.text or '')
+                for child in control}
         settings._sourcepoint_from_xml_element(elem)
         settings._surf_source_read_from_xml_element(elem)
         settings._surf_source_write_from_xml_element(elem)

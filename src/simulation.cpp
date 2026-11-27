@@ -41,9 +41,143 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <deque>
+#include <filesystem>
 #include <numeric>
 #include <string>
+
+namespace openmc {
+namespace {
+using ExecutionClock = std::chrono::steady_clock;
+ExecutionClock::time_point execution_start;
+double next_checkpoint {0.0};
+bool external_stop {false};
+std::deque<std::filesystem::path> completed_statepoints;
+
+bool execution_control_enabled()
+{
+  const auto& c = settings::execution_control;
+  return !c.stop_file.empty() || c.max_walltime > 0.0 ||
+         c.checkpoint_interval > 0.0 || c.keep_statepoints > 0;
+}
+
+void initialize_execution_control()
+{
+  external_stop = false;
+  completed_statepoints.clear();
+  if (!execution_control_enabled())
+    return;
+  if (settings::run_mode != RunMode::FIXED_SOURCE ||
+      settings::solver_type != SolverType::MONTE_CARLO ||
+      !settings::reduce_tallies || settings::cmfd_run ||
+      settings::surf_source_write || settings::restart_run) {
+    fatal_error("Execution control currently supports fixed-source Monte Carlo "
+                "with batch tally reduction, without restart, CMFD or "
+                "surface-source writing.");
+  }
+  execution_start = ExecutionClock::now();
+  next_checkpoint = settings::execution_control.checkpoint_interval;
+}
+
+// Called after batch statistics and native tally triggers have been updated.
+void check_execution_control()
+{
+  if (!execution_control_enabled())
+    return;
+  const auto& c = settings::execution_control;
+  bool checkpoint = false;
+  if (mpi::master) {
+    const double elapsed =
+      std::chrono::duration<double>(ExecutionClock::now() - execution_start)
+        .count();
+    bool file_stop = false;
+    if (!c.stop_file.empty()) {
+      std::error_code ec;
+      file_stop = std::filesystem::exists(c.stop_file, ec);
+      if (ec)
+        fatal_error("Cannot inspect stop file: " + ec.message());
+    }
+    const bool time_stop = c.max_walltime > 0.0 && elapsed >= c.max_walltime;
+    external_stop = file_stop || time_stop;
+    if (file_stop)
+      write_message("Execution control: stop file detected.", 5);
+    if (time_stop)
+      write_message("Execution control: wall-time limit reached.", 5);
+    if (c.checkpoint_interval > 0.0 && elapsed >= next_checkpoint) {
+      checkpoint = true;
+      // Skip missed intervals rather than writing multiple identical files.
+      next_checkpoint = elapsed + c.checkpoint_interval -
+                        std::fmod(elapsed, c.checkpoint_interval);
+    }
+  }
+#ifdef OPENMC_MPI
+  MPI_Bcast(&external_stop, 1, MPI_C_BOOL, 0, mpi::intracomm);
+  MPI_Bcast(&checkpoint, 1, MPI_C_BOOL, 0, mpi::intracomm);
+#endif
+  if (external_stop || checkpoint || simulation::satisfy_triggers ||
+      simulation::current_batch >= settings::n_max_batches) {
+    settings::statepoint_batch.insert(simulation::current_batch);
+  }
+}
+
+// Publish only after the collective writer returns. Never prune before publish.
+void write_execution_statepoint()
+{
+  namespace fs = std::filesystem;
+  const int width = std::to_string(settings::n_max_batches).size();
+  const std::string filename = fmt::format("{0}statepoint.{1:0{2}}.h5",
+    settings::path_output, simulation::current_batch, width);
+  const std::string temporary =
+    (fs::path(filename).parent_path() /
+      ("." + fs::path(filename).filename().string() + ".partial.h5"))
+      .string();
+  if (mpi::master) {
+    std::error_code ec;
+    const bool exists = fs::exists(filename, ec);
+    if (ec || exists)
+      fatal_error(
+        "Execution control requires a new statepoint path: " + filename);
+    const bool partial_exists = fs::exists(temporary, ec);
+    if (ec || partial_exists)
+      fatal_error(
+        "Execution control requires a new temporary path: " + temporary);
+  }
+#ifdef OPENMC_MPI
+  MPI_Barrier(mpi::intracomm);
+#endif
+  bool write_source = false; // fixed-source only in this prototype
+  if (openmc_statepoint_write(temporary.c_str(), &write_source) != 0)
+    fatal_error("Execution control: statepoint writing failed.");
+#ifdef OPENMC_MPI
+  MPI_Barrier(mpi::intracomm);
+#endif
+  if (mpi::master) {
+    std::error_code ec;
+    fs::rename(temporary, filename, ec);
+    if (ec)
+      fatal_error("Cannot publish statepoint: " + ec.message());
+    write_message(5, "Published statepoint {}", filename);
+    const int keep = settings::execution_control.keep_statepoints;
+    if (keep > 0) {
+      completed_statepoints.emplace_back(filename);
+      while (completed_statepoints.size() > static_cast<size_t>(keep)) {
+        fs::remove(completed_statepoints.front(), ec);
+        if (ec) {
+          warning("Cannot remove old statepoint: " + ec.message());
+          break; // preserve results and retry at the next checkpoint
+        }
+        completed_statepoints.pop_front();
+      }
+    }
+  }
+#ifdef OPENMC_MPI
+  MPI_Barrier(mpi::intracomm);
+#endif
+}
+} // namespace
+} // namespace openmc
 
 //==============================================================================
 // C API functions
@@ -82,6 +216,8 @@ int openmc_simulation_init()
   // Skip if simulation has already been initialized
   if (simulation::initialized)
     return 0;
+
+  initialize_execution_control();
 
   // Initialize nuclear data (energy limits, log grid)
   if (settings::run_CE) {
@@ -301,6 +437,8 @@ int openmc_next_batch(int* status)
       *status = STATUS_EXIT_MAX_BATCH;
     } else if (simulation::satisfy_triggers) {
       *status = STATUS_EXIT_ON_TRIGGER;
+    } else if (external_stop) {
+      *status = STATUS_EXIT_EXTERNAL;
     } else {
       *status = STATUS_EXIT_NORMAL;
     }
@@ -550,12 +688,16 @@ void finalize_batch()
     settings::statepoint_batch.insert(simulation::current_batch);
   }
 
+  check_execution_control();
   // Write out state point if it's been specified for this batch and is not
   // a CMFD run instance
   if (contains(settings::statepoint_batch, simulation::current_batch) &&
       !settings::cmfd_run) {
-    if (contains(settings::sourcepoint_batch, simulation::current_batch) &&
-        settings::source_write && !settings::source_separate) {
+    if (execution_control_enabled()) {
+      write_execution_statepoint();
+    } else if (contains(
+                 settings::sourcepoint_batch, simulation::current_batch) &&
+               settings::source_write && !settings::source_separate) {
       bool b = (settings::run_mode == RunMode::EIGENVALUE);
       openmc_statepoint_write(nullptr, &b);
     } else {

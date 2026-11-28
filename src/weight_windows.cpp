@@ -13,6 +13,7 @@
 #include "openmc/hdf5_interface.h"
 #include "openmc/mesh.h"
 #include "openmc/message_passing.h"
+#include "openmc/mgxs_interface.h"
 #include "openmc/nuclide.h"
 #include "openmc/output.h"
 #include "openmc/particle.h"
@@ -853,6 +854,14 @@ WeightWindowsGenerator::WeightWindowsGenerator(pugi::xml_node node)
 void WeightWindowsGenerator::create_tally()
 {
   const auto& wws = variance_reduction::weight_windows[ww_idx_];
+  auto particle_type = wws->particle_type();
+  if (settings::solver_type == SolverType::RANDOM_RAY &&
+      particle_type != data::mg.particle_type_) {
+    fatal_error(fmt::format(
+      "Weight window generator particle type '{}' does not match the '{}' "
+      "MGXS library.",
+      particle_type.str(), data::mg.particle_type_.str()));
+  }
 
   // create a tally based on the WWG information
   Tally* ww_tally = Tally::create();
@@ -890,7 +899,6 @@ void WeightWindowsGenerator::create_tally()
   }
 
   // add a particle filter
-  auto particle_type = wws->particle_type();
   auto particle_filter = Filter::create("particle");
   auto pf = dynamic_cast<ParticleFilter*>(particle_filter);
   pf->set_particles({&particle_type, 1});

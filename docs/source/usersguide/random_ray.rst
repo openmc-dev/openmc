@@ -1078,9 +1078,9 @@ points of 1.0e-2 and 1.0e1.
 Photon Transport
 ~~~~~~~~~~~~~~~~
 
-The random ray solver supports forward fixed-source photon calculations. A
-continuous-energy photon model can be converted and run with the same workflow
-used for neutron models::
+The random ray solver supports forward and adjoint fixed-source photon
+calculations. A continuous-energy photon model can be converted and run with
+the same workflow used for neutron models::
 
   model.settings.run_mode = 'fixed source'
   model.settings.source = openmc.IndependentSource(..., particle='photon')
@@ -1095,10 +1095,13 @@ used for neutron models::
 
 The source and the multigroup library must both specify photons. The group
 structure should span the source spectrum and the secondary photon energies of
-interest, with its lower boundary consistent with the photon energy cutoff. Note
-that photon adjoint and coupled neutron--photon solves are not yet supported.
+interest, with its lower boundary consistent with the photon energy cutoff.
+For an adjoint calculation, set ``settings.random_ray['adjoint'] = True``.
+If you specify an adjoint source, set ``particle='photon'`` and use a discrete
+energy distribution within the library's group structure.
 See :ref:`methods_random_ray_photon` for the cross-section representation and
-angular approximation.
+angular approximation. Coupled neutron--photon solves are outside the scope of
+the single-particle multigroup library.
 
 .. _usersguide_vol_estimators:
 

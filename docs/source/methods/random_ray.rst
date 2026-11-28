@@ -1201,6 +1201,8 @@ continuous-energy model's atomic relaxation and electron treatment settings.
 Random ray uses the angle-integrated production matrix (the zeroth angular
 moment, P0) and treats outgoing photons as isotropic. This approximation can
 affect spatial flux profiles when Compton scattering is strongly forward-peaked.
+In adjoint mode, the solver transposes the production matrix, including the
+contributions from secondary photons.
 
 The photon ``absorption`` cross section describes removal of the incident
 photon. Absorption is tallied independently of production because an interaction

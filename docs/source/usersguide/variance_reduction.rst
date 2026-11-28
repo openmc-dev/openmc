@@ -154,6 +154,11 @@ random ray mode can be found in the :ref:`Random Ray User Guide <random_ray>`.
     assigning to ``model.settings.random_ray['source_region_meshes']``) and for
     weight window generation.
 
+For photon weight windows, use a fixed-source photon model and a photon
+multigroup library. Set ``particle_type='photon'`` when creating the
+:class:`~openmc.WeightWindowGenerator`. To generate energy-dependent windows,
+set ``energy_bounds`` to the multigroup edges or a subset of those edges.
+
 3. (Optional) If local variance reduction is desired in a fixed-source problem,  
    populate the :attr:`targets` attribute with an :class:`openmc.Tallies` 
    instance or an iterable of tally IDs indicating the tallies of interest for 

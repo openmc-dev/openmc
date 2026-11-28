@@ -40,6 +40,18 @@ void validate_random_ray_inputs()
       "Photon random ray transport is only supported in fixed-source mode.");
   }
 
+  for (const auto& generator : variance_reduction::weight_windows_generators) {
+    const auto& windows =
+      variance_reduction::weight_windows[generator->ww_idx_];
+    auto window_particle = windows->particle_type();
+    if (window_particle != particle_type) {
+      fatal_error(fmt::format(
+        "Weight window generator particle type '{}' does not match the '{}' "
+        "MGXS library.",
+        window_particle.str(), particle_type.str()));
+    }
+  }
+
   // Validate tallies
   ///////////////////////////////////////////////////////////////////
   for (auto& tally : model::tallies) {

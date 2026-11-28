@@ -495,7 +495,8 @@ class WeightWindowGenerator:
         energies in [eV] for a single bin. If no energy bins are provided, the
         maximum and minimum energy for the data available at runtime.
     particle_type : str or int or openmc.ParticleType
-        Particle type the weight windows apply to
+        Particle type the weight windows apply to. In random ray mode, use
+        the particle type specified by the multigroup cross-section library.
     method : {'magic', 'fw_cadis'}
         The weight window generation methodology applied during an update.
     targets : :class:`openmc.Tallies` or iterable of int

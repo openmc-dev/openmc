@@ -165,6 +165,16 @@ def test_mg_photon_fw_cadis(run_in_tmpdir):
                                rtol=1e-5)
 
 
+def test_mg_photon_fw_cadis_particle_mismatch(run_in_tmpdir):
+    model = _random_ray_model()
+    mesh = openmc.RegularMesh.from_domain(model.geometry, (1, 1, 1))
+    model.settings.weight_window_generators = openmc.WeightWindowGenerator(
+        mesh, method='fw_cadis',
+    )
+    with pytest.raises(RuntimeError, match='Weight window generator particle type'):
+        model.run(openmc_exec=config['exe'])
+
+
 def test_mg_photon_material_updates(run_in_tmpdir, mpi_intracomm):
     model = make_model()
     model.export_to_model_xml()

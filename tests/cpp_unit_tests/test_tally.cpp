@@ -810,6 +810,27 @@ TEST_CASE("Delayed group born filter bins by the birth delayed group")
     REQUIRE(no_match.bins_.empty());
   }
 
+  // The largest delayed group has a bin too. New groups replace the old ones,
+  // and the weight of the particle is left to the scoring.
+  vector<int> ends {MAX_DELAYED_GROUPS, 0};
+  filter->set_groups(ends);
+  REQUIRE(filter->n_bins() == 2);
+  REQUIRE(filter->text_label(0) ==
+          "Born from Delayed Group " + std::to_string(MAX_DELAYED_GROUPS));
+  REQUIRE(filter->text_label(1) == "Born Prompt");
+  p.wgt() = 0.5;
+  for (int bin = 0; bin < 2; ++bin) {
+    p.delayed_group() = ends[bin];
+    FilterMatch match;
+    filter->get_all_bins(p, TallyEstimator::COLLISION, match);
+    REQUIRE(match.bins_ == vector<int> {bin});
+    REQUIRE(match.weights_ == vector<double> {1.0});
+  }
+  p.delayed_group() = 2;
+  FilterMatch old_group;
+  filter->get_all_bins(p, TallyEstimator::COLLISION, old_group);
+  REQUIRE(old_group.bins_.empty());
+
   // A tally does not treat the filter as a delayed group filter, so the score
   // restrictions of DelayedGroupFilter do not apply
   Tally* tally = Tally::create();

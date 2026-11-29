@@ -40,6 +40,10 @@ group filter combined with the delayed group born filter gives the delayed
 production of each precursor group, beta_d times the production, for every
 birth group.
 
+The delayed group written to collision track and surface source files is the
+birth delayed group of the neutron too, so in this model it equals the energy
+group of every written site, for any random number sequence.
+
 """
 import numpy as np
 import openmc
@@ -308,3 +312,56 @@ def test_delayed_group_born_weight_window_split(tmp_path, run_mode):
         assert n_events > 2.0 * weight
 
         check_diagonal(sp)
+
+
+@pytest.mark.parametrize('run_mode', ['eigenvalue', 'fixed source'],
+                         ids=['eigenvalue', 'fixed-source'])
+def test_delayed_group_born_written_sites(tmp_path, run_mode):
+    """The delayed group of collision track and surface source sites is the
+    birth delayed group of the neutron.
+
+    A neutron stays in its birth energy group, so the delayed group of every
+    site written to the collision track file and to the surface source file
+    of the reflective faces of the box must equal the energy group of the
+    site. It would differ, for example, if multigroup fission site creation
+    set the delayed group of the neutron to that of the last site created.
+
+    """
+    model = make_model(tmp_path / 'mgxs.h5')
+    model.settings.run_mode = run_mode
+    model.settings.batches = 10
+    if run_mode == 'eigenvalue':
+        model.settings.inactive = 2
+    model.settings.particles = 2000
+    model.settings.source[0].space = openmc.stats.Box(
+        (-5.0, -5.0, -5.0), (5.0, 5.0, 5.0))
+    model.settings.collision_track = {'max_collisions': 20000}
+    model.settings.surf_source_write = {
+        'surface_ids': sorted(model.geometry.get_all_surfaces()),
+        'max_particles': 20000,
+    }
+    model.tallies = []
+    run_model(model, tmp_path)
+
+    # Multigroup sites have the mean energy of their group
+    edges = np.array(ENERGY_EDGES)
+    group_energy = 0.5 * (edges[:-1] + edges[1:])[::-1]
+
+    collisions = openmc.read_collision_track_file(
+        tmp_path / 'collision_track.h5')
+    crossings = openmc.read_source_file(
+        tmp_path / 'surface_source.h5').to_dataframe()
+    wrong = {}
+    for name, energy, delayed_group in (
+            ('collision track', collisions['E'], collisions['delayed_group']),
+            ('surface source', crossings['E'].to_numpy(),
+             crossings['delayed_group'].to_numpy())):
+        assert energy.size > 2000, name
+        assert np.all(np.isin(energy, group_energy)), name
+        group = np.argmax(energy[:, np.newaxis] == group_energy, axis=1)
+        assert set(group) == set(BORN_GROUPS), name
+        n_wrong = np.count_nonzero(delayed_group != group)
+        if n_wrong:
+            wrong[name] = f'{n_wrong} of {energy.size}'
+    assert not wrong, f'sites with a delayed group other than the birth ' \
+        f'group: {wrong}'

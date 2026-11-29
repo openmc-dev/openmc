@@ -334,6 +334,32 @@ def test_tabular():
     assert np.all(weights != 1.0)
 
 
+@pytest.mark.parametrize('interpolation, interior', [
+    ('histogram', [0.4, 0.4, 1.6]),
+    ('linear-linear', [0.64, 1.0, 1.6]),
+])
+def test_tabular_evaluate_array(interpolation, interior):
+    # Tabular.evaluate should accept arrays and agree with scalar evaluation,
+    # including points outside the tabulated range and on grid points
+    d = openmc.stats.Tabular([0.0, 0.5, 1.0], [0.4, 1.6, 0.8], interpolation)
+    np.testing.assert_allclose(d.evaluate([0.1, 0.25, 0.5]), interior)
+    np.testing.assert_allclose(d.evaluate([-1.0, -0.5]), 0.0)
+    x = np.array([-1.0, 0.0, 0.25, 0.5, 0.75, 1.0, 2.0])
+    expected = np.array([d.evaluate(xi) for xi in x])
+    np.testing.assert_allclose(d.evaluate(x), expected)
+    assert np.ndim(d.evaluate(0.25)) == 0
+
+    # A Tabular bias on a generic distribution goes through
+    # Univariate.sample(), which evaluates the bias on the whole sample array
+    bias = openmc.stats.Tabular(
+        [0.0, 0.5, 1.0], [0.4, 1.6, 0.0], interpolation='histogram')
+    dist = openmc.stats.Uniform(0.0, 1.0, bias=bias)
+    samples, weights = dist.sample(n_samples=1000, seed=1)
+    expected = np.array([dist.evaluate(s) / bias.evaluate(s) for s in samples])
+    np.testing.assert_allclose(weights, expected)
+    assert np.mean(weights) == pytest.approx(1.0, rel=0.05)
+
+
 def test_tabular_from_xml():
     x = np.array([0.0, 5.0, 7.0, 10.0])
     p = np.array([10.0, 20.0, 5.0, 6.0])

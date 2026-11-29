@@ -1709,25 +1709,31 @@ class Tabular(Univariate):
             return biased_sample, wgt
 
     def evaluate(self, x):
+        x_arr = np.asarray(x, dtype=float)
+        x_grid = np.asarray(self.x, dtype=float)
+        p = np.asarray(self.p, dtype=float)
+
         if self.interpolation == 'linear-linear':
-            i = np.searchsorted(self.x, x, side='left') - 1
-            if i < 0 or i >= len(self.p) - 1:
-                return 0.0
-            x0, x1 = self.x[i], self.x[i + 1]
-            p0, p1 = self.p[i], self.p[i + 1]
-            t = (x - x0) / (x1 - x0)
-            return (1 - t) * p0 + t * p1
+            i = np.searchsorted(x_grid, x_arr, side='left') - 1
+            valid = (i >= 0) & (i < len(p) - 1)
+            i = np.where(valid, i, 0)
+            x0, x1 = x_grid[i], x_grid[i + 1]
+            p0, p1 = p[i], p[i + 1]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                t = (x_arr - x0) / (x1 - x0)
+                result = np.where(valid, (1 - t) * p0 + t * p1, 0.0)
 
         elif self.interpolation == 'histogram':
-            i = np.searchsorted(self.x, x, side='right') - 1
-            if i < 0 or i >= len(self.p):
-                return 0.0
-            return self.p[i]
+            i = np.searchsorted(x_grid, x_arr, side='right') - 1
+            valid = (i >= 0) & (i < len(p))
+            result = np.where(valid, p[np.where(valid, i, 0)], 0.0)
 
         else:
             raise NotImplementedError('Can only evaluate tabular '
                                       'distributions using histogram '
                                       'or linear-linear interpolation.')
+
+        return result[()] if result.ndim == 0 else result
 
     def to_xml_element(self, element_name: str):
         """Return XML representation of the tabular distribution

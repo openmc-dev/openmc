@@ -317,17 +317,17 @@ def levelsymmetric_sn(N: int, mu1_sq: float = None):
     """
     if N < 2 or N % 2 != 0:
         raise ValueError(f"N must be a positive even integer, got {N}")
+    if N > 20:
+        raise ValueError(
+            f"Level-symmetric quadrature generation only supported for 2<=N<=20; got {N}")
     M = N // 2
 
     # lookup mu1_sq if not provided
     if mu1_sq is not None:
         if N == 2:
             if not np.isclose(mu1_sq, 1 / 3):
-                raise ValueError("For N=2, mu1_sq must equal 1/3 (got {mu1_sq}).")
+                raise ValueError(f"For N=2, mu1_sq must equal 1/3 (got {mu1_sq}).")
             mu = np.array([np.sqrt(1 / 3)])
-        elif N > 20:
-            raise ValueError(
-                f"Level-symmetric quadrature generation only supported for 2<=N<=20; got {N}")
         else:
             if not (0 < mu1_sq < 1 / 3):
                 raise ValueError(
@@ -372,19 +372,15 @@ def levelsymmetric_sn(N: int, mu1_sq: float = None):
             mu = np.sqrt(mu_sq)
 
     # generate the angles for 1 octant of unit sphere
-    octant_points = []
-    for l in range(0, M):
-        for m in range(0, M):
-            for n in range(0, M):
-                if l + m + n == (M + 1):
-                    octant_points.append((mu[l], mu[m], mu[n]))
-    octant_points = np.array(octant_points)
+    octant_points = np.array([
+        (mu[l], mu[m], mu[M - 1 - l - m])
+        for l in range(M)
+        for m in range(M - l)
+    ])
 
     # reflect into other octants
-    signs = list(product([1, -1], repeat=3))
-    all_points = np.array(
-        [pt * np.array(s) for pt in octant_points for s in signs]
-    )
+    signs = np.array(list(product([1, -1], repeat=3)))
+    all_points = (octant_points[:, None, :] * signs[None, :, :]).reshape(-1, 3)
 
     return all_points
 
@@ -590,7 +586,7 @@ def icosphere_sn(nu: int = 1, point_type: str = "centroids"):
         case "centroids" | "centroid" | "cent" | "cents":
             return_type = "cent"
         case _:
-            return ValueError(f"Unknown pointset type specified (got {point_type})")
+            raise ValueError(f"Unknown pointset type specified (got {point_type})")
 
     # vertices of base icosahedron
     phi = (1 + np.sqrt(5)) / 2

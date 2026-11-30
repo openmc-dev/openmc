@@ -1,6 +1,7 @@
 #ifndef OPENMC_RANDOM_RAY_FLAT_SOURCE_DOMAIN_H
 #define OPENMC_RANDOM_RAY_FLAT_SOURCE_DOMAIN_H
 
+#include "openmc/cell.h"
 #include "openmc/constants.h"
 #include "openmc/mesh.h"
 #include "openmc/openmp_interface.h"
@@ -12,6 +13,9 @@
 #include <unordered_set>
 
 namespace openmc {
+
+// Forward declarations
+class MeshFilter;
 
 // Avg. number of hits per batch to be defined as a "small" source region.
 constexpr double MIN_HITS_PER_BATCH {1.5};
@@ -122,8 +126,7 @@ public:
   int lookup_mesh_idx(int64_t sr) const;
   int lookup_angular_bin(Direction u) const;
   Direction angular_quadrature_direction(int a) const;
-  bool tally_angular_flux_applies(
-    int cell_idx, int material, int mesh_idx) const;
+  bool tally_angular_flux_applies(const GeometryState& gs, int material) const;
 
   //----------------------------------------------------------------------------
   // Static Data members
@@ -276,11 +279,14 @@ protected:
   // Private data members
   int negroups_; // Number of energy groups in simulation
   const UnitSpherePointset* angular_mesh_ {nullptr};
+  vector<double> angular_mesh_rotation_;
 
   vector<bool> tally_is_angular_;
   std::unordered_set<int32_t> angular_target_cells_;
   std::unordered_set<int32_t> angular_target_materials_;
-  std::unordered_set<int32_t> angular_target_spatial_meshes_;
+  std::unordered_set<CellInstance, CellInstanceHash>
+    angular_target_cell_instances_;
+  std::unordered_set<MeshFilter*> angular_target_spatial_mesh_filters_;
   bool tally_angular_flux_everywhere_ {false};
 
   double

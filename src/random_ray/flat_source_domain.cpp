@@ -15,9 +15,12 @@
 #include "openmc/simulation.h"
 #include "openmc/tallies/filter.h"
 #include "openmc/tallies/filter_cell.h"
+#include "openmc/tallies/filter_cell_instance.h"
+#include "openmc/tallies/filter_distribcell.h"
 #include "openmc/tallies/filter_material.h"
 #include "openmc/tallies/filter_mesh.h"
 #include "openmc/tallies/filter_meshangular.h"
+#include "openmc/tallies/filter_universe.h"
 #include "openmc/tallies/tally.h"
 #include "openmc/tallies/tally_scoring.h"
 #include "openmc/timer.h"
@@ -934,7 +937,9 @@ void FlatSourceDomain::initialize_angular_quadrature()
   tally_is_angular_.assign(model::tallies.size(), false);
   angular_target_cells_.clear();
   angular_target_materials_.clear();
-  angular_target_spatial_meshes_.clear();
+  angular_target_cell_instances_.clear();
+  angular_target_spatial_mesh_filters_.clear();
+  angular_mesh_rotation_.clear();
   tally_angular_flux_everywhere_ = false;
 
   for (int i_tally = 0; i_tally < model::tallies.size(); i_tally++) {
@@ -945,7 +950,8 @@ void FlatSourceDomain::initialize_angular_quadrature()
 
     vector<int32_t> tally_cells;
     vector<int32_t> tally_materials;
-    vector<int32_t> tally_meshes;
+    vector<CellInstance> tally_cell_instances;
+    vector<MeshFilter*> tally_mesh_filters;
 
     for (auto i_filt : tally.filters()) {
       Filter* filt = model::tally_filters[i_filt].get();
@@ -968,7 +974,16 @@ void FlatSourceDomain::initialize_angular_quadrature()
             "a Random Ray simulation must reference the same "
             "UnitSpherePointset mesh.");
         }
+        const auto& this_rotation = angular_filter->rotation();
+        if (angular_mesh_ && angular_mesh_rotation_ != this_rotation) {
+          fatal_error(
+            "Multiple distinct angular quadrature rotations found across "
+            "MeshAngularFilter tallies. All angularly-resolved tallies in "
+            "a Random Ray simulation must reference the same "
+            "UnitSpherePointset mesh and rotation.");
+        }
         angular_mesh_ = this_mesh;
+        angular_mesh_rotation_ = this_rotation;
         continue;
       }
 
@@ -985,7 +1000,20 @@ void FlatSourceDomain::initialize_angular_quadrature()
       } else if (auto* mesh_filter = dynamic_cast<MeshFilter*>(filt)) {
         // Already caught angular-type mesh filters; only spatial remain
         has_spatial_filter = true;
-        tally_meshes.push_back(mesh_filter->mesh());
+        tally_mesh_filters.push_back(mesh_filter);
+      } else if (auto* dc_filter = dynamic_cast<DistribcellFilter*>(filt)) {
+        has_spatial_filter = true;
+        tally_cells.push_back(dc_filter->cell());
+      } else if (auto* ci_filter = dynamic_cast<CellInstanceFilter*>(filt)) {
+        has_spatial_filter = true;
+        for (const auto& inst : ci_filter->cell_instances())
+          tally_cell_instances.push_back(inst);
+      } else if (auto* univ_filter = dynamic_cast<UniverseFilter*>(filt)) {
+        has_spatial_filter = true;
+        for (int32_t i_universe : univ_filter->universes()) {
+          for (int32_t i_cell : model::universes[i_universe]->cells_)
+            tally_cells.push_back(i_cell);
+        }
       }
     }
 
@@ -1005,8 +1033,11 @@ void FlatSourceDomain::initialize_angular_quadrature()
     for (int32_t m : tally_materials) {
       angular_target_materials_.insert(m);
     }
-    for (int32_t m : tally_meshes) {
-      angular_target_spatial_meshes_.insert(m);
+    for (MeshFilter* f : tally_mesh_filters) {
+      angular_target_spatial_mesh_filters_.insert(f);
+    }
+    for (CellInstance c : tally_cell_instances) {
+      angular_target_cell_instances_.insert(c);
     }
   }
 
@@ -1016,22 +1047,45 @@ void FlatSourceDomain::initialize_angular_quadrature()
 // Determines whether a source region with the given cell/material/mesh
 // should have angular flux tallied.
 bool FlatSourceDomain::tally_angular_flux_applies(
-  int cell_idx, int material, int mesh_idx) const
+  const GeometryState& gs, int material) const
 {
-  if (tally_angular_flux_everywhere_) {
+  if (!angular_mesh_)
+    return false; // if no angular tallies
+  if (tally_angular_flux_everywhere_)
     return true;
-  }
-  if (angular_target_cells_.count(cell_idx)) {
-    return true;
-  }
+
+  // search order for matching filters: material, cell, mesh, cell instance
   if (material != MATERIAL_VOID && angular_target_materials_.count(material)) {
     return true;
   }
-  if (mesh_idx != C_NONE && angular_target_spatial_meshes_.count(mesh_idx)) {
-    // will flag every source region this mesh applies to, whether or
-    // not the region actually falls in a bin
-    return true;
+  for (int i = 0; i < gs.n_coord(); i++) {
+    if (angular_target_cells_.count(gs.coord(i).cell()))
+      return true;
   }
+  if (!angular_target_spatial_mesh_filters_.empty()) {
+    for (const MeshFilter* f : angular_target_spatial_mesh_filters_) {
+      Position r = gs.r();
+      if (f->translated())
+        r -= f->translation();
+      if (f->rotated())
+        r = r.rotate(f->rotation());
+      if (model::meshes[f->mesh()]->get_bin(r) >= 0)
+        return true;
+    }
+  }
+  if (!angular_target_cell_instances_.empty()) {
+    if (angular_target_cell_instances_.count(
+          {gs.lowest_coord().cell(), gs.cell_instance()}))
+      return true;
+    // compute instance at each higher coordinate level
+    for (int i = 0; i < gs.n_coord() - 1; i++) {
+      int64_t c = gs.coord(i).cell();
+      if (angular_target_cell_instances_.count(
+            {c, cell_instance_at_level(gs, i)}))
+        return true;
+    }
+  }
+  // if no match found, angular flux tallying is not active here
   return false;
 }
 
@@ -1165,7 +1219,7 @@ void FlatSourceDomain::convert_source_regions_to_tallies(int64_t start_sr_id)
       // Now loop over angle-dependent tallies
       if (source_regions_.needs_angular_flux(sr)) {
         for (int a = 0; a < source_regions_.nangles(); a++) {
-          p.u() = angular_quadrature_direction(a);
+          p.u() = p.u_last() = angular_quadrature_direction(a);
 
           for (int i_tally = 0; i_tally < model::tallies.size(); i_tally++) {
             if (!tally_is_angular[i_tally])
@@ -2801,6 +2855,10 @@ SourceRegionHandle FlatSourceDomain::get_subdivided_source_region_handle(
   int material = cell.material(gs.cell_instance());
   int temp = 0;
 
+  // Determine whether to size the source region's angular flux array for
+  // tallying
+  bool needs_angular_flux = tally_angular_flux_applies(gs, material);
+
   // If material total XS is extremely low, just set it to void to avoid
   // problems with 1/Sigma_t
   if (material != MATERIAL_VOID) {
@@ -2816,11 +2874,6 @@ SourceRegionHandle FlatSourceDomain::get_subdivided_source_region_handle(
       }
     }
   }
-
-  // Determine whether to size the source region's angular flux array for
-  // tallying
-  bool needs_angular_flux =
-    tally_angular_flux_applies(gs_i_cell, material, mesh_idx);
 
   // Call the basic constructor for the source region and store in the parallel
   // map.
@@ -3043,6 +3096,9 @@ int FlatSourceDomain::lookup_angular_bin(Direction u) const
     // particle traveling in the forward direction Omega
     u = -u;
   }
+  if (!angular_mesh_rotation_.empty()) {
+    u = u.rotate(angular_mesh_rotation_);
+  }
   return angular_mesh_->get_bin(u);
 }
 
@@ -3051,7 +3107,11 @@ int FlatSourceDomain::lookup_angular_bin(Direction u) const
 // quadrature angles.
 Direction FlatSourceDomain::angular_quadrature_direction(int a) const
 {
-  return angular_mesh_->points_[a];
+  if (!angular_mesh_rotation_.empty()) {
+    return angular_mesh_->points_[a].inverse_rotate(angular_mesh_rotation_);
+  } else {
+    return angular_mesh_->points_[a];
+  }
 }
 
 } // namespace openmc

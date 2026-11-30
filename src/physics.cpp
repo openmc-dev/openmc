@@ -64,7 +64,15 @@ void collision(Particle& p)
     fatal_error("Unsupported particle PDG for collision sampling.");
   }
 
-  if (settings::weight_windows_on) {
+  // Kill particles below the energy cutoff before applying weight windows.
+  int type = p.type().transport_index();
+  if (type != C_NONE && p.E() < settings::energy_cutoff[type]) {
+    if (p.type().is_photon()) {
+      // Deposit the remaining photon energy locally.
+      p.E() = 0.0;
+    }
+    p.wgt() = 0.0;
+  } else if (settings::weight_windows_on) {
     auto [ww_found, ww] = search_weight_window(p);
     if (!ww_found && p.type() == ParticleType::neutron()) {
       // if the weight window is not valid, apply russian roulette for neutrons
@@ -74,16 +82,6 @@ void collision(Particle& p)
       // if collision checkpointing is on, apply weight window
       apply_weight_window(p, ww);
     }
-  }
-
-  // Kill particle if energy falls below cutoff; for photons, deposit the
-  // remaining energy locally
-  int type = p.type().transport_index();
-  if (type != C_NONE && p.E() < settings::energy_cutoff[type]) {
-    if (p.type().is_photon()) {
-      p.E() = 0.0;
-    }
-    p.wgt() = 0.0;
   }
 
   // Display information about collision

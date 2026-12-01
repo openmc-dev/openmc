@@ -2723,6 +2723,12 @@ void FlatSourceDomain::apply_meshes()
     if (mesh_domain_map_.find(mesh_id) == mesh_domain_map_.end())
       continue;
 
+    if (dynamic_cast<const AngularMesh*>(mesh)) {
+      fatal_error(fmt::format("Angular mesh {} cannot be used to subdivide "
+                              "random ray source regions.",
+        mesh_id));
+    }
+
     // Loop over domains associated with the mesh
     for (auto& domain : mesh_domain_map_[mesh_id]) {
       Source::DomainType domain_type = domain.first;

@@ -906,9 +906,18 @@ XDGMesh::XDGMesh(hid_t group) : UnstructuredMesh(group)
   initialize();
 }
 
-XDGMesh::XDGMesh(const std::string& filename, double length_multiplier)
+XDGMesh::XDGMesh(const std::string& filename, const std::string& library, double length_multiplier)
 {
   filename_ = filename;
+  if (library == "moab") {
+    mesh_library_ = xdg::MeshLibrary::MOAB;
+  } else if (library == "libmesh") {
+    mesh_library_ = xdg::MeshLibrary::LIBMESH;
+  } else {
+    fatal_error(fmt::format("Invalid mesh library specified: {}. "
+                            "Valid options are 'moab' and 'libmesh'.",
+      library));
+  }
   set_length_multiplier(length_multiplier);
   initialize();
 }

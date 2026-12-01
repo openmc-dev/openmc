@@ -75,14 +75,12 @@ def ids(params):
 @pytest.mark.parametrize("test_cases", test_cases, ids=ids)
 def test_unstructured_mesh_sampling(model, request, test_cases):
     # skip the test if the library is not enabled
-    if test_cases['library'] == 'moab' and not openmc.lib.feature_enabled('dagmc'):
-        pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
-
-    if test_cases['library'] == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
-        pytest.skip("LibMesh is not enabled in this build.")
-
     if test_cases['interface'] == 'xdg' and not openmc.lib.feature_enabled('xdg'):
         pytest.skip("XDG mesh interface not enabled in this build.")
+    elif test_cases['library'] == 'moab' and test_cases['interface'] != 'xdg' and not openmc.lib.feature_enabled('dagmc'):
+        pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
+    elif test_cases['library'] == 'libmesh' and test_cases['interface'] != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
+        pytest.skip("LibMesh is not enabled in this build.")
 
     # setup mesh source ###
     mesh_filename = UMESH_TETS
@@ -153,10 +151,16 @@ def test_unstructured_mesh_sampling(model, request, test_cases):
         assert((diff < 6*std_dev).sum() / diff.size >= 0.997)
 
 
-def test_strengths_size_failure(request, model):
+@pytest.mark.parametrize('interface', ('native', 'xdg'))
+def test_strengths_size_failure(request, model, interface):
+    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
+        pytest.skip('XDG mesh interface not enabled in this build.')
+    if interface == 'native' and not openmc.lib.feature_enabled('libmesh'):
+        pytest.skip('LibMesh not enabled in this build.')
     # setup mesh source ###
     mesh_filename = UMESH_TETS
     uscd_mesh = openmc.UnstructuredMesh(mesh_filename, 'libmesh')
+    uscd_mesh.interface = interface
 
     # intentionally incorrectly sized to trigger an error
     n_cells = len(model.geometry.get_all_cells())
@@ -170,7 +174,7 @@ def test_strengths_size_failure(request, model):
     model.settings.source = source
 
     # skip the test if unstructured mesh is not available
-    if not openmc.lib.feature_enabled('libmesh'):
+    if interface != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
         if openmc.lib.feature_enabled('dagmc'):
             source.space.mesh.library = 'moab'
         else:
@@ -186,18 +190,11 @@ def test_strengths_size_failure(request, model):
         openmc.run()
 
 
-def test_roundtrip(run_in_tmpdir, model, request):
-    if (
-        not openmc.lib.feature_enabled('libmesh')
-        and not openmc.lib.feature_enabled('dagmc')
-    ):
-        pytest.skip("Unstructured mesh is not enabled in this build.")
-
+@pytest.mark.parametrize('interface', ('native', 'xdg'))
+def test_roundtrip(run_in_tmpdir, model, request, interface):
     mesh_filename = UMESH_TETS
     ucd_mesh = openmc.UnstructuredMesh(mesh_filename, library='libmesh')
-
-    if not openmc.lib.feature_enabled('libmesh'):
-        ucd_mesh.library = 'moab'
+    ucd_mesh.interface = interface
 
     n_cells = len(model.geometry.get_all_cells())
 
@@ -215,6 +212,7 @@ def test_roundtrip(run_in_tmpdir, model, request):
     np.testing.assert_equal(space_out.strengths, space_in.strengths)
 
     assert space_in.mesh.id == space_out.mesh.id
+    assert space_in.mesh.interface == space_out.mesh.interface
     assert space_in.volume_normalized == space_out.volume_normalized
 
 

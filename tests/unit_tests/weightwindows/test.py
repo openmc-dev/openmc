@@ -350,12 +350,12 @@ def test_unstructured_mesh_applied_wws(request, run_in_tmpdir, library, interfac
     they aren't part of a tally or weight window generator
     """
 
-    if library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
-        pytest.skip('LibMesh not enabled in this build.')
-    if library == 'moab' and not openmc.lib.feature_enabled('dagmc'):
-        pytest.skip('DAGMC (and MOAB) mesh not enabled in this build.')
     if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
         pytest.skip('XDG mesh interface not enabled in this build.')
+    if library == 'libmesh' and interface != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
+        pytest.skip('LibMesh not enabled in this build.')
+    if library == 'moab' and interface != 'xdg' and not openmc.lib.feature_enabled('dagmc'):
+        pytest.skip('DAGMC (and MOAB) mesh not enabled in this build.')
 
     water = openmc.Material(name='water')
     water.add_nuclide('H1', 2.0)

@@ -52,8 +52,6 @@ struct SourceSite {
 
   // Extra attributes that don't show up in source written to file
   int parent_nuclide {-1};
-  int64_t parent_id;
-  int64_t progeny_id;
   int64_t penalty_id {-1};
   int64_t direct_id {-1};
   int64_t parent_id {0};
@@ -577,6 +575,7 @@ private:
   int last_direct_id_ = -1;
   std::vector<int> produced_photon_ids_;
   std::vector<int> produced_neutron_ids_;
+  int photon_rx_mt_ {0};
 
   vector<FilterMatch> filter_matches_;
 
@@ -784,6 +783,8 @@ public:
   int last_direct_id() const { return last_direct_id_; }
   const std::vector<int>& produced_photon_ids() const { return produced_photon_ids_; }
   const std::vector<int>& produced_neutron_ids() const { return produced_neutron_ids_; }
+  int& photon_rx_mt() { return photon_rx_mt_; }
+  const int& photon_rx_mt() const { return photon_rx_mt_; }
 
   int& fission_nuclide() { return fission_nuclide_; }
   const int& fission_nuclide() const { return fission_nuclide_; }

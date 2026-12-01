@@ -729,8 +729,6 @@ void Particle::event_revive_from_secondary(const SourceSite& site)
       for (int j = 0; j < n_coord(); ++j) {
         cell_last(j) = coord(j).cell();
       }
-      pht_secondary_particles();
-    }
       n_coord_last() = n_coord();
     }
     pht_secondary_particles();

@@ -1240,6 +1240,8 @@ void sample_secondary_photons(Particle& p, int i_nuclide)
 
     // Sample the outgoing energy and angle
     auto& rx = data::nuclides[i_nuclide]->reactions_[i_rx];
+    p.photon_rx_mt() = rx->mt_;
+
     double E;
     double mu;
     rx->products_[i_product].sample(p.E(), E, mu, p.current_seed());

@@ -959,23 +959,14 @@ void score_pprod_sensitivity(Particle& p)
       // get photon production for each reaction type
       
       double score;
-      double pyld;          
-      double rxn_xs;      
-      double tmp1;
-      
       switch (sens.sens_reaction) {  
       case SCORE_TOTAL:
         score = 1.0;
         break;
         
       case ELASTIC:
-        // if (p.event_mt() != ELASTIC) continue;         
-        pyld = get_photon_yield(sens.sens_nuclide, p, sens.sens_reaction);                          
-        if (p.neutron_xs(sens.sens_nuclide).elastic == CACHE_INVALID)
-          data::nuclides[sens.sens_nuclide]->calculate_elastic_xs(p);                 
-        rxn_xs = p.neutron_xs(sens.sens_nuclide).elastic;  
-        tmp1 = pyld/p.neutron_xs(sens.sens_nuclide).photon_prod;        
-        score = rxn_xs*tmp1;        
+        if (p.photon_rx_mt() != ELASTIC) continue;
+        score = 1.0;
         break; 
         
       case N_T:
@@ -990,19 +981,13 @@ void score_pprod_sensitivity(Particle& p)
       case N_4N:
       case N_NA:
       case N_NP: 
-        // if (p.event_mt() != sens.sens_reaction) continue;         
-        pyld = get_photon_yield(sens.sens_nuclide, p, sens.sens_reaction);                                  
-        rxn_xs = get_nuclide_xs_sens(p, sens.sens_nuclide, sens.sens_reaction);          
-        tmp1 = pyld/p.neutron_xs(sens.sens_nuclide).photon_prod;        
-        score = rxn_xs*tmp1;       
+        if (p.photon_rx_mt() != sens.sens_reaction) continue;
+        score = 1.0;
         break;      
         
       default:
-        // if (p.event_mt() != sens.sens_reaction) continue; 
-        pyld = get_photon_yield(sens.sens_nuclide, p, sens.sens_reaction); 
-        rxn_xs = get_nuclide_xs_sens(p, sens.sens_nuclide, sens.sens_reaction);  
-        tmp1 = pyld/p.neutron_xs(sens.sens_nuclide).photon_prod;
-        score = rxn_xs*tmp1;        
+        if (p.photon_rx_mt() != sens.sens_reaction) continue;
+        score = 1.0;
         break;
       }
       

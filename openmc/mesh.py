@@ -3712,9 +3712,8 @@ class UnitSpherePointset(AngularMesh):
     
     @points.setter
     def points(self, pts):
-        cv.check_type("unit vector pointset", pts, Iterable, Real)
-        pts = np.asarray(pts)
-        if pts.shape != (len(pts),3):
+        pts = np.asarray(pts, dtype=float)
+        if pts.ndim != 2 or pts.shape[1] != 3:
             raise ValueError(
                 "Unit vector array for UnitSpherePointset must have shape (N,3).")
         self._points = pts

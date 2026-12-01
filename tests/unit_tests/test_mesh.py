@@ -1439,10 +1439,14 @@ def test_unit_sphere_pointset_properties():
     assert mesh.axis_labels == ('element_index',)
     np.testing.assert_array_equal(mesh.lower_left, [-1.0, -1.0, -1.0])
     np.testing.assert_array_equal(mesh.upper_right, [1.0, 1.0, 1.0])
+    list_mesh = openmc.UnitSpherePointset(OCTAHEDRON.tolist())
+    np.testing.assert_array_equal(list_mesh.points, OCTAHEDRON)
 
     # points must be an (N, 3) array
     with pytest.raises(ValueError):
         openmc.UnitSpherePointset(np.ones((4, 2)))
+    with pytest.raises(ValueError):
+        openmc.UnitSpherePointset([[1.0, 0.0, 0.0], [0.0, 1.0]])
     with pytest.raises(ValueError):
         mesh.points = np.ones(6)
 

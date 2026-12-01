@@ -1339,3 +1339,9 @@ def test_icosphere_sn_aliases(alias, canonical):
 def test_icosphere_sn_invalid_point_type():
     with pytest.raises(ValueError):
         openmc.model.icosphere_sn(2, 'faces')
+
+
+@pytest.mark.parametrize('nu', [0, -1])
+def test_icosphere_sn_invalid_nu(nu):
+    with pytest.raises(ValueError):
+        openmc.model.icosphere_sn(nu)

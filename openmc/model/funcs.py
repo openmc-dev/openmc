@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from math import sqrt
+from numbers import Integral
 from itertools import product
 import numpy as np
 from operator import attrgetter
@@ -566,7 +567,8 @@ def icosphere_sn(nu: int = 1, point_type: str = "centroids"):
     Parameters
     ----------
     nu : int
-        Subdivision frequency
+        Subdivision frequency, a positive integer. A value of 1 returns the
+        points of the icosahedron itself.
     point_type: str
         Keyword specifying whether to return the vertices ("vertices", 
         "vertex", "vert" or "verts") or centroids ("centroids", "centroid", 
@@ -579,6 +581,11 @@ def icosphere_sn(nu: int = 1, point_type: str = "centroids"):
         "centroids"
 
     """
+    check_type('subdivision frequency', nu, Integral)
+    if nu < 1:
+        raise ValueError(
+            f"Subdivision frequency nu must be a positive integer, got {nu}")
+
     # check pointset type
     match point_type:
         case "vertices" | "vertex" | "vert" | "verts":

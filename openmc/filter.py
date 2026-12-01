@@ -926,7 +926,7 @@ class MeshFilter(Filter):
             raise TypeError(
                 "Angular mesh classes cannot be used with spatial MeshFilter classes."
             )
-        
+
         self._mesh = mesh
         if isinstance(mesh, openmc.UnstructuredMesh):
             if mesh.has_statepoint_data:

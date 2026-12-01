@@ -2694,8 +2694,8 @@ extern "C" int openmc_extend_meshes(
 
 //! Adds a new unstructured mesh to OpenMC with all supported properties
 extern "C" int openmc_add_unstructured_mesh(const char filename[],
-  const char library[], const char interface[], double length_multiplier, const char options[],
-  int32_t id, int32_t* index)
+  const char library[], const char interface[], double length_multiplier,
+  const char options[], int32_t id, int32_t* index)
 {
   std::string lib_name(library);
   std::string mesh_file(filename);
@@ -2716,13 +2716,14 @@ extern "C" int openmc_add_unstructured_mesh(const char filename[],
   }
 #else
   if (mesh_interface == "xdg") {
-    set_errmsg("XDG mesh interface requested but OpenMC was not built with XDG support.");
+    set_errmsg("XDG mesh interface requested but OpenMC was not built with XDG "
+               "support.");
     return OPENMC_E_INVALID_ARGUMENT;
   }
 #endif
 
 #ifdef OPENMC_DAGMC_ENABLED
-  if (!valid_lib &&lib_name == MOABMesh::mesh_lib_type) {
+  if (!valid_lib && lib_name == MOABMesh::mesh_lib_type) {
     model::meshes.push_back(
       make_unique<MOABMesh>(mesh_file, length_multiplier, mesh_options));
     valid_lib = true;
@@ -2730,7 +2731,7 @@ extern "C" int openmc_add_unstructured_mesh(const char filename[],
 #endif
 
 #ifdef OPENMC_LIBMESH_ENABLED
-  if (!valid_lib &&lib_name == LibMesh::mesh_lib_type) {
+  if (!valid_lib && lib_name == LibMesh::mesh_lib_type) {
     model::meshes.push_back(
       make_unique<LibMesh>(mesh_file, length_multiplier, mesh_options));
     valid_lib = true;
@@ -4126,7 +4127,7 @@ void LibMesh::set_score_data(const std::string& var_name,
   unsigned int std_dev_num = variable_map_.at(std_dev_name);
 
   for (auto it = m_->local_elements_begin(); it != m_->local_elements_end();
-       it++) {
+    it++) {
     if (!(*it)->active()) {
       continue;
     }

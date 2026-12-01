@@ -906,7 +906,8 @@ XDGMesh::XDGMesh(hid_t group) : UnstructuredMesh(group)
   initialize();
 }
 
-XDGMesh::XDGMesh(const std::string& filename, const std::string& library, double length_multiplier)
+XDGMesh::XDGMesh(const std::string& filename, const std::string& library,
+  double length_multiplier)
 {
   filename_ = filename;
   if (library == "moab") {

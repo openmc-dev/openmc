@@ -1203,7 +1203,7 @@ void FlatSourceDomain::convert_source_regions_to_tallies(int64_t start_sr_id)
             auto score_bin = tally.scores_[score];
             // If a valid tally, filter, and score combination has been found,
             // then add it to the list of tally tasks for this source element.
-            TallyTask task(i_tally, filter_index, score, score_bin);
+            TallyTask task(filter_index, i_tally, score, score_bin);
             source_regions_.tally_task(sr, g).push_back(task);
 
             // Also add this task to the list of volume tasks for this source
@@ -1236,7 +1236,7 @@ void FlatSourceDomain::convert_source_regions_to_tallies(int64_t start_sr_id)
 
               for (int score = 0; score < tally.scores_.size(); score++) {
                 auto score_bin = tally.scores_[score];
-                TallyTask task(i_tally, filter_index, score, score_bin, a);
+                TallyTask task(filter_index, i_tally, score, score_bin, a);
                 source_regions_.tally_task(sr, g).push_back(task);
                 source_regions_.volume_task(sr).insert(task);
               }

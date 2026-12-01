@@ -51,16 +51,16 @@ inline void hash_combine(size_t& seed, const size_t v)
 // source region and an OpenMC native tally bin that it should score to
 // every iteration.
 struct TallyTask {
-  int tally_idx;
   int64_t filter_idx;
+  int tally_idx;
   int score_idx;
   int score_type;
   // Angular quadrature bin index. Defaults to C_NONE for angle-independent,
   // scoring via the source region's scalar flux.
   int angle_bin {C_NONE};
-  TallyTask(int tally_idx, int64_t filter_idx, int score_idx, int score_type,
+  TallyTask(int64_t filter_idx, int tally_idx, int score_idx, int score_type,
     int angle_bin = C_NONE)
-    : tally_idx(tally_idx), filter_idx(filter_idx), score_idx(score_idx),
+    : filter_idx(filter_idx), tally_idx(tally_idx), score_idx(score_idx),
       score_type(score_type), angle_bin(angle_bin)
   {}
   TallyTask() = default;

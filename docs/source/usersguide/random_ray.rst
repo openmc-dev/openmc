@@ -1097,11 +1097,8 @@ The source and the multigroup library must both specify photons. The group
 structure should span the source spectrum and the secondary photon energies of
 interest, with its lower boundary consistent with the photon energy cutoff.
 For an adjoint calculation, set ``settings.random_ray['adjoint'] = True``.
-If you specify an adjoint source, set ``particle='photon'`` and use a discrete
-energy distribution within the library's group structure.
 See :ref:`methods_random_ray_photon` for the cross-section representation and
-angular approximation. Coupled neutron--photon solves are outside the scope of
-the single-particle multigroup library.
+angular approximation. Coupled neutron--photon solves are not yet supported.
 
 .. _usersguide_vol_estimators:
 

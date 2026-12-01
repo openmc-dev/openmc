@@ -499,6 +499,42 @@ double FlatSourceDomain::stabilized_flux(
   return (phi_new - D * phi_old) / (1.0 - D);
 }
 
+// Distributes an isotropic change in a region's scalar flux over its angular
+// flux bins, so that the bins continue to sum to the scalar flux. This is used
+// to carry the diagonal stabilization correction over to the angular flux.
+// Applying the stabilization formula to each bin individually instead, using
+// (phi / nangles) in place of psi_old, would bias the angular flux in regions 
+// where raw = phi_old. In such cases, we should instead leave the angular flux
+// unchanged as well.
+void FlatSourceDomain::shift_angular_flux(int64_t sr, int g, double delta)
+{
+  if (!source_regions_.needs_angular_flux(sr) || delta == 0.0) {
+    return;
+  }
+  double angular_delta = delta / source_regions_.nangles();
+  for (int a = 0; a < source_regions_.nangles(); a++) {
+    source_regions_.angular_flux_new(sr, g, a) += angular_delta;
+  }
+}
+
+// Applies the strict adaptive estimator's rescue to each angular flux bin,
+// rescaling the transport part of the bin by the given ratio of the volume
+// used to the batch volume and swapping in the batch-volume additive term.
+// As a result, the rescued angular bins should still sum to the rescued 
+// scalar flux.
+void FlatSourceDomain::rescue_angular_flux(int64_t sr, int g, double scale)
+{
+  if (!source_regions_.needs_angular_flux(sr)) {
+    return;
+  }
+  double additive_avg = angular_flux_additive_term(sr, g, false);
+  double additive_batch = angular_flux_additive_term(sr, g, true);
+  for (int a = 0; a < source_regions_.nangles(); a++) {
+    double& psi = source_regions_.angular_flux_new(sr, g, a);
+    psi = (psi - additive_avg) * scale + additive_batch;
+  }
+}
+
 void FlatSourceDomain::set_flux_to_old_flux(int64_t sr, int g)
 {
   source_regions_.scalar_flux_new(sr, g) =
@@ -522,8 +558,8 @@ void FlatSourceDomain::set_flux_to_source(int64_t sr, int g)
   source_regions_.scalar_flux_new(sr, g) = source_regions_.source(sr, g);
   if (source_regions_.needs_angular_flux(sr)) {
     // Divide source term evenly across angles
-    float source_term =
-      source_regions_.source(sr, g) / source_regions_.nangles();
+    double source_term =
+      source_regions_.scalar_flux_new(sr, g) / source_regions_.nangles();
     for (int a = 0; a < source_regions_.nangles(); a++) {
       source_regions_.angular_flux_new(sr, g, a) = source_term;
     }
@@ -734,7 +770,9 @@ int64_t FlatSourceDomain::add_source_to_scalar_flux()
         // volume, then stabilized.
         set_flux_to_flux_plus_source(sr, volume, use_naive_volume, g);
         double raw = source_regions_.scalar_flux_new(sr, g);
+        double angular_sum = raw;
         double phi = stabilized_flux(sr, g, raw);
+        bool group_floored = false;
         // The strict adaptive estimator applies a per-batch fixup to
         // negative flux iterates, assessed on the stabilized value. First
         // the flux is rescued by rescaling the transport term from the
@@ -749,19 +787,36 @@ int64_t FlatSourceDomain::add_source_to_scalar_flux()
         // (one-sided clip) bias, which is why the strict estimator is not
         // the standard-solve default. Linear-source flux moments are left
         // untouched, as demoted and hit-starved regions already fall back to
-        // flat shapes.
+        // flat shapes. Angular flux bins are rescued bin by bin, and floored
+        // to the isotropic share of the previous scalar iterate, as the
+        // previous angular iterate is not stored.
         if (is_strict && phi < 0.0) {
           if (volume != volume_iteration) {
             double rescued = (raw - flux_additive_term(sr, g, false)) *
                                (volume / volume_iteration) +
                              flux_additive_term(sr, g, true);
+            rescue_angular_flux(sr, g, volume / volume_iteration);
+            angular_sum = rescued;
             phi = stabilized_flux(sr, g, rescued);
             region_rescued = true;
           }
           if (phi < 0.0) {
             phi = source_regions_.scalar_flux_old(sr, g);
             region_floored = true;
+            group_floored = true;
           }
+        }
+        // If the final scalar flux was floored, set angular flux to 
+        // phi/nangles.
+        if (group_floored) {
+          if (source_regions_.needs_angular_flux(sr)) {
+            double isotropic_flux = phi / source_regions_.nangles();
+            for (int a = 0; a < source_regions_.nangles(); a++) {
+              source_regions_.angular_flux_new(sr, g, a) = isotropic_flux;
+            }
+          }
+        } else {
+          shift_angular_flux(sr, g, phi - angular_sum);
         }
         source_regions_.scalar_flux_new(sr, g) = phi;
       } else if (volume_simulation_avg > 0.0) {
@@ -773,13 +828,17 @@ int64_t FlatSourceDomain::add_source_to_scalar_flux()
         } else {
           set_flux_to_source(sr, g);
         }
-        source_regions_.scalar_flux_new(sr, g) =
-          stabilized_flux(sr, g, source_regions_.scalar_flux_new(sr, g));
+        double before = source_regions_.scalar_flux_new(sr, g);
+        double phi = stabilized_flux(sr, g, before);
+        shift_angular_flux(sr, g, phi - before);
+        source_regions_.scalar_flux_new(sr, g) = phi;
       } else {
         // Never hit: the iterate stays at its reset value, stabilized like
         // every other element.
-        source_regions_.scalar_flux_new(sr, g) =
-          stabilized_flux(sr, g, source_regions_.scalar_flux_new(sr, g));
+        double before = source_regions_.scalar_flux_new(sr, g);
+        double phi = stabilized_flux(sr, g, before);
+        shift_angular_flux(sr, g, phi - before);
+        source_regions_.scalar_flux_new(sr, g) = phi;
       }
       // Halt if NaN implosion is detected
       if (!std::isfinite(source_regions_.scalar_flux_new(sr, g))) {

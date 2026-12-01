@@ -262,6 +262,8 @@ protected:
   virtual double flux_additive_term(int64_t sr, int g, bool batch_volume) const;
   double angular_flux_additive_term(int64_t sr, int g, bool batch_volume) const;
   double stabilized_flux(int64_t sr, int g, double phi_new) const;
+  void shift_angular_flux(int64_t sr, int g, double delta);
+  void rescue_angular_flux(int64_t sr, int g, double scale);
 
   //! Adaptive-estimator "strong source" test. Returns true if, in any group,
   //! the region's reduced source q/Sigma_t is negative (with a non-negative

@@ -34,7 +34,8 @@ public:
   XDGMesh() = default;
   XDGMesh(pugi::xml_node node);
   XDGMesh(hid_t group);
-  XDGMesh(const std::string& filename, const std::string& library, double length_multiplier = 1.0);
+  XDGMesh(const std::string& filename, const std::string& library,
+    double length_multiplier = 1.0);
   XDGMesh(
     std::shared_ptr<xdg::XDG> external_xdg, double length_multiplier = 1.0);
 

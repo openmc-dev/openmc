@@ -1,5 +1,6 @@
 from math import pi
 from pathlib import Path
+import itertools
 import os
 
 import numpy as np
@@ -1241,3 +1242,100 @@ def test_convert_to_multigroup_materials_from_geometry(run_in_tmpdir):
     model.convert_to_multigroup(
         method='stochastic_slab', mgxs_path='mgxs.h5')
     assert [m.id for m in model.materials] == ids
+
+
+def _assert_valid_pointset(points, n_points):
+    """Check the shape, unit norms, and distinctness of a direction set"""
+    assert points.shape == (n_points, 3)
+    np.testing.assert_allclose(np.linalg.norm(points, axis=1), 1.0)
+    assert len(np.unique(points.round(10), axis=0)) == n_points
+
+
+def _is_closed_under(points, transforms):
+    """Whether every transformed point is also a member of the set"""
+    members = {tuple(p) for p in points.round(10)}
+    return all(tuple(t(p).round(10)) in members
+               for p in points for t in transforms)
+
+
+_SIGN_FLIPS = [lambda p, s=np.array(s): p * s
+               for s in itertools.product((1.0, -1.0), repeat=3)]
+_PERMUTATIONS = [lambda p, perm=list(perm): p[perm]
+                 for perm in itertools.permutations(range(3))]
+
+
+@pytest.mark.parametrize('N', [2, 4, 6, 8, 12, 16, 20])
+def test_levelsymmetric_sn(N):
+    points = openmc.model.levelsymmetric_sn(N)
+    _assert_valid_pointset(points, N * (N + 2))
+
+    # Check the set is invariant under every reflection and axis permutation
+    assert _is_closed_under(points, _SIGN_FLIPS)
+    assert _is_closed_under(points, _PERMUTATIONS)
+
+    # Check there are N/2 distinct direction cosine magnitudes, whose squares 
+    # are equally spaced
+    levels = np.unique(np.abs(points).round(10))
+    assert len(levels) == N // 2
+    if N > 4:
+        np.testing.assert_allclose(np.diff(levels**2), np.diff(levels**2)[0])
+
+
+def test_levelsymmetric_sn_values():
+    # S2 consists of the eight octant diagonals
+    points = openmc.model.levelsymmetric_sn(2)
+    expected = np.array(list(itertools.product((1.0, -1.0), repeat=3)))
+    expected /= np.sqrt(3.0)
+    assert {tuple(p) for p in points.round(10)} == \
+        {tuple(p) for p in expected.round(10)}
+
+    # A user-specified first cosine sets the lowest level
+    points = openmc.model.levelsymmetric_sn(4, mu1_sq=0.2)
+    assert np.abs(points).min() == pytest.approx(np.sqrt(0.2))
+
+
+@pytest.mark.parametrize('N, mu1_sq', [(0, None), (3, None), (22, None),
+                                       (2, 0.2), (4, 0.0), (4, 0.4)])
+def test_levelsymmetric_sn_invalid(N, mu1_sq):
+    with pytest.raises(ValueError):
+        openmc.model.levelsymmetric_sn(N, mu1_sq)
+
+
+@pytest.mark.parametrize('N', [4, 6, 8, 12])
+def test_tcl_sn(N):
+    points = openmc.model.tcl_sn(N)
+    _assert_valid_pointset(points, N * (N + 2))
+    # Check the set is invariant under every reflection
+    assert _is_closed_under(points, _SIGN_FLIPS)
+
+
+@pytest.mark.parametrize('N', [2, 5])
+def test_tcl_sn_invalid(N):
+    with pytest.raises(ValueError):
+        openmc.model.tcl_sn(N)
+
+
+@pytest.mark.parametrize('nu', [1, 2, 3])
+@pytest.mark.parametrize('point_type, n_points', [
+    ('centroids', lambda nu: 20 * nu**2),
+    ('vertices', lambda nu: 10 * nu**2 + 2),
+])
+def test_icosphere_sn(nu, point_type, n_points):
+    points = openmc.model.icosphere_sn(nu, point_type)
+    _assert_valid_pointset(points, n_points(nu))
+    # Check the icosahedron is invariant under every reflection
+    assert _is_closed_under(points, _SIGN_FLIPS)
+
+
+@pytest.mark.parametrize('alias, canonical', [
+    ('centroid', 'centroids'), ('cent', 'centroids'), ('cents', 'centroids'),
+    ('vertex', 'vertices'), ('vert', 'vertices'), ('verts', 'vertices'),
+])
+def test_icosphere_sn_aliases(alias, canonical):
+    np.testing.assert_array_equal(openmc.model.icosphere_sn(2, alias),
+                                  openmc.model.icosphere_sn(2, canonical))
+
+
+def test_icosphere_sn_invalid_point_type():
+    with pytest.raises(ValueError):
+        openmc.model.icosphere_sn(2, 'faces')

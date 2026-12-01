@@ -1420,3 +1420,86 @@ def test_SphericalMesh_get_indices_at_coords():
     assert result[0] == 1  # r=6 in second bin [5, 10]
     assert result[1] == 1  # theta=arccos(1/sqrt(3))~0.955, in (pi/4, pi/2)
     assert result[2] == 0  # phi=pi/4, in [0, pi/2)
+
+
+# Six axis directions, used as a small angular mesh
+OCTAHEDRON = np.array([
+    [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0], [0.0, -1.0, 0.0],
+    [0.0, 0.0, 1.0], [0.0, 0.0, -1.0],
+])
+
+
+def test_unit_sphere_pointset_properties():
+    mesh = openmc.UnitSpherePointset(OCTAHEDRON)
+    assert isinstance(mesh, openmc.AngularMesh)
+    assert mesh.n_elements == 6
+    assert mesh.dimension == (6,)
+    assert mesh.indices == [(i,) for i in range(6)]
+    assert mesh.axis_labels == ('element_index',)
+    np.testing.assert_array_equal(mesh.lower_left, [-1.0, -1.0, -1.0])
+    np.testing.assert_array_equal(mesh.upper_right, [1.0, 1.0, 1.0])
+
+    # points must be an (N, 3) array
+    with pytest.raises(ValueError):
+        openmc.UnitSpherePointset(np.ones((4, 2)))
+    with pytest.raises(ValueError):
+        mesh.points = np.ones(6)
+
+
+def test_unit_sphere_pointset_xml_roundtrip(run_in_tmpdir):
+    mesh = openmc.UnitSpherePointset(OCTAHEDRON, name='pointset')
+    elem = mesh.to_xml_element()
+    assert elem.get('type') == 'angular_pointset'
+
+    new_mesh = openmc.MeshBase.from_xml_element(elem)
+    assert isinstance(new_mesh, openmc.UnitSpherePointset)
+    assert new_mesh.id == mesh.id
+    assert new_mesh.name == 'pointset'
+    np.testing.assert_allclose(new_mesh.points, OCTAHEDRON)
+
+    tally = openmc.Tally()
+    tally.filters = [openmc.MeshAngularFilter(mesh)]
+    tally.scores = ['flux']
+    openmc.Tallies([tally]).export_to_xml()
+    xml_tallies = openmc.Tallies.from_xml()
+    xml_mesh = xml_tallies[0].find_filter(openmc.MeshAngularFilter).mesh
+    assert isinstance(xml_mesh, openmc.UnitSpherePointset)
+    assert xml_mesh.name == 'pointset'
+    np.testing.assert_allclose(xml_mesh.points, OCTAHEDRON)
+
+
+def test_unit_sphere_pointset_hdf5_roundtrip(run_in_tmpdir):
+    # run the multigroup three-region cube example in Monte Carlo mode
+    openmc.reset_auto_ids()
+    model = openmc.examples.random_ray_three_region_cube()
+    model.settings.random_ray = {}
+    model.settings.inactive = 0
+    model.settings.batches = 2
+    model.settings.particles = 100
+    model.settings.source[0].space = openmc.stats.Box(
+        (0.0, 0.0, 0.0), (5.0, 5.0, 5.0))
+
+    points = openmc.model.icosphere_sn(2)
+    mesh = openmc.UnitSpherePointset(points, name='icosphere')
+    tally = openmc.Tally()
+    tally.filters = [openmc.MeshAngularFilter(mesh)]
+    tally.scores = ['flux']
+    model.tallies = [tally]
+    sp_path = model.run()
+
+    with openmc.StatePoint(sp_path) as sp:
+        sp_mesh = sp.meshes[mesh.id]
+        assert isinstance(sp_mesh, openmc.UnitSpherePointset)
+        assert sp_mesh.name == 'icosphere'
+        np.testing.assert_allclose(sp_mesh.points, points)
+
+
+def test_angular_mesh_material_methods_raise():
+    """Material homogenization and volumes are undefined over directions"""
+    mesh = openmc.UnitSpherePointset(OCTAHEDRON)
+    model = openmc.Model()
+    with pytest.raises(NotImplementedError):
+        mesh.get_homogenized_materials(model)
+    with pytest.raises(NotImplementedError):
+        mesh.material_volumes(model)

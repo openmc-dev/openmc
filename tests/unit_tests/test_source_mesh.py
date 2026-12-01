@@ -479,3 +479,16 @@ def test_mesh_spatial(run_in_tmpdir, mesh_type):
     bbox = mesh.bounding_box
     for site in sites:
         assert site.r in bbox
+
+
+def test_mesh_source_rejects_angular_mesh():
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    sources = [openmc.IndependentSource() for _ in range(3)]
+    with pytest.raises(TypeError):
+        openmc.MeshSource(angular_mesh, sources)
+
+
+def test_mesh_spatial_rejects_angular_mesh():
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    with pytest.raises(TypeError):
+        openmc.stats.MeshSpatial(angular_mesh)

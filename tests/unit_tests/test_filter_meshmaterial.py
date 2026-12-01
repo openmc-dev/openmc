@@ -1,5 +1,6 @@
 import numpy as np
 import openmc
+import pytest
 from pytest import approx
 
 
@@ -64,3 +65,11 @@ def test_filter_mesh_material(run_in_tmpdir):
 
     # Make sure get_pandas_dataframe method works
     mesh_material_tally.get_pandas_dataframe()
+
+
+def test_filter_mesh_material_rejects_angular_mesh():
+    """MeshMaterialFilter should reject non-spatial meshes"""
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    mat = openmc.Material()
+    with pytest.raises(TypeError):
+        openmc.MeshMaterialFilter(angular_mesh, [(0, mat)])

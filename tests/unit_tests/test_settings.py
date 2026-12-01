@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import h5py
+import numpy as np
 import pytest
 
 import openmc
@@ -248,3 +249,13 @@ def test_properties_file_load(tmp_path, mpi_intracomm):
             assert mat.get_density('atom/b-cm') == pytest.approx(
                 orig_density * density_factor, rel=1e-5
             )
+
+
+def test_random_ray_source_region_meshes_reject_angular_mesh():
+    """Source region meshes should reject non-spatial meshes"""
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    s = openmc.Settings()
+    with pytest.raises(TypeError):
+        s.random_ray = {
+            'source_region_meshes': [(angular_mesh, [openmc.Material()])]
+        }

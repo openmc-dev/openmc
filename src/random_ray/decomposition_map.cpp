@@ -11,7 +11,10 @@
 #include "openmc/simulation.h"
 #include "openmc/timer.h"
 #include "openmc/vector.h"
+#include <algorithm>
+#include <cstring>
 #include <numeric>
+#include <utility>
 
 #ifdef OPENMC_MPI
 
@@ -58,6 +61,12 @@ void DecompositionMap::initialize()
   is_linear_ = RandomRay::source_shape_ != RandomRaySourceShape::FLAT;
   is_adaptive_ =
     is_adaptive_family(FlatSourceDomain::resolved_volume_estimator_);
+
+  // Size in bytes of the record that carries one source region between ranks.
+  // It depends only on the settings above and on the run mode, so it is
+  // measured once per solve on a freshly constructed region.
+  SourceRegion sr(negroups_, is_linear_);
+  sr_record_bytes_ = process_sr_fields(sr, nullptr, SRProcessMode::SIZE);
 
   // Count the number of source regions in the model
   n_base_sr_ = 0;
@@ -532,174 +541,143 @@ void DecompositionMap::exchange_sr_info(
   }
 }
 
-void DecompositionMap::send_sr_data(
-  int receiver, SourceRegion& sr_send, vector<MPI_Request>* pending)
+//==============================================================================
+// Source region transfer between ranks
+//
+// A source region is moved as one fixed-size record of raw bytes (the scalar
+// fields, then the group-wise arrays in a fixed order). The record layout and
+// size depend on run-wide settings (energy groups, linear source, source
+// gradient limiter, adaptive volume estimator, fixed source mode) except for 
+// angular flux storage, which varies by region.
+// DecompositionMap::sr_record_bytes(...) determines the expected size of the 
+// record accordingly. When adding a per-region field, add it to
+// ScalarSourceRegionFields (carried automatically) or to process_sr_fields()
+// (and allocate it in the SourceRegion constructors).
+//==============================================================================
+
+size_t DecompositionMap::sr_record_bytes(bool needs_angular_flux) const
 {
+  return sr_record_bytes_ +
+         (needs_angular_flux ? negroups_ * nangles_ * sizeof(double) : 0);
+}
 
-  int num_scalar_messages = 1;
-  //! NOTE: update if new vector fields are added to SourceExchangeVectors
-  //! struct
-  int num_vector_messages = 4;
-  if (is_linear_) {
-    num_vector_messages += 4;
+// Start receiving `bytes` bytes from rank `sender` into `buf`, as messages of
+// at most MAX_MPI_MESSAGE_BYTES. The sender splits its buffer the same way
+// (start_chunked_send), and MPI delivers the pieces in the order they were
+// sent.
+void DecompositionMap::start_chunked_receive(
+  char* buf, size_t bytes, int sender, vector<MPI_Request>& requests) const
+{
+  for (size_t off = 0; off < bytes; off += MAX_MPI_MESSAGE_BYTES) {
+    int n = static_cast<int>(std::min(MAX_MPI_MESSAGE_BYTES, bytes - off));
+    requests.emplace_back();
+    MPI_Irecv(
+      buf + off, n, MPI_BYTE, sender, 1, mpi::intracomm, &requests.back());
   }
-  bool send_angular = sr_send.scalars_.needs_angular_flux_;
-  if (send_angular) {
-    num_vector_messages += 1;
+}
+
+// Start sending `bytes` bytes of `buf` to rank `receiver`, as messages of at
+// most MAX_MPI_MESSAGE_BYTES
+void DecompositionMap::start_chunked_send(
+  char* buf, size_t bytes, int receiver, vector<MPI_Request>& requests) const
+{
+  for (size_t off = 0; off < bytes; off += MAX_MPI_MESSAGE_BYTES) {
+    int n = static_cast<int>(std::min(MAX_MPI_MESSAGE_BYTES, bytes - off));
+    requests.emplace_back();
+    MPI_Isend(
+      buf + off, n, MPI_BYTE, receiver, 1, mpi::intracomm, &requests.back());
   }
-  // The sampled bounding box lives outside ScalarSourceRegionFields, so it
-  // needs a message of its own when the source gradient limiter is enabled
-  bool send_extent = is_linear_ && FlatSourceDomain::source_gradient_limiter_;
-  if (send_extent) {
-    num_vector_messages += 1;
+}
+
+// Copy the `n` bytes of one field into the record at `offset` (PACK) or out of
+// it (UNPACK), or only count them (SIZE), and advance the offset
+void DecompositionMap::process_bytes(
+  void* field, size_t n, char* buf, size_t& offset, SRProcessMode mode) const
+{
+  if (mode == SRProcessMode::PACK) {
+    std::memcpy(buf + offset, field, n);
+  } else if (mode == SRProcessMode::UNPACK) {
+    std::memcpy(field, buf + offset, n);
   }
-  // The adaptive estimator's running flux sum is energy-dependent, so unlike
-  // the rest of its state it does not ride along in ScalarSourceRegionFields
-  if (is_adaptive_) {
-    num_vector_messages += 1;
-  }
-  if (settings::run_mode == RunMode::FIXED_SOURCE) {
-    num_vector_messages += 1;
-  }
-  int num_requests = num_scalar_messages + num_vector_messages;
+  offset += n;
+}
 
-  vector<MPI_Request> requests(num_requests);
-  int req_idx = 0;
-
-  // Send scalar data to receiver
-  MPI_Isend(&sr_send.scalars_, sizeof(ScalarSourceRegionFields), MPI_BYTE,
-    receiver, 1, mpi::intracomm, &requests[req_idx]);
-  req_idx++;
-
-  // Send vector data to receiver
-  // Tags hardcoded to avoid confusion if new fields are not added sequentially
-  MPI_Isend(sr_send.scalar_flux_old_.data(), negroups_, MPI_DOUBLE, receiver, 2,
-    mpi::intracomm, &requests[req_idx]);
-  req_idx++;
-
-  MPI_Isend(sr_send.scalar_flux_new_.data(), negroups_, MPI_DOUBLE, receiver, 3,
-    mpi::intracomm, &requests[req_idx]);
-  req_idx++;
-
-  MPI_Isend(sr_send.source_.data(), negroups_, MPI_FLOAT, receiver, 4,
-    mpi::intracomm, &requests[req_idx]);
-  req_idx++;
-
-  if (settings::run_mode == RunMode::FIXED_SOURCE) {
-    MPI_Isend(sr_send.external_source_.data(), negroups_, MPI_FLOAT, receiver,
-      5, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-  }
-
-  MPI_Isend(sr_send.scalar_flux_final_.data(), negroups_, MPI_DOUBLE, receiver,
-    6, mpi::intracomm, &requests[req_idx]);
-  req_idx++;
-
-  if (send_angular) {
-    if (sr_send.angular_flux_new_.size() != negroups_ * nangles_) {
-      fatal_error("Angular flux storage missing for source region flagged "
-                  "for angular flux tallying.");
-    }
-    MPI_Isend(sr_send.angular_flux_new_.data(), negroups_ * nangles_,
-      MPI_DOUBLE, receiver, 13, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-  }
-
-  if (is_linear_) {
-    MPI_Isend(sr_send.source_gradients_.data(), 3 * negroups_, MPI_DOUBLE,
-      receiver, 7, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-
-    MPI_Isend(sr_send.flux_moments_old_.data(), 3 * negroups_, MPI_DOUBLE,
-      receiver, 8, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-
-    MPI_Isend(sr_send.flux_moments_new_.data(), 3 * negroups_, MPI_DOUBLE,
-      receiver, 9, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-
-    MPI_Isend(sr_send.flux_moments_t_.data(), 3 * negroups_, MPI_DOUBLE,
-      receiver, 10, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-  }
-
-  if (send_extent) {
-    MPI_Isend(&sr_send.extent_, sizeof(BoundingBox), MPI_BYTE, receiver, 11,
-      mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-  }
-
-  if (is_adaptive_) {
-    MPI_Isend(sr_send.scalar_flux_t_.data(), negroups_, MPI_DOUBLE, receiver,
-      12, mpi::intracomm, &requests[req_idx]);
-    req_idx++;
-  }
-
-  if (req_idx != num_requests) {
+// The same for one group-wise array, after checking that it has the expected
+// number of entries (a field that is transferred but not allocated by the
+// SourceRegion constructors would otherwise be read or written out of bounds)
+template<typename T>
+void DecompositionMap::process_array(
+  vector<T>& v, size_t n, char* buf, size_t& offset, SRProcessMode mode) const
+{
+  if (v.size() != n) {
     fatal_error(fmt::format(
-      "Number of MPI requests does not match number of messages sent."
-      "Check if num_vector_messages corresponds to number of transferred "
-      "vectors."));
+      "A transferred source region array has {} entries instead of {}. Check "
+      "that the SourceRegion constructors allocate every field listed in "
+      "DecompositionMap::process_sr_fields().",
+      v.size(), n));
+  }
+  process_bytes(v.data(), n * sizeof(T), buf, offset, mode);
+}
+
+size_t DecompositionMap::process_sr_fields(
+  SourceRegion& sr, char* buf, SRProcessMode mode) const
+{
+  // The one list of what moves with a source region between ranks, in record
+  // order. Scalars ride along in ScalarSourceRegionFields.
+  size_t offset = 0;
+  size_t ng = negroups_;
+  process_bytes(
+    &sr.scalars_, sizeof(ScalarSourceRegionFields), buf, offset, mode);
+  process_array(sr.scalar_flux_old_, ng, buf, offset, mode);
+  process_array(sr.scalar_flux_new_, ng, buf, offset, mode);
+  process_array(sr.source_, ng, buf, offset, mode);
+  if (settings::run_mode == RunMode::FIXED_SOURCE)
+    process_array(sr.external_source_, ng, buf, offset, mode);
+  process_array(sr.scalar_flux_final_, ng, buf, offset, mode);
+  if (is_linear_) {
+    process_array(sr.source_gradients_, ng, buf, offset, mode);
+    process_array(sr.flux_moments_old_, ng, buf, offset, mode);
+    process_array(sr.flux_moments_new_, ng, buf, offset, mode);
+    process_array(sr.flux_moments_t_, ng, buf, offset, mode);
+  }
+  if (is_linear_ && FlatSourceDomain::source_gradient_limiter_)
+    process_bytes(&sr.extent_, sizeof(BoundingBox), buf, offset, mode);
+  if (is_adaptive_)
+    process_array(sr.scalar_flux_t_, ng, buf, offset, mode);
+
+  // Angular flux is variable-length and present only for regions flagged for
+  // angular flux tallying.
+  if (sr.scalars_.needs_angular_flux_) {
+    size_t na = ng * nangles_;
+    if (mode == SRProcessMode::UNPACK)
+      sr.angular_flux_new_.assign(na, 0.0);
+    process_array(sr.angular_flux_new_, na, buf, offset, mode);
   }
 
-  // Hand the requests to the caller if it wants to overlap sends and receives,
-  // otherwise wait for them here
-  if (pending) {
-    pending->insert(pending->end(), requests.begin(), requests.end());
-    return;
-  }
+  // The size of the record in bytes
+  return offset;
+}
 
-  MPI_Waitall(num_requests, requests.data(), MPI_STATUSES_IGNORE);
+void DecompositionMap::send_sr_data(int receiver, SourceRegion& sr_send)
+{
+  vector<char> buf(sr_record_bytes(sr_send.scalars_.needs_angular_flux_));
+  process_sr_fields(sr_send, buf.data(), SRProcessMode::PACK);
+  MPI_Send(buf.data(), static_cast<int>(buf.size()), MPI_BYTE, receiver, 1,
+    mpi::intracomm);
 }
 
 void DecompositionMap::receive_sr_data(int sender, SourceRegion& sr_recv)
 {
-
-  // Receive scalar data from sender
-  MPI_Recv(&sr_recv.scalars_, sizeof(ScalarSourceRegionFields), MPI_BYTE,
-    sender, 1, mpi::intracomm, MPI_STATUS_IGNORE);
-
-  // Receive vector data from sender
-  MPI_Recv(sr_recv.scalar_flux_old_.data(), negroups_, MPI_DOUBLE, sender, 2,
-    mpi::intracomm, MPI_STATUS_IGNORE);
-  MPI_Recv(sr_recv.scalar_flux_new_.data(), negroups_, MPI_DOUBLE, sender, 3,
-    mpi::intracomm, MPI_STATUS_IGNORE);
-  MPI_Recv(sr_recv.source_.data(), negroups_, MPI_FLOAT, sender, 4,
-    mpi::intracomm, MPI_STATUS_IGNORE);
-
-  if (settings::run_mode == RunMode::FIXED_SOURCE) {
-    MPI_Recv(sr_recv.external_source_.data(), negroups_, MPI_FLOAT, sender, 5,
-      mpi::intracomm, MPI_STATUS_IGNORE);
-  }
-
-  MPI_Recv(sr_recv.scalar_flux_final_.data(), negroups_, MPI_DOUBLE, sender, 6,
-    mpi::intracomm, MPI_STATUS_IGNORE);
-
-  if (sr_recv.scalars_.needs_angular_flux_) {
-    sr_recv.angular_flux_new_.assign(negroups_ * nangles_, 0.0);
-    MPI_Recv(sr_recv.angular_flux_new_.data(), negroups_ * nangles_, MPI_DOUBLE,
-      sender, 13, mpi::intracomm, MPI_STATUS_IGNORE);
-  }
-
-  if (is_linear_) {
-    MPI_Recv(sr_recv.source_gradients_.data(), 3 * negroups_, MPI_DOUBLE,
-      sender, 7, mpi::intracomm, MPI_STATUS_IGNORE);
-    MPI_Recv(sr_recv.flux_moments_old_.data(), 3 * negroups_, MPI_DOUBLE,
-      sender, 8, mpi::intracomm, MPI_STATUS_IGNORE);
-    MPI_Recv(sr_recv.flux_moments_new_.data(), 3 * negroups_, MPI_DOUBLE,
-      sender, 9, mpi::intracomm, MPI_STATUS_IGNORE);
-    MPI_Recv(sr_recv.flux_moments_t_.data(), 3 * negroups_, MPI_DOUBLE, sender,
-      10, mpi::intracomm, MPI_STATUS_IGNORE);
-  }
-
-  if (is_linear_ && FlatSourceDomain::source_gradient_limiter_) {
-    MPI_Recv(&sr_recv.extent_, sizeof(BoundingBox), MPI_BYTE, sender, 11,
-      mpi::intracomm, MPI_STATUS_IGNORE);
-  }
-
-  if (is_adaptive_) {
-    MPI_Recv(sr_recv.scalar_flux_t_.data(), negroups_, MPI_DOUBLE, sender, 12,
-      mpi::intracomm, MPI_STATUS_IGNORE);
+  // Take the size from the message itself
+  MPI_Status status;
+  MPI_Probe(sender, 1, mpi::intracomm, &status);
+  int n;
+  MPI_Get_count(&status, MPI_BYTE, &n);
+  vector<char> buf(n);
+  MPI_Recv(buf.data(), n, MPI_BYTE, sender, 1, mpi::intracomm,
+    MPI_STATUS_IGNORE);
+  if (process_sr_fields(sr_recv, buf.data(), SRProcessMode::UNPACK) != n) {
+    fatal_error("Received source region record has an unexpected size.");
   }
 }
 
@@ -1167,65 +1145,82 @@ void DecompositionMap::redistribute_source_regions(FlatSourceDomain* domain)
   // Clear source_region_map_
   domain->source_region_map_.clear();
 
-  // Send source region data to new owner. The sends are posted without waiting
-  // on them so that the receives below can be posted while they are still in
-  // flight: every rank reaches its send loop before any rank reaches its
-  // receive loop, so blocking here would deadlock as soon as a message exceeds
-  // the MPI implementation's eager threshold.
-  //
-  // The staging vector keeps the outgoing SourceRegion objects (and therefore
-  // the buffers the MPI_Isend calls point at) alive until the final Waitall.
-  vector<MPI_Request> pending_sends;
-  vector<SourceRegion> outgoing;
-  int64_t n_outgoing = 0;
-  for (const auto& pair : sr_send_list) {
-    n_outgoing += pair.second.size();
+  // Move the source region data to the new owners: one packed buffer per
+  // pair of ranks (fixed-size records, see process_sr_fields()), sent in
+  // messages of at most MAX_MPI_MESSAGE_BYTES, instead of one message per
+  // field and region. Every rank already knows how many regions it receives
+  // from each sender (num_sr_receiving, from the broadcasts above), so all
+  // receives are posted first, then all sends, then one Waitall: no ordering
+  // between ranks is needed. The messages are few and large, which keeps MPI
+  // resource use small (posting tens of thousands of small messages made Open
+  // MPI's memory grow without bound).
+  if (num_sr_receiving[mpi::rank] > 0) {
+    fatal_error("Rank sends source regions to itself. Rank should not "
+                "receive source regions from itself.");
   }
-  outgoing.reserve(n_outgoing);
 
-  for (auto& pair : sr_send_list) {
-    int receiver = pair.first;             // destination rank
-    vector<int>& sr_indices = pair.second; // vector of source region indices
-
-    // Iterate through all source regions for this key
+  // Records are variable length due to angular flux storage variability, so
+  // each rank first tells every other rank how many bytes it will send it
+  vector<int64_t> send_bytes(mpi::n_procs, 0);
+  vector<int64_t> recv_bytes(mpi::n_procs, 0);
+  for (auto& [receiver, sr_indices] : sr_send_list) {
     for (int sr_idx : sr_indices) {
-      SourceRegionHandle srh =
-        domain->source_regions_.get_source_region_handle(sr_idx);
-      outgoing.emplace_back(srh);
-      send_sr_data(receiver, outgoing.back(), &pending_sends);
+      send_bytes[receiver] +=
+        sr_record_bytes(domain->source_regions_.needs_angular_flux(sr_idx));
     }
   }
+  MPI_Alltoall(send_bytes.data(), 1, MPI_INT64_T, recv_bytes.data(), 1,
+    MPI_INT64_T, mpi::intracomm);
+
+  vector<MPI_Request> requests;
+
+  // Post receives
+  vector<vector<char>> recv_buffers(mpi::n_procs);
+  for (int sender = 0; sender < mpi::n_procs; sender++) {
+    if (num_sr_receiving[sender] == 0)
+      continue;
+    recv_buffers[sender].resize(recv_bytes[sender]);
+    start_chunked_receive(recv_buffers[sender].data(),
+      recv_buffers[sender].size(), sender, requests);
+  }
+
+  // Pack and post sends
+  vector<vector<char>> send_buffers;
+  send_buffers.reserve(sr_send_list.size());
+  for (auto& pair : sr_send_list) {
+    int receiver = pair.first;
+    vector<int>& sr_indices = pair.second;
+    send_buffers.emplace_back(send_bytes[receiver]);
+    char* p = send_buffers.back().data();
+    for (int sr_idx : sr_indices) {
+      SourceRegion sr(domain->source_regions_.get_source_region_handle(sr_idx));
+      p += process_sr_fields(sr, p, SRProcessMode::PACK);
+    }
+    start_chunked_send(send_buffers.back().data(), send_buffers.back().size(),
+      receiver, requests);
+  }
+
+  if (!requests.empty()) {
+    MPI_Waitall(
+      static_cast<int>(requests.size()), requests.data(), MPI_STATUSES_IGNORE);
+  }
+  send_buffers.clear();
 
   // Record starting source region ID for tally reinitialization later
   int64_t start_sr_id = source_regions_new.n_source_regions();
 
-  // Receive source regions
+  // Unpack, in order of sending rank (as the region order before)
   for (int sender = 0; sender < mpi::n_procs; sender++) {
-
-    if (sender == mpi::rank) {
-      if (num_sr_receiving[sender] > 0) {
-        fatal_error("Rank sends source regions to itself. Rank should not "
-                    "receive source regions from itself.");
-      }
-      continue; // skip self
-    }
-
-    int num_sr = num_sr_receiving[sender];
-    for (int i = 0; i < num_sr; ++i) {
+    char* p = recv_buffers[sender].data();
+    for (int i = 0; i < num_sr_receiving[sender]; ++i) {
       SourceRegion sr_recv(negroups_, is_linear_);
-      receive_sr_data(sender, sr_recv);
+      p += process_sr_fields(sr_recv, p, SRProcessMode::UNPACK);
       source_regions_new.push_back(sr_recv);
     }
+    vector<char>().swap(recv_buffers[sender]);
   }
 
-  // All incoming data has arrived; now drain the outgoing sends
-  if (!pending_sends.empty()) {
-    MPI_Waitall(static_cast<int>(pending_sends.size()), pending_sends.data(),
-      MPI_STATUSES_IGNORE);
-  }
-
-  // Update source regions in domain to new container
-  domain->source_regions_ = source_regions_new;
+  domain->source_regions_ = std::move(source_regions_new);
 
   // Update source region map
   for (int64_t sr = 0; sr < domain->n_source_regions(); sr++) {

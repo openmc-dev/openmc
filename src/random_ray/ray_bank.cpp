@@ -66,6 +66,7 @@ void RayBank::buffer_ray_data_to_send(RandomRay& ray, FlatSourceDomain* domain)
   rd.distance_travelled = rbc.distance_travelled;
   rd.n_segments_done = rbc.n_segments_done;
   rd.n_transfers = rbc.n_transfers;
+  rd.angular_bin = rbc.angular_bin;
   rd.surface = rbc.surface;
   rd.is_active = rbc.is_active;
   rd.needs_initial_flux = rbc.needs_initial_flux;

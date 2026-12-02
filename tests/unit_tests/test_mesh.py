@@ -2,6 +2,7 @@ from math import pi, sqrt
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import itertools
+import warnings
 import random
 
 import h5py
@@ -1420,3 +1421,97 @@ def test_SphericalMesh_get_indices_at_coords():
     assert result[0] == 1  # r=6 in second bin [5, 10]
     assert result[1] == 1  # theta=arccos(1/sqrt(3))~0.955, in (pi/4, pi/2)
     assert result[2] == 0  # phi=pi/4, in [0, pi/2)
+
+
+# Six axis directions, used as a small angular mesh
+OCTAHEDRON = np.array([
+    [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0], [0.0, -1.0, 0.0],
+    [0.0, 0.0, 1.0], [0.0, 0.0, -1.0],
+])
+
+
+def test_unit_sphere_pointset_properties():
+    mesh = openmc.UnitSpherePointset(OCTAHEDRON)
+    assert isinstance(mesh, openmc.AngularMesh)
+    assert mesh.n_elements == 6
+    assert mesh.dimension == (6,)
+    assert mesh.indices == [(i,) for i in range(6)]
+    assert mesh.axis_labels == ('element_index',)
+    np.testing.assert_array_equal(mesh.lower_left, [-1.0, -1.0, -1.0])
+    np.testing.assert_array_equal(mesh.upper_right, [1.0, 1.0, 1.0])
+    list_mesh = openmc.UnitSpherePointset(OCTAHEDRON.tolist())
+    np.testing.assert_array_equal(list_mesh.points, OCTAHEDRON)
+
+    # points must be an (N, 3) array
+    with pytest.raises(ValueError):
+        openmc.UnitSpherePointset(np.ones((4, 2)))
+    with pytest.raises(ValueError):
+        openmc.UnitSpherePointset([[1.0, 0.0, 0.0], [0.0, 1.0]])
+    with pytest.raises(ValueError):
+        mesh.points = np.ones(6)
+
+
+def test_unit_sphere_pointset_duplicates():
+    # Points within a distance of 1e-4 of an earlier point are removed with a
+    # warning
+    near = np.array([1.0, 5.0e-5, 0.0])
+    near /= np.linalg.norm(near)
+    points = np.vstack([OCTAHEDRON, OCTAHEDRON[0], near])
+    with pytest.warns(UserWarning, match='Removed 2 point'):
+        mesh = openmc.UnitSpherePointset(points)
+    np.testing.assert_array_equal(mesh.points, OCTAHEDRON)
+
+    # A point is only compared against points that are kept. Here the third
+    # point is within the tolerance of the removed second point, but not of
+    # the first, so it should be kept.
+    def unit(y):
+        v = np.array([1.0, y, 0.0])
+        return v / np.linalg.norm(v)
+    with pytest.warns(UserWarning, match='Removed 1 point'):
+        mesh = openmc.UnitSpherePointset([unit(0.0), unit(5.0e-5),
+                                          unit(1.5e-4)])
+    assert mesh.n_elements == 2
+
+    # These differ by less than 1e-4 in every coordinate, but are more than 
+    # 1e-4 apart, so both should be kept
+    a = np.array([1.0, 1.0, -2.0]) / np.sqrt(6.0)
+    b = a + 0.9e-4 * np.array([1.0, -1.0, 0.0])
+    b /= np.linalg.norm(b)
+    assert np.abs(b - a).max() < 1e-4 < np.linalg.norm(b - a)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        mesh = openmc.UnitSpherePointset([a, b])
+    assert mesh.n_elements == 2
+
+
+def test_unit_sphere_pointset_xml_roundtrip(run_in_tmpdir):
+    mesh = openmc.UnitSpherePointset(OCTAHEDRON, name='pointset')
+    elem = mesh.to_xml_element()
+    assert elem.get('type') == 'angular_pointset'
+
+    new_mesh = openmc.MeshBase.from_xml_element(elem)
+    assert isinstance(new_mesh, openmc.UnitSpherePointset)
+    assert new_mesh.id == mesh.id
+    assert new_mesh.name == 'pointset'
+    np.testing.assert_allclose(new_mesh.points, OCTAHEDRON)
+
+    tally = openmc.Tally()
+    tally.filters = [openmc.MeshAngularFilter(mesh)]
+    tally.scores = ['flux']
+    openmc.Tallies([tally]).export_to_xml()
+    xml_tallies = openmc.Tallies.from_xml()
+    xml_mesh = xml_tallies[0].find_filter(openmc.MeshAngularFilter).mesh
+    assert isinstance(xml_mesh, openmc.UnitSpherePointset)
+    assert xml_mesh.name == 'pointset'
+    np.testing.assert_allclose(xml_mesh.points, OCTAHEDRON)
+
+
+def test_angular_mesh_material_methods_raise():
+    """Material homogenization and volumes are undefined over directions"""
+    mesh = openmc.UnitSpherePointset(OCTAHEDRON)
+    model = openmc.Model()
+    with pytest.raises(NotImplementedError):
+        mesh.get_homogenized_materials(model)
+    with pytest.raises(NotImplementedError):
+        mesh.material_volumes(model)

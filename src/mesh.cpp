@@ -360,6 +360,8 @@ const std::unique_ptr<Mesh>& Mesh::create(T dataset)
     model::meshes.push_back(make_unique<CylindricalMesh>(dataset));
   } else if (mesh_type == SphericalMesh::mesh_type) {
     model::meshes.push_back(make_unique<SphericalMesh>(dataset));
+  } else if (mesh_type == UnitSpherePointset::mesh_type) {
+    model::meshes.push_back(make_unique<UnitSpherePointset>(dataset));
   } else if (mesh_type == UnstructuredMesh::mesh_type) {
     model::meshes.push_back(UnstructuredMesh::create(dataset));
   } else {
@@ -2614,6 +2616,113 @@ double SphericalMesh::volume(const MeshIndex& ijk) const
 
   return (1.0 / 3.0) * (r_o * r_o * r_o - r_i * r_i * r_i) *
          (std::cos(theta_i) - std::cos(theta_o)) * (phi_o - phi_i);
+}
+
+//==============================================================================
+// Unit sphere pointset mesh implementation
+//==============================================================================
+
+const std::string UnitSpherePointset::mesh_type = "angular_pointset";
+
+UnitSpherePointset::UnitSpherePointset(vector<Direction> points)
+  : points_(std::move(points))
+{}
+
+UnitSpherePointset::UnitSpherePointset(pugi::xml_node node) : AngularMesh(node)
+{
+  if (check_for_node(node, "type")) {
+    auto temp = get_node_value(node, "type", true, true);
+    if (temp != mesh_type)
+      fatal_error(fmt::format("Invalid mesh type: {}", temp));
+  }
+
+  vector<double> flat = get_node_array<double>(node, "points");
+  if (flat.size() % 3 != 0) {
+    fatal_error(fmt::format("Point array for unit sphere pointset mesh {} "
+                            "does not contain a whole number of points.",
+      id_));
+  }
+  int n = static_cast<int>(flat.size() / 3);
+  points_.reserve(n);
+  for (int i = 0; i < n; ++i)
+    points_.push_back({flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]});
+  remove_duplicate_points();
+}
+
+UnitSpherePointset::UnitSpherePointset(hid_t group) : AngularMesh(group)
+{
+  if (object_exists(group, "type")) {
+    std::string temp;
+    read_dataset(group, "type", temp);
+    if (temp != mesh_type)
+      fatal_error(fmt::format("Invalid mesh type: {}", temp));
+  }
+
+  vector<double> flat;
+  read_dataset(group, "points", flat);
+  int n = static_cast<int>(flat.size() / 3);
+  points_.reserve(n);
+  for (int i = 0; i < n; ++i)
+    points_.push_back({flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]});
+  remove_duplicate_points();
+}
+
+void UnitSpherePointset::remove_duplicate_points()
+{
+  // Keep each point unless it lies within the tolerance distance of an
+  // earlier kept point.
+  // This is quadratic in the number of points, but only runs once at
+  // initialization.
+  const double tol_sq = DUPLICATE_TOLERANCE * DUPLICATE_TOLERANCE;
+  vector<Position> unique;
+  unique.reserve(points_.size());
+  for (const auto& p : points_) {
+    bool duplicate = false;
+    for (const auto& q : unique) {
+      Position d = p - q;
+      if (d.dot(d) <= tol_sq) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (!duplicate)
+      unique.push_back(p);
+  }
+
+  auto n_removed = points_.size() - unique.size();
+  if (n_removed > 0) {
+    warning(fmt::format("Removed {} point(s) from angular pointset mesh {} "
+                        "that lie within a distance of {} of an earlier "
+                        "point.",
+      n_removed, id_, DUPLICATE_TOLERANCE));
+    points_ = std::move(unique);
+  }
+}
+
+void UnitSpherePointset::to_hdf5_inner(hid_t mesh_group) const
+{
+  int n = this->n_bins();
+  vector<double> flat(3 * n);
+  for (int i = 0; i < n; ++i) {
+    flat[3 * i + 0] = points_[i].x;
+    flat[3 * i + 1] = points_[i].y;
+    flat[3 * i + 2] = points_[i].z;
+  }
+  write_dataset(mesh_group, "points", flat);
+}
+
+int UnitSpherePointset::get_bin(Direction u) const
+{
+  int best = -1;
+  double best_dot = -2.0;
+  for (int i = 0; i < this->n_bins(); ++i) {
+    double d = points_[i].dot(u);
+    if (d > best_dot) {
+      best_dot = d;
+      best = i;
+    }
+  }
+  return best;
 }
 
 //==============================================================================

@@ -128,3 +128,10 @@ def test_mesh_surface_labels(run_in_tmpdir):
         assert len(labels) == len(expected)
         for line, label in zip(labels, expected):
             assert label in line
+
+
+def test_meshsurface_filter_rejects_angular_mesh():
+    """MeshSurfaceFilter should reject non-spatial meshes"""
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    with pytest.raises(TypeError):
+        openmc.MeshSurfaceFilter(angular_mesh)

@@ -3716,6 +3716,9 @@ class UnitSpherePointset(AngularMesh):
         if pts.ndim != 2 or pts.shape[1] != 3:
             raise ValueError(
                 "Unit vector array for UnitSpherePointset must have shape (N,3).")
+        if not np.allclose(np.linalg.norm(pts, axis=1), 1.0):
+            raise ValueError(
+                "Every vector in UnitSpherePointset must have unit length.")
         self._points = pts
 
     @property

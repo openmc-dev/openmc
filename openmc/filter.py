@@ -1419,6 +1419,12 @@ class MeshAngularFilter(MeshFilter):
         string += '{: <16}=\t{}\n'.format('\tRotation', self.rotation)
         return string
     
+    def _same_mesh(self, other):
+        return (type(self) is type(other)
+                and type(self.mesh) is type(other.mesh)
+                and self.mesh.id == other.mesh.id
+                and np.array_equal(self.rotation, other.rotation))
+    
     @property
     def mesh(self):
         return self._mesh
@@ -1428,10 +1434,15 @@ class MeshAngularFilter(MeshFilter):
         cv.check_type('filter mesh', mesh, openmc.UnitSpherePointset)
         self._mesh = mesh
         self.bins = list(mesh.indices)
-
+    
+    @property
     def translation(self):
         raise AttributeError(
             "MeshAngularFilter instances do not permit translation.")
+    
+    @translation.setter
+    def translation(self, translation):
+        raise AttributeError("Angular mesh filters do not permit translation.")
 
     @classmethod
     def from_hdf5(cls, group, **kwargs):

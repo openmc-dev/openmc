@@ -521,7 +521,7 @@ class MeshAngularFilter(MeshFilter):
     filter_type = 'meshangular'
 
     def __init__(self, mesh=None, uid=None, new=True, index=None):
-        super().__init__(uid, new, index)
+        super().__init__(uid=uid, new=new, index=index)
         if mesh is not None:
             self.mesh = mesh
     

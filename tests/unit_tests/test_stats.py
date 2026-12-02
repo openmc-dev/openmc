@@ -415,6 +415,26 @@ def test_mixture():
     assert np.all(weights != 1.0)
 
 
+@pytest.mark.parametrize('bias', [None, [0.25, 0.75]])
+def test_mixture_sample_seed(bias):
+    mixture = openmc.stats.Mixture(
+        [0.5, 0.5], [openmc.stats.Uniform(0, 1), openmc.stats.Uniform(2, 3)],
+        bias=bias)
+    x, weights = mixture.sample(32, seed=17)
+    repeated, repeated_weights = mixture.sample(32, seed=17)
+
+    np.testing.assert_array_equal(repeated, x)
+    np.testing.assert_array_equal(repeated_weights, weights)
+    other, _ = mixture.sample(32, seed=18)
+    assert not np.array_equal(x, other)
+
+    # Both components should consume distinct random streams.
+    left, right = x[x < 1.0], x[x >= 2.0] - 2.0
+    assert left.size and right.size
+    n = min(left.size, right.size)
+    assert not np.allclose(left[:n], right[:n], rtol=0.0, atol=1e-15)
+
+
 def test_mixture_clip():
     # Create mixture distribution containing a discrete distribution with two
     # points that are not important, one because the x value is very small, and

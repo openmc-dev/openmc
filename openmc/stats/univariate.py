@@ -1627,21 +1627,20 @@ class Tabular(Univariate):
             samples_out = p_i
 
         elif self.interpolation == 'linear-linear':
-            # get variable and probability values for the
-            # next entry
-            x_i1 = self.x[cdf_idx + 1]
             p_i1 = p[cdf_idx + 1]
-            # compute slope between entries
-            m = (p_i1 - p_i) / (x_i1 - x_i)
-            # set values for zero slope
-            zero = m == 0.0
-            m[zero] = x_i[zero] + (xi[zero] - c_i[zero]) / p_i[zero]
-            # set values for non-zero slope
-            non_zero = ~zero
-            quad = np.power(p_i[non_zero], 2) + 2.0 * m[non_zero] * (xi[non_zero] - c_i[non_zero])
-            quad[quad < 0.0] = 0.0
-            m[non_zero] = x_i[non_zero] + (np.sqrt(quad) - p_i[non_zero]) / m[non_zero]
-            samples_out = m
+            # At fraction u of the bin mass, the squared density interpolates
+            # linearly between the two squared endpoint densities.
+            area = xi - c_i
+            mass = cdf[cdf_idx + 1] - c_i
+            u = np.divide(area, mass, out=np.zeros_like(area), where=mass > 0)
+            density = np.hypot(np.sqrt(1 - u)*p_i, np.sqrt(u)*p_i1)
+
+            # Area equals the offset times the mean density on that interval.
+            # This also holds for a flat PDF and avoids subtracting close roots.
+            avg_density = 0.5*p_i + 0.5*density
+            offset = np.divide(area, avg_density, out=np.zeros_like(area),
+                               where=avg_density > 0)
+            samples_out = x_i + offset
         elif self.interpolation == "linear-log":
             # get variable and probability values for the
             # next entry

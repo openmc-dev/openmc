@@ -6,6 +6,7 @@ from math import exp, log
 from numbers import Real, Integral
 
 import numpy as np
+from scipy.special import exprel
 
 import openmc.checkvalue as cv
 import openmc.data
@@ -362,14 +363,20 @@ class Tabulated1D(Function1D):
 
             elif self.interpolation[k] == 4:
                 # Log-linear
-                m = np.log(y1/y0)/(x1 - x0)
-                partial_sum[i_low:i_high] = y0/m*(np.exp(m*(x1 - x0)) - 1)
+                log_y = np.log(y1/y0)
+                # Anchor at the larger endpoint to keep the exponential bounded.
+                height = np.where(log_y > 0.0, y1, y0)
+                mean_y = height * exprel(-np.abs(log_y))
+                partial_sum[i_low:i_high] = mean_y * (x1 - x0)
 
             elif self.interpolation[k] == 5:
                 # Log-log
-                m = np.log(y1/y0)/np.log(x1/x0)
-                partial_sum[i_low:i_high] = y0/((m + 1)*x0**m)*(
-                    x1**(m + 1) - x0**(m + 1))
+                log_x = np.log(x1/x0)
+                # Integrating in ln(x) makes x*y the exponential integrand.
+                log_xy = log_x + np.log(y1/y0)
+                width = log_x * exprel(-np.abs(log_xy))
+                partial_sum[i_low:i_high] = np.where(
+                    log_xy > 0.0, x1 * width * y1, x0 * width * y0)
 
             i_low = i_high
 

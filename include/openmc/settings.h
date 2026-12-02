@@ -24,6 +24,20 @@ enum class SSWCellType {
   To,
 };
 
+// Type of IFP parameters
+enum class IFPParameter {
+  None,
+  Both,
+  BetaEffective,
+  GenerationTime,
+};
+
+// Type of hybrid delta tracking.
+enum class HybridTrackingType {
+  CrossSection,
+  Energy
+};
+
 struct CollisionTrackConfig {
   bool mcpl_write {false}; //!< Write collision tracks using MCPL?
   std::unordered_set<int>
@@ -121,6 +135,10 @@ extern int32_t max_write_lost_particles; //!< maximum number of lost particles
                                          //!< to be written to files
 extern int32_t gen_per_batch;            //!< number of generations per batch
 extern int64_t n_particles;              //!< number of particles per generation
+
+extern HybridTrackingType hybrid_delta_type; //!< the type of hybrid delta tracking to use
+extern double hybrid_xs_threshold;           //!< the cross section threshold for standard hybrid tracking
+extern double hybrid_energy_threshold;       //!< the energy threshold for hybrid-in-energy tracking
 
 extern int64_t
   max_particles_in_flight;      //!< Max num. event-based particles in flight

@@ -279,7 +279,7 @@ bool find_cell_inner(
 
 bool neighbor_list_find_cell(GeometryState& p, bool verbose)
 {
-
+  
 #ifdef OPENMC_DAGMC_ENABLED
   // A CSG crossing can move the particle into another instance of the same
   // DAGMC universe, where the previous facet history is no longer valid.

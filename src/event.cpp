@@ -272,19 +272,23 @@ void process_delta_calculate_xs_events(SharedArray<EventQueueItem>& queue)
   // std::sort(std::execution::par_unseq, queue.data(), queue.data() +
   // queue.size());
 
-  int64_t offset = simulation::collision_queue.size();
-
-  simulation::collision_queue.resize(offset + queue.size());
-
 #pragma omp parallel for schedule(runtime)
   for (int64_t i = 0; i < queue.size(); i++) {
-    Particle* p = &simulation::particles[queue[i].idx];
-    p->event_calculate_xs();
+    int64_t buffer_idx = queue[i].idx;
+    Particle& p = simulation::particles[buffer_idx];
+    p.event_calculate_xs();
+    if (!p.alive()) {
+      continue;
+    }
 
-    // After executing a calculate_xs event in delta tracking, particles will
-    // always require a collision event. Therefore, we don't need to use
-    // the protected enqueuing function.
-    simulation::collision_queue[offset + i] = queue[i];
+    // Particles always require a delta collision event after cross sections
+    // are computed if running delta tracking. Otherwise, an advance event is
+    // required for surface tracking.
+    if (p.delta_tracking()) {
+      simulation::collision_queue.thread_safe_append({p, buffer_idx});
+    } else {
+      simulation::advance_particle_queue.thread_safe_append({p, buffer_idx});
+    }
   }
 
   queue.resize(0);
@@ -296,11 +300,6 @@ void process_delta_calculate_majorant_events()
 {
   simulation::time_event_calculate_majorant_xs.start();
 
-  int64_t offset = simulation::advance_particle_queue.size();
-
-  simulation::advance_particle_queue.resize(
-    offset + simulation::calculate_majorant_xs_queue.size());
-
 #pragma omp parallel for schedule(runtime)
   for (int64_t i = 0; i < simulation::calculate_majorant_xs_queue.size(); i++) {
     int64_t buffer_idx = simulation::calculate_majorant_xs_queue[i].idx;
@@ -308,11 +307,13 @@ void process_delta_calculate_majorant_events()
 
     p.event_update_majorant();
 
-    // After executing a update_majorant event in delta tracking, particles will
-    // always require an advance event. Therefore, we don't need to use
-    // the protected enqueuing function.
-    simulation::advance_particle_queue[offset + i] =
-      simulation::calculate_majorant_xs_queue[i];
+    // Need to compute cross sections before advancing when running surface
+    // tracking. Otherwise, we can go right to advancing with delta tracking.
+    if (!p.delta_tracking()) {
+      dispatch_xs_event(buffer_idx);
+    } else {
+      simulation::advance_particle_queue.thread_safe_append({p, buffer_idx});
+    }
   }
 
   simulation::calculate_majorant_xs_queue.resize(0);
@@ -329,15 +330,18 @@ void process_delta_advance_particle_events()
     int64_t buffer_idx = simulation::advance_particle_queue[i].idx;
     Particle& p = simulation::particles[buffer_idx];
     p.event_delta_advance();
+    if (!p.alive()) {
+      continue;
+    }
 
-    // If the particle is alive after advancing, we can push it to collision or
-    // surface crossing queues.
-    if (p.alive()) {
-      if (p.collision_distance() < p.boundary().distance()) {
-        // We need to compute cross sections prior to processing a collision.
+    if (p.collision_distance() < p.boundary().distance()) {
+      // We need to compute cross sections prior to processing a collision when running
+      // delta tracking. Otherwise, we can go right to a collision when running surface
+      // tracking.
+      if (p.delta_tracking()) {
         dispatch_xs_event(buffer_idx);
       } else {
-        simulation::surface_crossing_queue.thread_safe_append({p, buffer_idx});
+        simulation::collision_queue.thread_safe_append({p, buffer_idx});
       }
     } else {
       // If not, it might revive as a secondary. If it does, we need to push it
@@ -365,8 +369,7 @@ void process_delta_surface_crossing_events()
     p.event_cross_surface();
     p.event_check_limit_and_revive();
     if (p.alive())
-      simulation::calculate_majorant_xs_queue.thread_safe_append(
-        {p, buffer_idx});
+      simulation::calculate_majorant_xs_queue.thread_safe_append({p, buffer_idx});
   }
 
   simulation::surface_crossing_queue.resize(0);
@@ -383,20 +386,28 @@ void process_delta_collision_events()
     int64_t buffer_idx = simulation::collision_queue[i].idx;
     Particle& p = simulation::particles[buffer_idx];
 
-    // Kill the particle if the majorant is invalid. If the majorant is valid,
-    // we can move to rejection sample the collision.
-    if (!p.kill_invalid_maj()) {
-      if (prn(p.current_seed()) < (p.macro_xs().total / p.majorant())) {
-        // Real collision, need to process the collision prior to enqueuing an
-        // advance event.
-        p.event_collide();
+    if (p.delta_tracking()) {
+      // Check to ensure the majorant is valid.
+      if (!p.kill_invalid_maj()) {
+        // Perform rejection sampling. If this is true, a real collision is
+        // processed prior to going back to majorant calculations.
+        if (prn(p.current_seed()) < (p.macro_xs().total / p.majorant())) {
+          p.event_collide();
+        }
+
+        // Update the tracking type based on the chosen hybrid scheme.
+        p.update_tracking_type();
       }
+    } else {
+      p.event_collide();
+
+      // Update the tracking type based on the chosen hybrid scheme.
+      p.update_tracking_type();
     }
 
     p.event_check_limit_and_revive();
     if (p.alive()) {
-      simulation::calculate_majorant_xs_queue.thread_safe_append(
-        {p, buffer_idx});
+      simulation::calculate_majorant_xs_queue.thread_safe_append({p, buffer_idx});
     }
   }
 
@@ -439,15 +450,14 @@ void process_delta_init_secondary_events(int64_t n_particles, int64_t offset,
   simulation::time_event_init.start();
 #pragma omp parallel for schedule(runtime)
   for (int64_t i = 0; i < n_particles; i++) {
-    simulation::particles[i].delta_tracking() = true;
-    initialize_particle_track(simulation::particles[i], offset + i + 1, true);
+    Particle & p = simulation::particles[i];
+    initialize_particle_track(p, offset + i + 1, true);
     const SourceSite& site = shared_secondary_bank[offset + i];
-    simulation::particles[i].event_revive_from_secondary(site);
+    p.event_revive_from_secondary(site);
+    p.delta_tracking() = true;
 
-    if (simulation::particles[i].alive()) {
-      simulation::particles[i].event_calculate_xs();
-      simulation::advance_particle_queue.thread_safe_append(
-        {simulation::particles[i], i});
+    if (p.alive()) {
+      simulation::calculate_majorant_xs_queue.thread_safe_append({p, i});
     }
   }
   simulation::time_event_init.stop();

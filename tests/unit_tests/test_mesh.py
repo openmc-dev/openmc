@@ -2,6 +2,7 @@ from math import pi, sqrt
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import itertools
+import warnings
 import random
 
 import h5py
@@ -1449,6 +1450,39 @@ def test_unit_sphere_pointset_properties():
         openmc.UnitSpherePointset([[1.0, 0.0, 0.0], [0.0, 1.0]])
     with pytest.raises(ValueError):
         mesh.points = np.ones(6)
+
+
+def test_unit_sphere_pointset_duplicates():
+    # Points within a distance of 1e-4 of an earlier point are removed with a
+    # warning
+    near = np.array([1.0, 5.0e-5, 0.0])
+    near /= np.linalg.norm(near)
+    points = np.vstack([OCTAHEDRON, OCTAHEDRON[0], near])
+    with pytest.warns(UserWarning, match='Removed 2 point'):
+        mesh = openmc.UnitSpherePointset(points)
+    np.testing.assert_array_equal(mesh.points, OCTAHEDRON)
+
+    # A point is only compared against points that are kept. Here the third
+    # point is within the tolerance of the removed second point, but not of
+    # the first, so it should be kept.
+    def unit(y):
+        v = np.array([1.0, y, 0.0])
+        return v / np.linalg.norm(v)
+    with pytest.warns(UserWarning, match='Removed 1 point'):
+        mesh = openmc.UnitSpherePointset([unit(0.0), unit(5.0e-5),
+                                          unit(1.5e-4)])
+    assert mesh.n_elements == 2
+
+    # These differ by less than 1e-4 in every coordinate, but are more than 
+    # 1e-4 apart, so both should be kept
+    a = np.array([1.0, 1.0, -2.0]) / np.sqrt(6.0)
+    b = a + 0.9e-4 * np.array([1.0, -1.0, 0.0])
+    b /= np.linalg.norm(b)
+    assert np.abs(b - a).max() < 1e-4 < np.linalg.norm(b - a)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        mesh = openmc.UnitSpherePointset([a, b])
+    assert mesh.n_elements == 2
 
 
 def test_unit_sphere_pointset_xml_roundtrip(run_in_tmpdir):

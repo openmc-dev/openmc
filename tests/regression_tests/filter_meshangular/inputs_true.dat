@@ -221,17 +221,11 @@
     <filter id="4" type="meshangular">
       <bins>1</bins>
     </filter>
-    <filter id="5" type="meshangular">
-      <bins>1</bins>
-    </filter>
     <filter id="6" type="mesh">
       <bins>2</bins>
     </filter>
     <filter id="7" type="energy">
       <bins>1e-05 20000000.0</bins>
-    </filter>
-    <filter id="8" type="meshangular">
-      <bins>1</bins>
     </filter>
     <filter id="10" type="material">
       <bins>3 2</bins>
@@ -245,12 +239,12 @@
       <estimator>tracklength</estimator>
     </tally>
     <tally id="5" name="angular collision">
-      <filters>5</filters>
+      <filters>4</filters>
       <scores>flux</scores>
       <estimator>collision</estimator>
     </tally>
     <tally id="6" name="mesh energy angular">
-      <filters>6 7 8</filters>
+      <filters>6 7 4</filters>
       <scores>flux</scores>
     </tally>
     <tally id="7" name="material rotated angular">

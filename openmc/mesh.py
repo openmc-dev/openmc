@@ -3681,8 +3681,9 @@ class UnitSpherePointset(AngularMesh):
     ----------
     points : iterable of float
         Unit-vector endpoints constituting the mesh. Must be either a numpy 
-        array or a nested list and have shape (N,3), where each row provides 
-        the [x, y, z] components of one such vector.
+        array or a nested list and have shape (N,3), where each row provides
+        the [x, y, z] components of one such vector. Duplicate points within 
+        a distance of 1e-4 of another point are removed.
     mesh_id : int
         Unique identifier for the mesh
     name : str
@@ -3697,6 +3698,9 @@ class UnitSpherePointset(AngularMesh):
     points : numpy array of float
         Array storing the direction vectors constituting the mesh.
     """
+    # Points closer together than this distance are treated as duplicates
+    _DUPLICATE_TOLERANCE = 1e-4
+
     def __init__(
             self, 
             points, 
@@ -3719,6 +3723,24 @@ class UnitSpherePointset(AngularMesh):
         if not np.allclose(np.linalg.norm(pts, axis=1), 1.0):
             raise ValueError(
                 "Every vector in UnitSpherePointset must have unit length.")
+
+        # Remove duplicates
+        from scipy.spatial import cKDTree
+        tol = self._DUPLICATE_TOLERANCE
+        pairs = cKDTree(pts).query_pairs(tol, output_type='ndarray')
+        keep = np.ones(len(pts), dtype=bool)
+        # Pairs are (i, j) with i < j. A point is removed only if it repeats a 
+        # "kept" point.
+        for i, j in pairs[np.lexsort((pairs[:, 0], pairs[:, 1]))]:
+            if keep[i]:
+                keep[j] = False
+        n_removed = len(pts) - np.count_nonzero(keep)
+        if n_removed > 0:
+            warnings.warn(
+                f"Removed {n_removed} point(s) from UnitSpherePointset that "
+                f"lie within a distance of {tol} of an earlier point.")
+            pts = pts[keep]
+
         self._points = pts
 
     @property

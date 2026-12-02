@@ -992,7 +992,14 @@ public:
 
   void to_hdf5_inner(hid_t group) const override;
 
+  //! Points closer together than this distance are treated as duplicates
+  static constexpr double DUPLICATE_TOLERANCE {1e-4};
+
   vector<Position> points_;
+
+private:
+  //! Remove points that repeat an earlier point, issue warning if any found
+  void remove_duplicate_points();
 };
 
 #ifdef OPENMC_DAGMC_ENABLED

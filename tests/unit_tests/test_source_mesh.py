@@ -57,44 +57,31 @@ def model():
                         materials=materials,
                         settings=settings)
 
-### Setup test cases ###
-param_values = (['libmesh', 'moab'], # mesh libraries
-                ['native', 'xdg'], # mesh interfaces
-                ['uniform', 'manual']) # Element weighting schemes
-
-test_cases = []
-for i, (lib, interface, schemes) in enumerate(product(*param_values)):
-    test_cases.append({'library' : lib,
-                       'interface' : interface,
-                       'source_strengths' : schemes})
-
-def ids(params):
-    """Test naming function for clarity"""
-    return f"{params['library']}-{params['interface']}-{params['source_strengths']}"
-
-@pytest.mark.parametrize("test_cases", test_cases, ids=ids)
-def test_unstructured_mesh_sampling(model, request, test_cases):
+@pytest.mark.parametrize('library', ['libmesh', 'moab'])
+@pytest.mark.parametrize('interface', ['native', 'xdg'])
+@pytest.mark.parametrize('source_strengths', ['uniform', 'manual'])
+def test_unstructured_mesh_sampling(model, request, library, interface, source_strengths):
     # skip the test if the library is not enabled
-    if test_cases['interface'] == 'xdg' and not openmc.lib.feature_enabled('xdg'):
-        pytest.skip("XDG mesh interface not enabled in this build.")
-    elif test_cases['library'] == 'moab' and test_cases['interface'] != 'xdg' and not openmc.lib.feature_enabled('dagmc'):
+    if interface == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{library}'):
+        pytest.skip(f"XDG mesh interface for {library} not enabled in this build.")
+    elif library == 'moab' and interface != 'xdg' and not openmc.lib.feature_enabled('dagmc'):
         pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
-    elif test_cases['library'] == 'libmesh' and test_cases['interface'] != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
+    elif library == 'libmesh' and interface != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
         pytest.skip("LibMesh is not enabled in this build.")
 
     # setup mesh source ###
     mesh_filename = UMESH_TETS
-    uscd_mesh = openmc.UnstructuredMesh(mesh_filename, test_cases['library'])
-    uscd_mesh.interface = test_cases['interface']
+    uscd_mesh = openmc.UnstructuredMesh(mesh_filename, library)
+    uscd_mesh.interface = interface
 
     # subtract one to account for root cell produced by RegularMesh.build_cells
     n_cells = len(model.geometry.get_all_cells()) - 1
 
     # set source weights according to test case
-    if test_cases['source_strengths'] == 'uniform':
+    if source_strengths == 'uniform':
         vol_norm = True
         strengths = None
-    elif test_cases['source_strengths'] == 'manual':
+    elif source_strengths == 'manual':
         vol_norm = False
         # assign random weights
         strengths = np.random.rand(n_cells*TETS_PER_VOXEL)
@@ -139,7 +126,7 @@ def test_unstructured_mesh_sampling(model, request, test_cases):
         mean = cell_counts.mean(axis=1)
         std_dev = cell_counts.std(axis=1)
 
-        if test_cases['source_strengths'] == 'uniform':
+        if source_strengths == 'uniform':
             exp_vals = np.ones(n_cells) / n_cells
         else:
             # sum up the source strengths for each tet, these are the expected true mean
@@ -151,15 +138,19 @@ def test_unstructured_mesh_sampling(model, request, test_cases):
         assert((diff < 6*std_dev).sum() / diff.size >= 0.997)
 
 
+@pytest.mark.parametrize('library', ('libmesh', 'moab'))
 @pytest.mark.parametrize('interface', ('native', 'xdg'))
-def test_strengths_size_failure(request, model, interface):
-    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
-        pytest.skip('XDG mesh interface not enabled in this build.')
-    if interface == 'native' and not openmc.lib.feature_enabled('libmesh'):
-        pytest.skip('LibMesh not enabled in this build.')
+def test_strengths_size_failure(request, model, library, interface):
+    if interface == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{library}'):
+        pytest.skip(f'XDG mesh interface for {library} not enabled in this build.')
+    elif library == 'moab' and interface != 'xdg' and not openmc.lib.feature_enabled('dagmc'):
+        pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
+    elif library == 'libmesh' and interface != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
+        pytest.skip("LibMesh is not enabled in this build.")
+
     # setup mesh source ###
     mesh_filename = UMESH_TETS
-    uscd_mesh = openmc.UnstructuredMesh(mesh_filename, 'libmesh')
+    uscd_mesh = openmc.UnstructuredMesh(mesh_filename, library)
     uscd_mesh.interface = interface
 
     # intentionally incorrectly sized to trigger an error
@@ -172,13 +163,6 @@ def test_strengths_size_failure(request, model, interface):
     energy = openmc.stats.Discrete(x=[15.e+06], p=[1.0])
     source = openmc.IndependentSource(space=space, energy=energy)
     model.settings.source = source
-
-    # skip the test if unstructured mesh is not available
-    if interface != 'xdg' and not openmc.lib.feature_enabled('libmesh'):
-        if openmc.lib.feature_enabled('dagmc'):
-            source.space.mesh.library = 'moab'
-        else:
-            pytest.skip("Unstructured mesh support unavailable.")
 
     # make sure that an incorrrectly sized strengths array causes a failure
     source.space.strengths = source.space.strengths[:-1]
@@ -351,8 +335,8 @@ def test_mesh_source_independent(run_in_tmpdir, void_model, mesh_type):
 @pytest.mark.parametrize("library, interface", product(('moab', 'libmesh'), ('native', 'xdg')))
 def test_umesh_source_independent(run_in_tmpdir, request, void_model, library, interface):
     import openmc.lib
-    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
-        pytest.skip("XDG mesh interface not enabled in this build.")
+    if interface == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{library}'):
+        pytest.skip(f"XDG mesh interface for {library} not enabled in this build.")
     if interface == 'native' and library == 'moab' and not openmc.lib.feature_enabled('dagmc'):
         pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
     if interface == 'native' and library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):

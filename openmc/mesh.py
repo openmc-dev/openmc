@@ -855,7 +855,6 @@ class StructuredMesh(MeshBase):
         from vtk.util import numpy_support as nps
 
         corner_vertices = np.swapaxes(self.vertices, 0, 2).reshape(-1, 3)
-        corner_vertices = corner_vertices * coordinate_scale
 
         vtkPts = vtk.vtkPoints()
         vtk_grid = vtk.vtkUnstructuredGrid()
@@ -895,8 +894,7 @@ class StructuredMesh(MeshBase):
 
         # get edge midpoints and add them to the
         # list of point IDs
-        midpoint_vertices = [v * coordinate_scale
-                             for v in self.midpoint_vertices]
+        midpoint_vertices = self.midpoint_vertices
         for edge_grid in midpoint_vertices:
             for pnt in np.swapaxes(edge_grid, 0, 2).reshape(-1, 3):
                 point_ids.append(_insert_point(pnt))
@@ -940,6 +938,13 @@ class StructuredMesh(MeshBase):
 
             # add the hex to the grid
             vtk_grid.InsertNextCell(hex.GetCellType(), hex.GetPointIds())
+
+        # The locator uses an absolute tolerance in the original coordinates.
+        # Scale the points after the cell connectivity has been set.
+        if coordinate_scale != 1.0:
+            points = nps.vtk_to_numpy(vtkPts.GetData())
+            points *= coordinate_scale
+            vtkPts.Modified()
 
         return vtk_grid
 

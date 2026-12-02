@@ -409,3 +409,32 @@ def test_write_vtk_coordinate_scale(run_in_tmpdir, kind, suffix, curvilinear):
     np.testing.assert_array_equal(_cell_data(scaled, "data"),
                                   _cell_data(unscaled, "data"))
     np.testing.assert_array_equal(mesh.vertices, vertices)
+
+
+
+@pytest.mark.parametrize("kind", ["cylindrical", "spherical"])
+def test_vtk_curvilinear_scale_preserves_connectivity(run_in_tmpdir, kind):
+    """Scaling a curvilinear mesh preserves its point IDs."""
+    pytest.importorskip("vtk")
+    mesh = MESHES[kind]()
+    scale = 1e-8
+    original = mesh.write_data_to_vtk("original.vtk", curvilinear=True)
+    mesh.write_data_to_vtk("scaled.vtk", curvilinear=True, coordinate_scale=scale)
+    scaled = _read_vtk("scaled.vtk")
+
+    assert scaled.GetNumberOfPoints() == original.GetNumberOfPoints()
+    assert scaled.GetNumberOfCells() == original.GetNumberOfCells()
+    for i in range(original.GetNumberOfCells()):
+        original_cell = original.GetCell(i)
+        scaled_cell = scaled.GetCell(i)
+        assert [scaled_cell.GetPointId(j)
+                for j in range(scaled_cell.GetNumberOfPoints())] == [
+            original_cell.GetPointId(j)
+            for j in range(original_cell.GetNumberOfPoints())]
+    np.testing.assert_allclose(
+        [scaled.GetPoint(i) for i in range(scaled.GetNumberOfPoints())],
+        [np.array(original.GetPoint(i)) * scale
+         for i in range(original.GetNumberOfPoints())],
+        atol=0.0,
+        rtol=1e-5,
+    )

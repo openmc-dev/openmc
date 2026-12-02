@@ -108,7 +108,8 @@ def test_write_vtkhdf_element_geometry(run_in_tmpdir, kind):
         )
 
 
-def test_write_vtkhdf_regular_mesh(run_in_tmpdir):
+@pytest.mark.parametrize("scale", [1.0, 0.01])
+def test_write_vtkhdf_regular_mesh(run_in_tmpdir, scale):
     """A regular mesh is uniform, so it is written as VTKHDF ImageData."""
     mesh = openmc.RegularMesh()
     mesh.lower_left = [-5., -5., -5.]
@@ -118,7 +119,7 @@ def test_write_vtkhdf_regular_mesh(run_in_tmpdir):
     rng = np.random.default_rng(42)
     ref_data = rng.random(mesh.dimension)
     filename = "test_regular_mesh.vtkhdf"
-    mesh.write_data_to_vtk(datasets={"data": ref_data}, filename=filename)
+    mesh.write_data_to_vtk(filename, {"data": ref_data}, coordinate_scale=scale)
 
     assert Path(filename).exists()
 
@@ -135,19 +136,22 @@ def test_write_vtkhdf_regular_mesh(run_in_tmpdir):
         assert "Points" not in root
         np.testing.assert_array_equal(root.attrs["WholeExtent"],
                                       [0, 2, 0, 3, 0, 4])
-        np.testing.assert_allclose(root.attrs["Origin"], [-5., -5., -5.])
-        np.testing.assert_allclose(root.attrs["Spacing"], [5., 10/3, 2.5])
+        np.testing.assert_allclose(root.attrs["Origin"], [-5.0 * scale] * 3)
+        np.testing.assert_allclose(root.attrs["Spacing"],
+                                   scale * np.array([5., 10/3, 2.5]))
 
         # element data is stored with the last index varying fastest
         assert root["CellData"]["data"].shape == (4, 3, 2)
 
 
 @pytest.mark.parametrize("kind", NON_REGULAR)
-def test_write_vtkhdf_unstructured_grid(run_in_tmpdir, kind):
+@pytest.mark.parametrize("scale", [1.0, 0.01])
+def test_write_vtkhdf_unstructured_grid(run_in_tmpdir, kind, scale):
     """Other structured meshes are written as hexahedra on the mesh vertices."""
     mesh = MESHES[kind]()
     filename = f"unstructured_{kind}.vtkhdf"
-    mesh.write_data_to_vtk(filename, {"values": np.ones(mesh.dimension)})
+    mesh.write_data_to_vtk(filename, {"values": np.ones(mesh.dimension)},
+                           coordinate_scale=scale)
 
     n_cells = mesh.n_elements
     with h5py.File(filename, "r") as f:
@@ -155,7 +159,7 @@ def test_write_vtkhdf_unstructured_grid(run_in_tmpdir, kind):
         assert root.attrs["Type"] == b"UnstructuredGrid"
         assert tuple(root.attrs["Version"]) == (2, 1)
         np.testing.assert_allclose(
-            root["Points"][()], np.asarray(mesh.vertices).reshape(-1, 3)
+            root["Points"][()], scale * np.asarray(mesh.vertices).reshape(-1, 3)
         )
         assert root["NumberOfPoints"][0] == np.prod(
             [d + 1 for d in mesh.dimension])
@@ -409,7 +413,6 @@ def test_write_vtk_coordinate_scale(run_in_tmpdir, kind, suffix, curvilinear):
     np.testing.assert_array_equal(_cell_data(scaled, "data"),
                                   _cell_data(unscaled, "data"))
     np.testing.assert_array_equal(mesh.vertices, vertices)
-
 
 
 @pytest.mark.parametrize("kind", ["cylindrical", "spherical"])

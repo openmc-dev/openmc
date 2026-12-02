@@ -17,7 +17,6 @@
 #include "openmc/tallies/tally_scoring.h"
 #include "openmc/timer.h"
 #include "openmc/weight_windows.h"
-#include "openmc/xdg.h"
 
 #include <cstdio>
 #include <numeric>
@@ -2424,17 +2423,14 @@ void FlatSourceDomain::apply_meshes()
       continue;
 
     // Rays are followed through unstructured meshes by XDG
-    bool through_xdg = false;
-#ifdef OPENMC_XDG_ENABLED
-    through_xdg = dynamic_cast<XDGMesh*>(mesh) != nullptr;
-#endif
-    if (dynamic_cast<UnstructuredMesh*>(mesh) && !through_xdg) {
+    auto umesh = dynamic_cast<const UnstructuredMesh*>(mesh);
+    if (umesh && umesh->interface() != "xdg") {
       fatal_error(fmt::format(
         "Source region mesh {} is an unstructured mesh with the native "
         "interface, which random ray subdivision does not support. Use the XDG "
         "interface (set the interface attribute of the openmc.UnstructuredMesh "
-        "to 'xdg', which needs OpenMC built with XDG).",
-        mesh_id));
+        "to 'xdg'). {}",
+        mesh_id, xdg_build_note()));
     }
 
     // Ray tracing through the mesh and locating source regions within it
@@ -2741,7 +2737,7 @@ void FlatSourceDomain::warn_about_missed_meshes() const
     const int32_t mesh_id = model::meshes[i]->id();
     if (!found[i] && mesh_domain_map_.count(mesh_id)) {
       const bool unstructured =
-        dynamic_cast<UnstructuredMesh*>(model::meshes[i].get());
+        model::meshes[i]->get_mesh_type() == UnstructuredMesh::mesh_type;
       warning(fmt::format(
         "Rays found no part of the cells that source region mesh {} is applied "
         "to inside of the mesh, so it subdivides nothing. Check its "

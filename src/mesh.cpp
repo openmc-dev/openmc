@@ -4211,8 +4211,8 @@ void LibMesh::bins_crossed(Position r0, Position r1, const Direction& u,
   fatal_error(fmt::format(
     "Tracks cannot be followed through libMesh mesh {} with the native "
     "interface. Use the XDG interface (set the interface attribute of the "
-    "openmc.UnstructuredMesh to 'xdg').",
-    id_));
+    "openmc.UnstructuredMesh to 'xdg'). {}",
+    id_, xdg_build_note()));
 }
 
 int LibMesh::get_bin(Position r) const
@@ -4460,6 +4460,13 @@ void free_memory_mesh()
 {
   model::meshes.clear();
   model::mesh_map.clear();
+}
+
+std::string xdg_build_note()
+{
+  return XDG_ENABLED ? "XDG is enabled in this build of OpenMC."
+                     : "XDG is not enabled in this build of OpenMC (configure "
+                       "with -DOPENMC_USE_XDG=on).";
 }
 
 extern "C" int n_meshes()

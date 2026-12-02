@@ -1252,6 +1252,10 @@ void meshes_to_hdf5(hid_t group);
 
 void free_memory_mesh();
 
+//! Whether XDG is enabled in this build of OpenMC, as a sentence that ends an
+//! error message advising the XDG interface of an unstructured mesh
+std::string xdg_build_note();
+
 } // namespace openmc
 
 #endif // OPENMC_MESH_H

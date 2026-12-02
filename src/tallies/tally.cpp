@@ -386,10 +386,12 @@ Tally::Tally(pugi::xml_node node)
     if (df && settings::solver_type != SolverType::RANDOM_RAY) {
       auto lm = dynamic_cast<LibMesh*>(model::meshes[df->mesh()].get());
       if (lm && estimator_ == TallyEstimator::TRACKLENGTH) {
-        fatal_error("A tracklength estimator cannot be used with a libMesh "
-                    "mesh tally through the native interface. Use a collision "
-                    "estimator or the XDG interface (set the interface "
-                    "attribute of the openmc.UnstructuredMesh to 'xdg').");
+        fatal_error(fmt::format(
+          "A tracklength estimator cannot be used with a libMesh mesh tally "
+          "through the native interface. Use a collision estimator or the XDG "
+          "interface (set the interface attribute of the "
+          "openmc.UnstructuredMesh to 'xdg'). {}",
+          xdg_build_note()));
       }
     }
   }

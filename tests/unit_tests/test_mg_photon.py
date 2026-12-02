@@ -96,9 +96,7 @@ def test_mg_photon_scattering_without_production(run_in_tmpdir):
         model.run(openmc_exec=config['exe'])
 
 
-def test_mg_photon_random_ray_production_without_scattering(run_in_tmpdir):
-    absorption = ABSORPTION.copy()
-    absorption[0] = TOTAL[0]
+def _random_ray_model(absorption=ABSORPTION):
     model = make_model('derived', absorption=absorption)
     model.settings.source[0].space = openmc.stats.Point()
     model.settings.random_ray = {
@@ -113,12 +111,68 @@ def test_mg_photon_random_ray_production_without_scattering(run_in_tmpdir):
     tally = model.tallies[0]
     tally.scores = ['flux']
     model.tallies = [tally]
+    return model
+
+
+def test_mg_photon_random_ray_production_without_scattering(run_in_tmpdir):
+    absorption = ABSORPTION.copy()
+    absorption[0] = TOTAL[0]
+    model = _random_ray_model(absorption)
 
     model.run(openmc_exec=config['exe'], apply_tally_results=True)
 
     # The reflective cube has no leakage. Compare with the exact group balance.
     exact = np.linalg.solve(np.diag(TOTAL) - NU_SCATTER.T, [1.0, 0.0, 0.0])
-    np.testing.assert_allclose(tally.mean.ravel()[::-1], exact, rtol=1e-5)
+    np.testing.assert_allclose(model.tallies[0].mean.ravel()[::-1], exact, rtol=1e-5)
+
+
+def test_mg_photon_random_ray_adjoint(run_in_tmpdir):
+    model = _random_ray_model()
+    model.settings.source = []
+    model.settings.random_ray.update(
+        adjoint=True,
+        adjoint_source=openmc.IndependentSource(
+            particle='photon', space=openmc.stats.Point(),
+            energy=openmc.stats.delta_function(1.0e4),
+        ),
+        volume_normalized_flux_tallies=True,
+    )
+    model.run(openmc_exec=config['exe'], apply_tally_results=True)
+
+    # A source in the lowest group feeds higher groups through the adjoint
+    # of the production matrix. Each energy bin is a volume-averaged flux.
+    exact = np.linalg.solve(np.diag(TOTAL) - NU_SCATTER, [0.0, 0.0, 1.0])
+    np.testing.assert_allclose(model.tallies[0].mean.ravel()[::-1], exact, rtol=1e-5)
+
+
+def test_mg_photon_fw_cadis(run_in_tmpdir):
+    model = _random_ray_model()
+    mesh = openmc.RegularMesh.from_domain(model.geometry, (1, 1, 1))
+    model.settings.weight_window_generators = openmc.WeightWindowGenerator(
+        mesh, energy_bounds=GROUP_EDGES, particle_type='photon',
+        method='fw_cadis',
+    )
+    model.run(openmc_exec=config['exe'])
+
+    windows, = openmc.WeightWindowsList.from_hdf5()
+    assert windows.particle_type == openmc.ParticleType.PHOTON
+
+    # The lower bounds are proportional to the inverse adjoint flux.
+    forward = np.linalg.solve(np.diag(TOTAL) - NU_SCATTER.T, [1.0, 0.0, 0.0])
+    adjoint = np.linalg.solve(np.diag(TOTAL) - NU_SCATTER, 1.0 / forward)
+    expected = 0.5 * adjoint.min() / adjoint
+    np.testing.assert_allclose(windows.lower_ww_bounds.ravel()[::-1], expected,
+                               rtol=1e-5)
+
+
+def test_mg_photon_fw_cadis_particle_mismatch(run_in_tmpdir):
+    model = _random_ray_model()
+    mesh = openmc.RegularMesh.from_domain(model.geometry, (1, 1, 1))
+    model.settings.weight_window_generators = openmc.WeightWindowGenerator(
+        mesh, method='fw_cadis',
+    )
+    with pytest.raises(RuntimeError, match='Weight window generator particle type'):
+        model.run(openmc_exec=config['exe'])
 
 
 def test_mg_photon_material_updates(run_in_tmpdir, mpi_intracomm):

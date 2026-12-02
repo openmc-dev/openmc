@@ -1473,32 +1473,6 @@ def test_unit_sphere_pointset_xml_roundtrip(run_in_tmpdir):
     np.testing.assert_allclose(xml_mesh.points, OCTAHEDRON)
 
 
-def test_unit_sphere_pointset_hdf5_roundtrip(run_in_tmpdir):
-    # run the multigroup three-region cube example in Monte Carlo mode
-    openmc.reset_auto_ids()
-    model = openmc.examples.random_ray_three_region_cube()
-    model.settings.random_ray = {}
-    model.settings.inactive = 0
-    model.settings.batches = 2
-    model.settings.particles = 100
-    model.settings.source[0].space = openmc.stats.Box(
-        (0.0, 0.0, 0.0), (5.0, 5.0, 5.0))
-
-    points = openmc.model.icosphere_sn(2)
-    mesh = openmc.UnitSpherePointset(points, name='icosphere')
-    tally = openmc.Tally()
-    tally.filters = [openmc.MeshAngularFilter(mesh)]
-    tally.scores = ['flux']
-    model.tallies = [tally]
-    sp_path = model.run()
-
-    with openmc.StatePoint(sp_path) as sp:
-        sp_mesh = sp.meshes[mesh.id]
-        assert isinstance(sp_mesh, openmc.UnitSpherePointset)
-        assert sp_mesh.name == 'icosphere'
-        np.testing.assert_allclose(sp_mesh.points, points)
-
-
 def test_angular_mesh_material_methods_raise():
     """Material homogenization and volumes are undefined over directions"""
     mesh = openmc.UnitSpherePointset(OCTAHEDRON)

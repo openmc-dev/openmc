@@ -5,6 +5,7 @@ three-region cube example run as a Monte Carlo problem.
 
 import os
 
+import numpy as np
 import openmc
 from openmc.examples import random_ray_three_region_cube
 import pytest
@@ -14,10 +15,9 @@ from tests.testing_harness import PyAPITestHarness
 
 class MeshAngularTestHarness(PyAPITestHarness):
     def _get_results(self):
-        """Digest the tally results, followed by the filter bin layout that
-        Tally.get_pandas_dataframe reports for each angular tally."""
         outstr = super()._get_results()
         with openmc.StatePoint(self._sp_name) as sp:
+            self._check_angular_meshes(sp)
             for tally in sp.tallies.values():
                 if tally.contains_filter(openmc.MeshAngularFilter):
                     df = tally.get_pandas_dataframe()
@@ -26,6 +26,18 @@ class MeshAngularTestHarness(PyAPITestHarness):
                     outstr += f'tally {tally.id} bins:\n'
                     outstr += df[columns].to_string(index=False) + '\n'
         return outstr
+
+    def _check_angular_meshes(self, sp):
+        """Check that each angular mesh is read back from the statepoint as a
+        UnitSpherePointset with the same name and points."""
+        meshes = {f.mesh for t in self._model.tallies for f in t.filters
+                  if isinstance(f, openmc.MeshAngularFilter)}
+        assert meshes
+        for mesh in meshes:
+            sp_mesh = sp.meshes[mesh.id]
+            assert isinstance(sp_mesh, openmc.UnitSpherePointset)
+            assert sp_mesh.name == mesh.name
+            np.testing.assert_allclose(sp_mesh.points, mesh.points)
 
     def _cleanup(self):
         super()._cleanup()

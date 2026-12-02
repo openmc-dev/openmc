@@ -57,6 +57,16 @@ def test_tabulated1d_multiple_regions():
     assert np.all(f(xs) == np.array([f(x) for x in xs]))
 
 
+@pytest.mark.parametrize(('law', 'y', 'expected'), [
+    (4, [3.0, 3.0, 6.0], [0.0, 3.0, 3.0 + 6.0/np.log(2.0)]),
+    (5, [4.0, 2.0, 0.5], [0.0, 4.0*np.log(2.0), 4.0*np.log(2.0) + 2.0]),
+])
+def test_tabulated1d_log_integral_limits(law, y, expected):
+    # The first segment is constant for law 4 and proportional to 1/x for law 5.
+    f = openmc.data.Tabulated1D([1.0, 2.0, 4.0], y, [3], [law])
+    np.testing.assert_allclose(f.integral(), expected, rtol=1e-12)
+
+
 def test_tabulated1d_endpoints():
     """Exact endpoints and precision-level perturbations return endpoint
     values."""

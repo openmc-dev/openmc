@@ -1331,6 +1331,11 @@ void read_settings_xml(pugi::xml_node root)
         "temperature treatment.");
     }
 
+    if (temperature_field_on && delta_tracking) {
+      warning("At present, temperature fields are not supported with delta "
+              "tracking. They will be ignored during this simulation.");
+    }
+
     if (!run_CE && delta_tracking) {
       fatal_error("At present, delta tracking can only be used in continuous "
                   "energy simulations.");

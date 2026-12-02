@@ -838,7 +838,8 @@ class StructuredMesh(MeshBase):
 
         vtkPts = vtk.vtkPoints()
         points = np.swapaxes(self.vertices, 0, 2).reshape(-1, 3)
-        points = points * coordinate_scale
+        if coordinate_scale != 1.0:
+            points = points * coordinate_scale
         vtkPts.SetData(nps.numpy_to_vtk(points, deep=True))
         vtk_grid = vtk.vtkStructuredGrid()
         vtk_grid.SetPoints(vtkPts)
@@ -1053,7 +1054,9 @@ class StructuredMesh(MeshBase):
         """
         n_i, n_j, n_k = self.dimension
         vertex_shape = (n_i + 1, n_j + 1, n_k + 1)
-        points = np.asarray(self.vertices).reshape(-1, 3) * coordinate_scale
+        points = np.asarray(self.vertices).reshape(-1, 3)
+        if coordinate_scale != 1.0:
+            points = points * coordinate_scale
 
         # Index of the (i, j, k) corner of each element, ordered with i varying
         # fastest to match the cell ordering used elsewhere for VTK output
@@ -3420,8 +3423,10 @@ class UnstructuredMesh(MeshBase):
         grid = vtkCommonDataModel.vtkUnstructuredGrid()
 
         points = vtkCommonCore.vtkPoints()
-        vertices = self.vertices * coordinate_scale
-        points.SetData(numpy_support.numpy_to_vtk(vertices, deep=True))
+        vertices = self.vertices
+        if coordinate_scale != 1.0:
+            vertices = vertices * coordinate_scale
+        points.SetData(numpy_support.numpy_to_vtk(vertices))
         grid.SetPoints(points)
 
         n_skipped = 0
@@ -3564,7 +3569,9 @@ class UnstructuredMesh(MeshBase):
             root.create_dataset("NumberOfCells", data=(n_cells,), dtype="i8")
             root.create_dataset("NumberOfConnectivityIds", data=(n_conn_ids,), dtype="i8")
             points = self.vertices.astype(np.float64, copy=False)
-            root.create_dataset("Points", data=points * coordinate_scale, dtype="f8")
+            if coordinate_scale != 1.0:
+                points = points * coordinate_scale
+            root.create_dataset("Points", data=points, dtype="f8")
             root.create_dataset("Types", data=np.asarray(vtk_types, dtype=np.uint8), dtype="uint8")
             root.create_dataset("Offsets", data=offsets.astype("i8"), dtype="i8")
             root.create_dataset("Connectivity", data=connectivity.astype("i8"), dtype="i8")

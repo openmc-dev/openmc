@@ -177,6 +177,60 @@ def test_filter_targets(target):
 
 
 ###############################################################################
+# Test that angular flux allocation requires matching all spatial filters
+###############################################################################
+
+def test_combined_filters(capfd):
+    """A source region stores angular flux only if, for some angular tally,
+    it is in the domain of every one of the tally's spatial filters. We check  
+    the number of regions storing angular flux from the random ray results 
+    summary.
+
+    The angular tallies here cover:
+
+    - absorber cell instance 0, restricted to the absorber material: 1 region
+      (rather than every region of the absorber material)
+    - the source material: its 8 regions
+    - the same source material filter restricted to source cell instance 0,
+      which selects a subset of the previous tally's regions, so it should not 
+      influence the angular flux storage allocation
+
+    """
+    with change_directory('combined_filters'):
+        openmc.reset_auto_ids()
+        model = random_ray_three_region_cube()
+        geometry = model.geometry
+        source_cell = geometry.get_cells_by_name('infinite source region')[0]
+        absorber_cell = geometry.get_cells_by_name(
+            'infinite absorber region')[0]
+        source_mat = geometry.get_materials_by_name('source')[0]
+        absorber_mat = geometry.get_materials_by_name('absorber')[0]
+
+        source_filter = openmc.MaterialFilter(source_mat)
+        angular_filter = openmc.MeshAngularFilter(
+            openmc.UnitSpherePointset(ANGULAR_POINTS))
+        model.tallies = []
+        add_tally_pair(model, 'absorber instance',
+                       [openmc.CellInstanceFilter([(absorber_cell, 0)]),
+                        openmc.MaterialFilter(absorber_mat)],
+                       angular_filter)
+        add_tally_pair(model, 'source material', [source_filter],
+                       angular_filter)
+        add_tally_pair(model, 'source instance',
+                       [source_filter,
+                        openmc.CellInstanceFilter([(source_cell, 0)])],
+                       angular_filter)
+
+        harness = AngularHarness('statepoint.10.h5', model)
+        harness.main()
+
+    output = capfd.readouterr().out
+    line = next(l for l in output.splitlines()
+                if 'SRs Storing Angular Flux' in l)
+    assert int(line.split('=')[1].split()[0]) == 9, line
+
+
+###############################################################################
 # Test diagonal stabilization and the strict estimator preserving the sum
 ###############################################################################
 

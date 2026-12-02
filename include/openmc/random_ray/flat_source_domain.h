@@ -61,6 +61,29 @@ inline bool is_adaptive_family(RandomRayVolumeEstimator e)
          e == RandomRayVolumeEstimator::STRICT_ADAPTIVE;
 }
 
+//! Governs whether a source region falls within any bin of one spatial filter
+//! on an angular-flux tally. Every such constraint on the domain of
+//! any one angular-flux tally must be satisfied for angular flux storage to
+//! be allocated for a source region.
+struct AngularSpatialConstraint {
+  //! Types of constraint, listed in order of increasing cost to evaluate
+  enum class Kind { MATERIAL, CELL, MESH, CELL_INSTANCE };
+
+  Kind kind;
+  std::unordered_set<int32_t> materials;   //!< MATERIAL: material indices
+  std::unordered_set<int32_t> cells;       //!< CELL: cell indices, any level
+  const MeshFilter* mesh_filter {nullptr}; //!< MESH: the spatial mesh filter
+  //! CELL_INSTANCE: (cell, instance) pairs at any level
+  std::unordered_set<CellInstance, CellInstanceHash> cell_instances;
+  //! CELL_INSTANCE: the cells of cell_instances, to skip computing the
+  //! instance of a cell that wouldn't match
+  std::unordered_set<int64_t> instance_cells;
+
+  //! Whether a source region at the given geometry state, with the given
+  //! material, is within one of the bins of this filter constraint
+  bool matches(const GeometryState& gs, int material) const;
+};
+
 /*
  * The FlatSourceDomain class encompasses data and methods for storing
  * scalar flux and source region for all flat source regions in a
@@ -95,6 +118,8 @@ public:
   void output_to_vtk_decomp() const;
   void convert_external_sources(bool use_adjoint_sources);
   void count_external_source_regions();
+  void count_angular_flux_source_regions();
+  bool has_angular_flux_tallies() const { return angular_mesh_ != nullptr; }
   void set_fw_adjoint_sources();
   void set_local_adjoint_sources();
   void flux_swap();
@@ -169,6 +194,8 @@ public:
 
   int64_t n_external_source_regions_ {0}; // Total number of source regions with
                                           // non-zero external source terms
+  int64_t n_angular_flux_source_regions_ {
+    0}; // Total number of source regions with angular flux storage allocated
 
   // Final-batch snapshot of the naive volume treatment, partitioned by
   // mutually exclusive cause (the cause counts sum to n_final_naive_), for
@@ -284,11 +311,17 @@ protected:
   vector<double> angular_mesh_rotation_;
 
   vector<bool> tally_is_angular_;
-  std::unordered_set<int32_t> angular_target_cells_;
-  std::unordered_set<int32_t> angular_target_materials_;
-  std::unordered_set<CellInstance, CellInstanceHash>
-    angular_target_cell_instances_;
-  std::unordered_set<MeshFilter*> angular_target_spatial_mesh_filters_;
+  //! Spatial constraints of the angular flux tallies, one per unique filter
+  vector<AngularSpatialConstraint> angular_constraints_;
+  //! Vector giving, for each angular tally, a vector of the constraint indices
+  //! corresponding to its spatial filters. Each entry lists, cheapest to
+  //! evaluate first, the indices in angular_constraints_ of these spatial
+  //! constraints. A source region will need angular flux storage if it
+  //! satisfies every constraint of at least one entry. Duplicate or
+  //! overlapping entries are removed for simplification. Empty if there are
+  //! no angular flux tallies, or if tally_angular_flux_everywhere_ is set.
+  vector<vector<int>> angular_tally_constraint_indices_;
+  //! Whether angular flux tallying is active but without a spatial filter
   bool tally_angular_flux_everywhere_ {false};
 
   double

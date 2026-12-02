@@ -26,8 +26,10 @@
 #include "openmc/timer.h"
 #include "openmc/weight_windows.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <numeric>
+#include <unordered_map>
 
 namespace openmc {
 
@@ -503,7 +505,7 @@ double FlatSourceDomain::stabilized_flux(
 // flux bins, so that the bins continue to sum to the scalar flux. This is used
 // to carry the diagonal stabilization correction over to the angular flux.
 // Applying the stabilization formula to each bin individually instead, using
-// (phi / nangles) in place of psi_old, would bias the angular flux in regions 
+// (phi / nangles) in place of psi_old, would bias the angular flux in regions
 // where raw = phi_old. In such cases, we should instead leave the angular flux
 // unchanged as well.
 void FlatSourceDomain::shift_angular_flux(int64_t sr, int g, double delta)
@@ -520,7 +522,7 @@ void FlatSourceDomain::shift_angular_flux(int64_t sr, int g, double delta)
 // Applies the strict adaptive estimator's rescue to each angular flux bin,
 // rescaling the transport part of the bin by the given ratio of the volume
 // used to the batch volume and swapping in the batch-volume additive term.
-// As a result, the rescued angular bins should still sum to the rescued 
+// As a result, the rescued angular bins should still sum to the rescued
 // scalar flux.
 void FlatSourceDomain::rescue_angular_flux(int64_t sr, int g, double scale)
 {
@@ -806,7 +808,7 @@ int64_t FlatSourceDomain::add_source_to_scalar_flux()
             group_floored = true;
           }
         }
-        // If the final scalar flux was floored, set angular flux to 
+        // If the final scalar flux was floored, set angular flux to
         // phi/nangles.
         if (group_floored) {
           if (source_regions_.needs_angular_flux(sr)) {
@@ -988,29 +990,27 @@ void FlatSourceDomain::compute_k_eff()
   k_eff_ = k_eff_new;
 }
 
-// Scan all tallies for a MeshAngularFilter and determine where angular flux
-// tallying will occur and on how many angles
+// Scan all tallies for a MeshAngularFilter, determine the angular quadrature,
+// and record the spatial constraints that determine which source regions need
+// angular flux storage
 void FlatSourceDomain::initialize_angular_quadrature()
 {
   angular_mesh_ = nullptr;
-  tally_is_angular_.assign(model::tallies.size(), false);
-  angular_target_cells_.clear();
-  angular_target_materials_.clear();
-  angular_target_cell_instances_.clear();
-  angular_target_spatial_mesh_filters_.clear();
   angular_mesh_rotation_.clear();
+  tally_is_angular_.assign(model::tallies.size(), false);
+  angular_constraints_.clear();
+  angular_tally_constraint_indices_.clear();
   tally_angular_flux_everywhere_ = false;
+
+  // Index in angular_constraints_ of the constraint built for each filter, so
+  // that a filter shared by several tallies is stored and evaluated once
+  std::unordered_map<int32_t, int> constraint_of_filter;
 
   for (int i_tally = 0; i_tally < model::tallies.size(); i_tally++) {
     Tally& tally {*model::tallies[i_tally]};
 
     bool has_angular_filter = false;
-    bool has_spatial_filter = false;
-
-    vector<int32_t> tally_cells;
-    vector<int32_t> tally_materials;
-    vector<CellInstance> tally_cell_instances;
-    vector<MeshFilter*> tally_mesh_filters;
+    vector<int32_t> spatial_filters;
 
     for (auto i_filt : tally.filters()) {
       Filter* filt = model::tally_filters[i_filt].get();
@@ -1046,105 +1046,207 @@ void FlatSourceDomain::initialize_angular_quadrature()
         continue;
       }
 
-      if (auto* cell_filter = dynamic_cast<CellFilter*>(filt)) {
-        has_spatial_filter = true;
-        for (int32_t c : cell_filter->cells()) {
-          tally_cells.push_back(c);
-        }
-      } else if (auto* mat_filter = dynamic_cast<MaterialFilter*>(filt)) {
-        has_spatial_filter = true;
-        for (int32_t m : mat_filter->materials()) {
-          tally_materials.push_back(m);
-        }
-      } else if (auto* mesh_filter = dynamic_cast<MeshFilter*>(filt)) {
-        // Already caught angular-type mesh filters; only spatial remain
-        has_spatial_filter = true;
-        tally_mesh_filters.push_back(mesh_filter);
-      } else if (auto* dc_filter = dynamic_cast<DistribcellFilter*>(filt)) {
-        has_spatial_filter = true;
-        tally_cells.push_back(dc_filter->cell());
-      } else if (auto* ci_filter = dynamic_cast<CellInstanceFilter*>(filt)) {
-        has_spatial_filter = true;
-        for (const auto& inst : ci_filter->cell_instances())
-          tally_cell_instances.push_back(inst);
-      } else if (auto* univ_filter = dynamic_cast<UniverseFilter*>(filt)) {
-        has_spatial_filter = true;
-        for (int32_t i_universe : univ_filter->universes()) {
-          for (int32_t i_cell : model::universes[i_universe]->cells_)
-            tally_cells.push_back(i_cell);
-        }
+      // Any remaining MeshFilters are spatial
+      if (dynamic_cast<CellFilter*>(filt) ||
+          dynamic_cast<MaterialFilter*>(filt) ||
+          dynamic_cast<MeshFilter*>(filt) ||
+          dynamic_cast<DistribcellFilter*>(filt) ||
+          dynamic_cast<CellInstanceFilter*>(filt) ||
+          dynamic_cast<UniverseFilter*>(filt)) {
+        spatial_filters.push_back(i_filt);
       }
     }
 
     if (!has_angular_filter)
       continue;
-
     tally_is_angular_[i_tally] = true;
 
-    if (!has_spatial_filter) {
+    // Without a spatial filter, every source region needs angular flux
+    if (spatial_filters.empty()) {
       tally_angular_flux_everywhere_ = true;
       continue;
     }
+    // If an earlier tally needs angular flux in every region, continue
+    if (tally_angular_flux_everywhere_)
+      continue;
 
-    for (int32_t c : tally_cells) {
-      angular_target_cells_.insert(c);
+    vector<int> constraints;
+    for (int32_t i_filt : spatial_filters) {
+      auto it = constraint_of_filter.find(i_filt);
+      if (it != constraint_of_filter.end()) {
+        constraints.push_back(it->second);
+        continue;
+      }
+
+      AngularSpatialConstraint c;
+      Filter* filt = model::tally_filters[i_filt].get();
+      if (auto* cell_filter = dynamic_cast<CellFilter*>(filt)) {
+        c.kind = AngularSpatialConstraint::Kind::CELL;
+        for (int32_t i_cell : cell_filter->cells())
+          c.cells.insert(i_cell);
+      } else if (auto* mat_filter = dynamic_cast<MaterialFilter*>(filt)) {
+        c.kind = AngularSpatialConstraint::Kind::MATERIAL;
+        for (int32_t i_mat : mat_filter->materials())
+          c.materials.insert(i_mat);
+      } else if (auto* mesh_filter = dynamic_cast<MeshFilter*>(filt)) {
+        c.kind = AngularSpatialConstraint::Kind::MESH;
+        c.mesh_filter = mesh_filter;
+      } else if (auto* dc_filter = dynamic_cast<DistribcellFilter*>(filt)) {
+        // Every instance of the cell is a bin
+        c.kind = AngularSpatialConstraint::Kind::CELL;
+        c.cells.insert(dc_filter->cell());
+      } else if (auto* ci_filter = dynamic_cast<CellInstanceFilter*>(filt)) {
+        c.kind = AngularSpatialConstraint::Kind::CELL_INSTANCE;
+        for (const auto& inst : ci_filter->cell_instances()) {
+          c.cell_instances.insert(inst);
+          c.instance_cells.insert(inst.index_cell);
+        }
+      } else if (auto* univ_filter = dynamic_cast<UniverseFilter*>(filt)) {
+        c.kind = AngularSpatialConstraint::Kind::CELL;
+        for (int32_t i_universe : univ_filter->universes()) {
+          for (int32_t i_cell : model::universes[i_universe]->cells_)
+            c.cells.insert(i_cell);
+        }
+      }
+      int index = angular_constraints_.size();
+      constraint_of_filter[i_filt] = index;
+      angular_constraints_.push_back(std::move(c));
+      constraints.push_back(index);
     }
-    for (int32_t m : tally_materials) {
-      angular_target_materials_.insert(m);
+
+    // Order evaluation of each tally's constraints cheapest first
+    std::sort(constraints.begin(), constraints.end(), [this](int a, int b) {
+      auto ka = angular_constraints_[a].kind;
+      auto kb = angular_constraints_[b].kind;
+      return ka != kb ? ka < kb : a < b;
+    });
+    angular_tally_constraint_indices_.push_back(std::move(constraints));
+  }
+
+  if (tally_angular_flux_everywhere_) {
+    angular_constraints_.clear();
+    angular_tally_constraint_indices_.clear();
+  } else {
+    // Drop entries whose constraints include all of another tally's; this
+    // does not change the result as the domain of the other tally is larger
+    auto order = [this](int a, int b) {
+      auto ka = angular_constraints_[a].kind;
+      auto kb = angular_constraints_[b].kind;
+      return ka != kb ? ka < kb : a < b;
+    };
+    auto& lists = angular_tally_constraint_indices_;
+    std::stable_sort(lists.begin(), lists.end(),
+      [](const vector<int>& a, const vector<int>& b) {
+        return a.size() < b.size();
+      });
+    vector<vector<int>> minimal;
+    for (auto& list : lists) {
+      bool redundant = false;
+      for (const auto& kept : minimal) {
+        if (std::includes(
+              list.begin(), list.end(), kept.begin(), kept.end(), order)) {
+          redundant = true;
+          break;
+        }
+      }
+      if (!redundant)
+        minimal.push_back(std::move(list));
     }
-    for (MeshFilter* f : tally_mesh_filters) {
-      angular_target_spatial_mesh_filters_.insert(f);
-    }
-    for (CellInstance c : tally_cell_instances) {
-      angular_target_cell_instances_.insert(c);
-    }
+
+    // Order of evaluation: tallies whose most expensive constraint is
+    // cheapest, then tallies with fewest overall constraints
+    std::stable_sort(minimal.begin(), minimal.end(),
+      [this](const vector<int>& a, const vector<int>& b) {
+        auto ka = angular_constraints_[a.back()].kind;
+        auto kb = angular_constraints_[b.back()].kind;
+        return ka != kb ? ka < kb : a.size() < b.size();
+      });
+    lists = std::move(minimal);
   }
 
   nangles_ = angular_mesh_ ? angular_mesh_->points_.size() : 1;
 }
 
-// Determines whether a source region with the given cell/material/mesh
-// should have angular flux tallied.
+bool AngularSpatialConstraint::matches(
+  const GeometryState& gs, int material) const
+{
+  switch (kind) {
+  case Kind::MATERIAL:
+    return material != MATERIAL_VOID && materials.count(material);
+
+  case Kind::CELL:
+    for (int i = 0; i < gs.n_coord(); i++) {
+      if (cells.count(gs.coord(i).cell()))
+        return true;
+    }
+    return false;
+
+  case Kind::MESH: {
+    Position r = gs.r();
+    if (mesh_filter->translated())
+      r -= mesh_filter->translation();
+    if (mesh_filter->rotated())
+      r = r.rotate(mesh_filter->rotation());
+    return model::meshes[mesh_filter->mesh()]->get_bin(r) >= 0;
+  }
+
+  case Kind::CELL_INSTANCE: {
+    int64_t lowest = gs.lowest_coord().cell();
+    if (instance_cells.count(lowest) &&
+        cell_instances.count({lowest, gs.cell_instance()}))
+      return true;
+    // Computing the instance at a higher level walks the levels above it,
+    // so only do so for cells that appear in the filter
+    for (int i = 0; i < gs.n_coord() - 1; i++) {
+      int64_t c = gs.coord(i).cell();
+      if (instance_cells.count(c) &&
+          cell_instances.count({c, cell_instance_at_level(gs, i)}))
+        return true;
+    }
+    return false;
+  }
+  }
+  return false;
+}
+
+// Determines whether a source region, at the given geometry state and with the
+// given material, needs angular flux storage.
+// True if, for some angular flux tally, it satisfies all of the
+// tally's spatial constraints, i.e. if it can contribute to any bin in the
+// tally's domain.
 bool FlatSourceDomain::tally_angular_flux_applies(
   const GeometryState& gs, int material) const
 {
   if (!angular_mesh_)
-    return false; // if no angular tallies
+    return false; // no angular flux tallies
   if (tally_angular_flux_everywhere_)
     return true;
 
-  // search order for matching filters: material, cell, mesh, cell instance
-  if (material != MATERIAL_VOID && angular_target_materials_.count(material)) {
-    return true;
-  }
-  for (int i = 0; i < gs.n_coord(); i++) {
-    if (angular_target_cells_.count(gs.coord(i).cell()))
+  // Constraints are shared between tallies, so cache the result of each one
+  // evaluated for this region to avoid checking again.
+  uint64_t evaluated = 0;
+  uint64_t matched = 0;
+  for (const auto& constraints : angular_tally_constraint_indices_) {
+    bool all_match = true;
+    for (int c : constraints) {
+      bool match;
+      if (c < 64 && ((evaluated >> c) & 1)) {
+        match = (matched >> c) & 1;
+      } else {
+        match = angular_constraints_[c].matches(gs, material);
+        if (c < 64) {
+          evaluated |= uint64_t {1} << c;
+          matched |= uint64_t {match} << c;
+        }
+      }
+      if (!match) {
+        all_match = false;
+        break;
+      }
+    }
+    if (all_match)
       return true;
   }
-  if (!angular_target_spatial_mesh_filters_.empty()) {
-    for (const MeshFilter* f : angular_target_spatial_mesh_filters_) {
-      Position r = gs.r();
-      if (f->translated())
-        r -= f->translation();
-      if (f->rotated())
-        r = r.rotate(f->rotation());
-      if (model::meshes[f->mesh()]->get_bin(r) >= 0)
-        return true;
-    }
-  }
-  if (!angular_target_cell_instances_.empty()) {
-    if (angular_target_cell_instances_.count(
-          {gs.lowest_coord().cell(), gs.cell_instance()}))
-      return true;
-    // compute instance at each higher coordinate level
-    for (int i = 0; i < gs.n_coord() - 1; i++) {
-      int64_t c = gs.coord(i).cell();
-      if (angular_target_cell_instances_.count(
-            {c, cell_instance_at_level(gs, i)}))
-        return true;
-    }
-  }
-  // if no match found, angular flux tallying is not active here
   return false;
 }
 
@@ -2350,6 +2452,18 @@ void FlatSourceDomain::count_external_source_regions()
     }
   }
   n_external_source_regions_ = n_external;
+}
+
+void FlatSourceDomain::count_angular_flux_source_regions()
+{
+  int64_t n_angular = 0;
+#pragma omp parallel for reduction(+ : n_angular)
+  for (int64_t sr = 0; sr < n_source_regions(); sr++) {
+    if (source_regions_.needs_angular_flux(sr)) {
+      n_angular++;
+    }
+  }
+  n_angular_flux_source_regions_ = n_angular;
 }
 
 void FlatSourceDomain::convert_external_sources(bool use_adjoint_sources)

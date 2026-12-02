@@ -39,6 +39,15 @@ def _write_vtkhdf_type(group, name: str):
     )
 
 
+def _validate_vtk_coordinate_scale(scale: Real) -> float:
+    """Validate and convert the scale to a scalar usable by the VTK writers."""
+    cv.check_type('coordinate_scale', scale, Real)
+    scale = float(scale)
+    if not math.isfinite(scale) or scale <= 0.0:
+        raise ValueError("coordinate_scale must be finite and positive.")
+    return scale
+
+
 class MeshMaterialVolumes(Mapping):
     """Results from a material volume in mesh calculation.
 
@@ -751,7 +760,7 @@ class StructuredMesh(MeshBase):
            >>> heating = tally.get_reshaped_data(expand_dims=True)
            >>> mesh.write_data_to_vtk({'heating': heating})
         """
-        cv.check_type('coordinate_scale', coordinate_scale, Real)
+        coordinate_scale = _validate_vtk_coordinate_scale(coordinate_scale)
 
         if Path(filename).suffix == ".vtkhdf":
             if curvilinear and not isinstance(self, (RegularMesh, RectilinearMesh)):
@@ -3353,7 +3362,7 @@ class UnstructuredMesh(MeshBase):
 
             .. versionadded:: 0.16.1
         """
-        cv.check_type('coordinate_scale', coordinate_scale, Real)
+        coordinate_scale = _validate_vtk_coordinate_scale(coordinate_scale)
 
         if Path(filename).suffix == ".vtkhdf":
 

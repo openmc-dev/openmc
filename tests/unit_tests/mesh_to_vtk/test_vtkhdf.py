@@ -1,5 +1,6 @@
 """Tests for writing structured mesh data to VTKHDF files"""
 
+from fractions import Fraction
 from math import pi
 from pathlib import Path
 
@@ -108,7 +109,7 @@ def test_write_vtkhdf_element_geometry(run_in_tmpdir, kind):
         )
 
 
-@pytest.mark.parametrize("scale", [1.0, 0.01])
+@pytest.mark.parametrize("scale", [1.0, 0.01, Fraction(1, 100)])
 def test_write_vtkhdf_regular_mesh(run_in_tmpdir, scale):
     """A regular mesh is uniform, so it is written as VTKHDF ImageData."""
     mesh = openmc.RegularMesh()
@@ -121,6 +122,7 @@ def test_write_vtkhdf_regular_mesh(run_in_tmpdir, scale):
     filename = "test_regular_mesh.vtkhdf"
     mesh.write_data_to_vtk(filename, {"data": ref_data}, coordinate_scale=scale)
 
+    expected_scale = float(scale)
     assert Path(filename).exists()
 
     with h5py.File(filename, "r") as f:
@@ -136,9 +138,9 @@ def test_write_vtkhdf_regular_mesh(run_in_tmpdir, scale):
         assert "Points" not in root
         np.testing.assert_array_equal(root.attrs["WholeExtent"],
                                       [0, 2, 0, 3, 0, 4])
-        np.testing.assert_allclose(root.attrs["Origin"], [-5.0 * scale] * 3)
+        np.testing.assert_allclose(root.attrs["Origin"], [-5.0 * expected_scale] * 3)
         np.testing.assert_allclose(root.attrs["Spacing"],
-                                   scale * np.array([5., 10/3, 2.5]))
+                                   expected_scale * np.array([5., 10/3, 2.5]))
 
         # element data is stored with the last index varying fastest
         assert root["CellData"]["data"].shape == (4, 3, 2)

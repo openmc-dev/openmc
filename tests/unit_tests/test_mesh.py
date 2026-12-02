@@ -1,3 +1,4 @@
+from fractions import Fraction
 from math import pi, sqrt
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -764,7 +765,8 @@ def test_umesh_write_vtk_keeps_caller_data(run_in_tmpdir, suffix):
 
 
 @pytest.mark.parametrize("suffix", [".vtk", ".vtu", ".vtkhdf"])
-def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix):
+@pytest.mark.parametrize("scale", [0.01, Fraction(1, 100)])
+def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix, scale):
     """The coordinate_scale argument only multiplies the coordinates."""
     vtk = pytest.importorskip("vtk") if suffix != ".vtkhdf" else None
     cube = np.array([
@@ -779,7 +781,7 @@ def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix):
 
     data = np.array([8.0, 8.0])
     filename = f"umesh{suffix}"
-    umesh.write_data_to_vtk(filename, {"data": data}, coordinate_scale=0.01)
+    umesh.write_data_to_vtk(filename, {"data": data}, coordinate_scale=scale)
 
     if suffix == ".vtkhdf":
         with h5py.File(filename, "r") as f:
@@ -797,11 +799,33 @@ def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix):
         array = grid.GetCellData().GetArray("data")
         written = [array.GetTuple1(n) for n in range(2)]
 
-    np.testing.assert_allclose(points, vertices * 0.01)
+    np.testing.assert_allclose(points, vertices * float(scale))
     # the data are still normalized by the element volumes in cm³ and the
     # mesh is left as it was
     np.testing.assert_allclose(written, [4.0, 2.0])
     np.testing.assert_array_equal(umesh.vertices, vertices)
+
+
+@pytest.mark.parametrize("mesh_type", ["regular", "unstructured"])
+@pytest.mark.parametrize("scale", [0.0, -1.0, float("nan"), float("inf")])
+def test_write_vtk_rejects_invalid_coordinate_scale(tmp_path, mesh_type, scale):
+    """Reject invalid scales before opening the output file."""
+    if mesh_type == "regular":
+        mesh = openmc.RegularMesh.from_domain(
+            openmc.BoundingBox([0., 0., 0.], [1., 1., 1.]), dimension=[1, 1, 1]
+        )
+    else:
+        vertices = np.array([[0., 0., 0.], [1., 0., 0.],
+                             [0., 1., 0.], [0., 0., 1.]])
+        mesh = _umesh_from_statepoint_group(
+            vertices, [[0, 1, 2, 3, -1, -1, -1, -1]],
+            element_types=[0], volumes=[1 / 6]
+        )
+    filename = tmp_path / "mesh.vtkhdf"
+
+    with pytest.raises(ValueError, match="coordinate_scale"):
+        mesh.write_data_to_vtk(filename, coordinate_scale=scale)
+    assert not filename.exists()
 
 
 def test_mesh_get_homogenized_materials():

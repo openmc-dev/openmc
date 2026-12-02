@@ -18,6 +18,7 @@ void read_xdg_mesh_universes(pugi::xml_node node);
 #ifdef OPENMC_XDG_ENABLED
 
 #include "xdg/xdg.h"
+#include "xdg/config.h"
 
 #include "openmc/cell.h"
 #include "openmc/mesh.h"

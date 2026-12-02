@@ -934,12 +934,15 @@ splitting the source term evenly across all angular bins, such that
 Voronoi cells all subtend the same solid angle, such as the six axis directions,
 the level-symmetric S\ :sub:`2` and S\ :sub:`4` sets, and the vertices or face
 centroids of a spherical icosahedron (:func:`openmc.model.icosphere_sn` with
-:math:`\nu = 1`). For other pointsets, this introduces some bias to the source 
-term by a factor of :math:`N_\Omega |\Omega_a| / 4\pi`, which is most 
-significant in optically thick regions where the source term dominates the 
-transport term. For example, the Voronoi cells of the level-symmetric 
-S\ :sub:`16` set range from 0.6 to 1.7 times the mean solid angle. Nonetheless, 
-the angular bins will always sum to the scalar flux in each group.
+:math:`\nu = 1`). For other pointsets, this biases the source term of each bin:
+the ratio of the implemented share to the exact share is
+:math:`4\pi / (N_\Omega |\Omega_a|)`, so bins with smaller than average solid
+angles will receive more of the source and larger bins less than the true 
+amount. The bias is most significant in optically thick regions, where the 
+source term dominates the transport term. For example, the Voronoi cells of the 
+level-symmetric S\ :sub:`16` set range from 0.6 to 1.7 times the mean solid 
+angle, so this ratio ranges from about 1.7 to 0.6. Nonetheless, the angular 
+bins will always sum to the scalar flux in each group.
 
 Since only the angular flux estimate from the current iteration is stored (to 
 minimize memory burden), the same even split is also used wherever the angular 

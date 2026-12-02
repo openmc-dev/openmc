@@ -588,11 +588,16 @@ operations that depend on the spatial volume contained within a mesh (such as
 
 Each bin is the angular flux integrated over the bin's solid angle, so the
 bins of a tally sum to the scalar flux of the same tally without the
-:class:`~openmc.MeshAngularFilter`. Any score supported in random ray mode can
-be used, and is computed from the angular flux of the bin in place of the
-scalar flux. To obtain the average angular flux per unit solid angle in each
-bin, divide by the solid angle of its Voronoi cell, which can be computed with
-SciPy::
+:class:`~openmc.MeshAngularFilter`. The flux score and the reaction rate scores
+are computed from the angular flux of the bin in place of the scalar flux, so 
+they also will sum over the bins to the corresponding scalar tally. The events 
+score does not depend on the flux; it counts the number of scoring events, 
+which in Random Ray mode is each source region and energy group that 
+contributes to a filter bin. Therefore, every angular bin receives the same 
+count as a tally without the :class:`~openmc.MeshAngularFilter`, and the angular 
+bins will sum to :math:`N_\Omega` times that count. To obtain the average 
+angular flux per unit solid angle in each bin, divide by the solid angle of its 
+Voronoi cell, which can be computed with SciPy::
 
     from scipy.spatial import SphericalVoronoi
 

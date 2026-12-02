@@ -92,6 +92,7 @@ int openmc_finalize()
   settings::create_delayed_neutrons = true;
   settings::electron_treatment = ElectronTreatment::LED;
   settings::delayed_photon_scaling = true;
+  settings::delta_tracking = false;
   settings::energy_cutoff = {0.0, 1000.0, 0.0, 0.0};
   settings::time_cutoff = {INFTY, INFTY, INFTY, INFTY};
   settings::entropy_on = false;

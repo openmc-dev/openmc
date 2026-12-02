@@ -784,7 +784,9 @@ void initialize_particle_track(
   // Compute the majorant and set the delta tracking flag.
   if (settings::delta_tracking) {
     p.delta_tracking() = true;
-    p.update_majorant();
+    if (!is_secondary) {
+      p.update_majorant();
+    }
   }
 
   // Add particle's starting weight to count for normalizing tallies later
@@ -992,6 +994,8 @@ void transport_history_based_single_particle(Particle& p)
 void transport_delta_history_based_single_particle(Particle& p)
 {
   while (p.alive()) {
+    p.event_update_majorant();
+
     p.event_delta_advance();
 
     if (p.alive() && p.collision_distance() < p.boundary().distance()) {

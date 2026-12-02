@@ -77,6 +77,7 @@ public:
   // Coarse-grained particle events
   void event_calculate_xs();
   TransportEvent event_advance();
+  void event_update_majorant();
   void event_delta_advance();
   void event_cross_surface();
   void event_collide();

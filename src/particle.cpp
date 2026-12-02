@@ -408,12 +408,15 @@ void Particle::update_temperature()
   }
 }
 
-void Particle::event_delta_advance()
+void Particle::event_update_majorant()
 {
   if (E() != E_last()) {
     update_majorant();
   }
+}
 
+void Particle::event_delta_advance()
+{
   // Sample distance to next position
   if (majorant() == 0.0) {
     // For a void majorant (rare but possible for a source in a void),

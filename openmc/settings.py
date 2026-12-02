@@ -2143,7 +2143,7 @@ class Settings:
             element.text = str(self._free_gas_threshold)
 
     def _create_delta_tracking_subelement(self, root):
-        if self._delta_tracking:
+        if self._delta_tracking is not None:
             elem = ET.SubElement(root, "delta_tracking")
             elem.text = str(self._delta_tracking).lower()
 

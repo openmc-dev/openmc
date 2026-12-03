@@ -29,9 +29,11 @@ void LifetimeMomentFilter::set_order(int order)
 void LifetimeMomentFilter::get_all_bins(
   const Particle& p, TallyEstimator estimator, FilterMatch& match) const
 {
-  // Time since the particle was started from its source site. It is reset
-  // whenever a particle is initialized from a site (primary, secondary, or
-  // split particle) and advanced with the particle clock along each track.
+  // Time since birth. It is copied from the site that the particle was
+  // initialized from, which holds zero for source and fission sites and for
+  // particles other than neutrons, and the clock of the parent neutron for a
+  // neutron of an (n,xn) reaction or a split neutron. It is advanced with the
+  // particle clock along each track.
   double tau = p.lifetime();
 
   // The weight of bin n is tau^n, built by repeated multiplication so that the

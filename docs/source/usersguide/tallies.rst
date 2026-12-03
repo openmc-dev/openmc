@@ -199,7 +199,9 @@ and the delayed production of each precursor group by each birth group::
    transports them as secondary particles or starts from a source file of
    fission sites. The birth position and birth cell used by
    :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`, in
-   contrast, are those of the collision or split that created a neutron.
+   contrast, are those of the collision or split that created a neutron,
+   unless :attr:`openmc.Settings.secondary_birth_inheritance` is set to True,
+   in which case they are also kept.
 
 .. _usersguide_scores:
 

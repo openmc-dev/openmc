@@ -122,6 +122,11 @@ bool Particle::create_secondary(
   if (type.is_neutron() && this->type().is_neutron()) {
     bank.lifetime = lifetime();
     bank.delayed_group = delayed_group();
+    if (settings::secondary_birth_inheritance) {
+      bank.r_born = r_born();
+      bank.cell_born = cell_born();
+      bank.born_inherited = 1;
+    }
   }
 
   local_secondary_bank().emplace_back(bank);
@@ -156,6 +161,11 @@ void Particle::split(double wgt)
   if (type().is_neutron()) {
     bank.lifetime = lifetime();
     bank.delayed_group = delayed_group();
+    if (settings::secondary_birth_inheritance) {
+      bank.r_born = r_born();
+      bank.cell_born = cell_born();
+      bank.born_inherited = 1;
+    }
   }
   bank.parent_id = current_work();
   if (settings::use_shared_secondary_bank) {
@@ -203,6 +213,15 @@ void Particle::from_source(const SourceSite* src)
   time_last() = src->time;
   parent_nuclide() = src->parent_nuclide;
   delayed_group() = src->delayed_group;
+
+  // With <secondary_birth_inheritance>, a neutron banked by create_secondary()
+  // or split() keeps the birth position and cell of the neutron that produced
+  // it. A cell_born of C_NONE (a neutron split before its first cell search)
+  // is set at the first cell search, as for any other particle.
+  if (settings::secondary_birth_inheritance && src->born_inherited != 0) {
+    r_born() = src->r_born;
+    cell_born() = src->cell_born;
+  }
 
   // Convert signed surface ID to signed index
   if (src->surf_id != SURFACE_NONE) {

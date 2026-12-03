@@ -21,6 +21,9 @@ The current version of the statepoint file format is 18.2.
                are present (1) or not (0).
              - **source_present** (*int*) -- Flag indicating whether the source
                bank is present (1) or not (0).
+             - **secondary_birth_inheritance** (*int*) -- Flag indicating
+               whether the ``<secondary_birth_inheritance>`` settings element
+               was true (1) or not (0) in the run.
 
 :Datasets: - **seed** (*int8_t*) -- Pseudo-random number generator seed.
            - **stride** (*uint64_t*) -- Pseudo-random number generator stride.

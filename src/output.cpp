@@ -75,13 +75,15 @@ extern "C" int openmc_get_feature_enabled(const char* feature, bool* enabled)
 #endif
   } else if (strcmp(feature, "xdg-libmesh") == 0) {
 #ifdef OPENMC_XDG_ENABLED
-    *enabled = xdg::XDGConfig::config().mesh_manager_enabled(xdg::MeshLibrary::LIBMESH);
+    *enabled =
+      xdg::XDGConfig::config().mesh_manager_enabled(xdg::MeshLibrary::LIBMESH);
 #else
     *enabled = false;
 #endif
   } else if (strcmp(feature, "xdg-moab") == 0) {
 #ifdef OPENMC_XDG_ENABLED
-    *enabled = xdg::XDGConfig::config().mesh_manager_enabled(xdg::MeshLibrary::MOAB);
+    *enabled =
+      xdg::XDGConfig::config().mesh_manager_enabled(xdg::MeshLibrary::MOAB);
 #else
     *enabled = false;
 #endif

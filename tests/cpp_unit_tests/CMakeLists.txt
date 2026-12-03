@@ -17,6 +17,7 @@ set(TEST_NAMES
   test_geometry
   test_particle
   test_secondary_bank
+  test_source_site
   # Add additional unit test files here
 )
 
@@ -38,6 +39,11 @@ if(OPENMC_USE_MPI)
   add_test(NAME test_secondary_bank_mpi
     COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
       $<TARGET_FILE:test_secondary_bank> ${MPIEXEC_POSTFLAGS} --order decl
+    WORKING_DIRECTORY ${UNIT_TEST_BIN_OUTPUT_DIR})
+  # Send sites with a distinct value in every field between two ranks
+  add_test(NAME test_source_site_mpi
+    COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+      $<TARGET_FILE:test_source_site> ${MPIEXEC_POSTFLAGS} --order decl
     WORKING_DIRECTORY ${UNIT_TEST_BIN_OUTPUT_DIR})
 endif()
 

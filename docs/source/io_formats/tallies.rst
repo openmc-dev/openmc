@@ -348,7 +348,11 @@ should be set to:
   ``lifetimemoment`` filters do not use the ``bins`` entry. Instead they use
   ``order``, a non-negative integer :math:`N`, and have :math:`N + 1` bins.
   Bin :math:`n` multiplies the score by :math:`\tau^n`, where :math:`\tau` is
-  the time in seconds since the particle was started from its source site
+  the time since birth in seconds carried by the particle
+  (``Particle::lifetime()``). It is the time since the particle was started
+  from its source site, except that a neutron produced by an :math:`(n,xn)`
+  reaction or by weight-window splitting continues the clock of the neutron
+  that produced it, whether ``<secondary_birth_inheritance>`` is false or true
   (see :ref:`usersguide_lifetime_moments`). For example, the zeroth, first,
   and second moments are obtained with:
 

@@ -154,6 +154,10 @@ def test_lifetime_moment_filter_lib(one_group_model):
         assert new_filter.order == 4
         assert new_filter.n_bins == 5
 
+        # The order can be passed by position or by keyword
+        assert openmc.lib.LifetimeMomentFilter(3).order == 3
+        assert openmc.lib.LifetimeMomentFilter(order=3).order == 3
+
         # Invalid orders and filter types are reported as errors
         with pytest.raises(InvalidArgumentError):
             new_filter.order = -1

@@ -176,7 +176,9 @@ from those of the delayed neutrons of each precursor group. The delayed group
 does not change along a history, so the filter works with any estimator and
 with any score except ``pulse-height``, which accepts only cell and energy
 filters. A filter that lists all groups, from 0 to the number of delayed groups
-in the data, has bins that add up to the tally without the filter.
+in the data, has bins that add up to the tally without the filter, unless a
+source site has a delayed group outside that range: such a site is in no bin,
+so the sum then falls short of the tally without the filter.
 
 :class:`openmc.DelayedGroupFilter`, in contrast, bins the delayed neutrons
 *produced* in an event by their precursor group. The two filters can be

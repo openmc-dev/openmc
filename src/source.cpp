@@ -40,6 +40,8 @@
 #include "openmc/state_point.h"
 #include "openmc/string_utils.h"
 #include "openmc/surface.h"
+#include "openmc/tallies/next_event_scoring.h"
+#include "openmc/tallies/tally_scoring.h"
 #include "openmc/xml_interface.h"
 
 namespace openmc {
@@ -1867,6 +1869,10 @@ SourceSite sample_external_source(uint64_t* seed)
   // If running in MG, convert site.E to group
   if (!settings::run_CE) {
     site.E = data::mg.get_source_group_index(site.particle, site.E);
+  }
+
+  if (!model::active_point_tallies.empty()) {
+    score_point_tally_source(site, i, seed);
   }
 
   return site;

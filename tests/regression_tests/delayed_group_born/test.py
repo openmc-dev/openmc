@@ -450,16 +450,33 @@ def weight_window_model(library, inherit, source_point=None):
     delayed.filters = [openmc.DelayedGroupFilter(delayed_groups)]
     delayed.scores = ['delayed-nu-fission']
     delayed.estimator = 'analog'
-    model.tallies = tallies + [delayed]
+    # Collisions and their weight show whether neutrons are split, and the
+    # analog absorption whether the weight of the split neutrons is kept
+    collisions = openmc.Tally(name='collisions')
+    collisions.scores = ['events', 'total']
+    collisions.estimator = 'collision'
+    absorption = openmc.Tally(name='absorption')
+    absorption.scores = ['absorption']
+    absorption.estimator = 'analog'
+    model.tallies = tallies + [delayed, collisions, absorption]
     return model
 
 
-def check_weight_window_tallies(sp_path, inherit, path):
+def check_weight_window_tallies(sp_path, inherit, path,
+                                expected_absorption=None):
     """Check that every event of a split neutron is binned by the delayed
     group of the neutron it was split from.
 
     Every tally by birth delayed group and energy group must be exactly zero
-    off the diagonal, and equal to the energy tally on it. The quantities
+    off the diagonal, and equal to the energy tally on it. With
+    expected_absorption, the expected analog absorption per source neutron,
+    the run must split neutrons: there must be more than two collisions per
+    unit of colliding weight, which would be one without splitting, and the
+    absorption must agree with its expectation to within four standard
+    deviations plus a relative 1e-10, which fails if split neutrons are lost.
+    In an eigenvalue calculation every source neutron is absorbed with its
+    whole weight, which splitting divides without loss, so the absorption is
+    one to round-off with a standard deviation of zero. The quantities
     checked are written to metrics.json in path first.
 
     """
@@ -495,7 +512,21 @@ def check_weight_window_tallies(sp_path, inherit, path):
                          and rel_dev <= 1.0e-12 and np.all(by_energy > 0.0))
         delayed = sp.get_tally(name='delayed analog').get_values(
             value='sum').ravel()
+        n_events = tally_values(sp, 'collisions', 'events')[0]
+        weight = tally_values(sp, 'collisions', 'total')[0]
+        absorption = tally_values(sp, 'absorption', 'absorption')[0]
+        absorption_std_dev = tally_values(sp, 'absorption', 'absorption',
+                                          'std_dev')[0]
     metrics['delayed_analog_sum'] = delayed.tolist()
+    metrics['events_per_weight'] = float(n_events / weight)
+    metrics['absorption_mean'] = float(absorption)
+    metrics['absorption_std_dev'] = float(absorption_std_dev)
+    metrics['absorption_expected'] = expected_absorption
+    if expected_absorption is not None:
+        tolerance = 4.0 * absorption_std_dev + 1.0e-10 * expected_absorption
+        metrics['absorption_deviation'] = float(
+            abs(absorption - expected_absorption))
+        metrics['absorption_tolerance'] = float(tolerance)
     metrics['diagonal_exact'] = bool(exact)
     with open(path / 'metrics.json', 'w') as f:
         json.dump(metrics, f, indent=1)
@@ -504,6 +535,10 @@ def check_weight_window_tallies(sp_path, inherit, path):
     assert exact, metrics
     # Every delayed group is counted in the analog delayed production
     assert np.all(delayed > 0.0), metrics
+    if expected_absorption is not None:
+        assert n_events > 2.0 * weight, metrics
+        assert (metrics['absorption_deviation']
+                <= metrics['absorption_tolerance']), metrics
 
 
 @pytest.mark.parametrize('inherit', [False, True],
@@ -514,7 +549,10 @@ def test_delayed_group_born_weight_windows_eigenvalue(tmp_path, inherit):
     model.settings.batches = 10
     model.settings.inactive = 2
     model.settings.particles = 5000
-    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path)
+    # Source neutrons born in cells without a window are split; one
+    # absorption per source neutron
+    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path,
+                                expected_absorption=1.0)
 
 
 @pytest.mark.parametrize('inherit', [False, True],
@@ -540,4 +578,6 @@ def test_delayed_group_born_weight_windows_fixed_source_split(tmp_path,
     model.settings.run_mode = 'fixed source'
     model.settings.batches = 10
     model.settings.particles = 5000
-    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path)
+    # One absorption of the source neutron and of each fission neutron
+    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path,
+                                expected_absorption=1.0 + FISSION_NEUTRONS)

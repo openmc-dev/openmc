@@ -1337,6 +1337,11 @@ void read_settings_xml(pugi::xml_node root)
       temperature_field_on = false;
     }
 
+    if (surf_source_write && delta_tracking) {
+      fatal_error("At present surfaces sources cannot be written when using "
+                  "delta tracking!");
+    }
+
     if (!run_CE && delta_tracking) {
       fatal_error("At present, delta tracking can only be used in continuous "
                   "energy simulations.");

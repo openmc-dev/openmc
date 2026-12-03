@@ -302,6 +302,11 @@ Tally::Tally(pugi::xml_node node)
 
   // Check for a tally derivative.
   if (check_for_node(node, "derivative")) {
+    if (settings::delta_tracking) {
+      fatal_error("At present tally derivatives cannot be computed when "
+                  "using delta tracking!");
+    }
+
     int deriv_id = std::stoi(get_node_value(node, "derivative"));
 
     // Find the derivative with the given id, and store it's index.

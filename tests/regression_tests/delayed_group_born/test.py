@@ -332,10 +332,16 @@ def test_delayed_group_born_written_sites(tmp_path, run_mode):
     """
     model = make_model(tmp_path / 'mgxs.h5')
     model.settings.run_mode = run_mode
-    model.settings.batches = 10
+    # Sites are only banked in active batches, and each process writes its
+    # banks when they are full or at the last batch. With one active batch,
+    # the last, every process writes at the same batch, as the parallel write
+    # requires, whatever the number of processes and sites per process.
     if run_mode == 'eigenvalue':
         model.settings.inactive = 2
-    model.settings.particles = 2000
+        model.settings.batches = 3
+    else:
+        model.settings.batches = 1
+    model.settings.particles = 10000
     model.settings.source[0].space = openmc.stats.Box(
         (-5.0, -5.0, -5.0), (5.0, 5.0, 5.0))
     model.settings.collision_track = {'max_collisions': 20000}

@@ -326,6 +326,43 @@ void detect_boundary_surfaces()
 
 //==============================================================================
 
+void check_geom_valid_for_delta()
+{
+  // To ensure that no errors are encountered when applying boundary conditions
+  // in delta tracking, we require that:
+  //   i)  There is a single cell in the root universe;
+  //   ii) The half-space of this root cell contains all
+  //       external boundary surfaces discovered in
+  //       detect_boundary_surfaces().
+  // This prevents external boundaries from cutting off other surfaces,
+  // potentially yielding erroneous external boundaries.
+
+  const auto& root = model::universes[model::root_universe];
+  if (root->cells_.size() != 1) {
+    fatal_error(
+      "At present, delta tracking requires the root universe to contain a "
+      "single cell. Please reconstruct your geometry with a single cell "
+      "in the root universe.");
+  }
+
+  const auto root_surface_idx = model::cells[root->cells_[0]]->surfaces();
+  for (auto bnd_idx : model::boundary_surfaces) {
+    const bool pos = std::find(root_surface_idx.begin(), root_surface_idx.end(),
+                       bnd_idx + 1) == root_surface_idx.end();
+    const bool neg = std::find(root_surface_idx.begin(), root_surface_idx.end(),
+                       -(bnd_idx + 1)) == root_surface_idx.end();
+    if (pos && neg) {
+      fatal_error(fmt::format(
+        "Boundary surface {} does not define a region for the root cell {}. "
+        "When using delta tracking, all boundary surfaces must be included in "
+        "the region definition of the single cell in the root universe.",
+        model::surfaces[bnd_idx]->id_, model::cells[root->cells_[0]]->id_));
+    }
+  }
+}
+
+//==============================================================================
+
 void finalize_geometry()
 {
   // Perform some final operations to set up the geometry
@@ -336,9 +373,15 @@ void finalize_geometry()
   // Assign temperatures to cells that don't have temperatures already assigned
   assign_temperatures();
 
-  // Find all boundary surfaces. Used in delta tracking to trace through the
-  // geometry.
-  detect_boundary_surfaces();
+  if (settings::delta_tracking) {
+    // Find all boundary surfaces. Used in delta tracking to trace through the
+    // geometry.
+    detect_boundary_surfaces();
+
+    // Check to make sure the geometry is valid for the application of boundary
+    // conditions in delta tracking.
+    check_geom_valid_for_delta();
+  }
 
   // Determine number of nested coordinate levels in the geometry
   model::n_coord_levels = maximum_levels(model::root_universe);

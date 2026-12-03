@@ -360,6 +360,20 @@ def test_tabular_evaluate_array(interpolation, interior):
     assert np.mean(weights) == pytest.approx(1.0, rel=0.05)
 
 
+@pytest.mark.parametrize('dist', [
+    openmc.stats.Uniform(0.0, 1.0),
+    openmc.stats.Tabular([0.0, 1.0], [2.0, 2.0], 'histogram'),
+])
+def test_unnormalized_tabular_bias_weights(dist):
+    # The bias is sampled as a normalized density, so the weights must use the
+    # normalized bias even when its p values do not integrate to one
+    bias = openmc.stats.Tabular([0.0, 0.5, 1.0], [1.0, 3.0, 0.0], 'histogram')
+    dist.bias = bias
+    samples, weights = dist.sample(n_samples=1000, seed=1)
+    np.testing.assert_allclose(weights, np.where(samples < 0.5, 2.0, 2/3))
+    assert np.mean(weights) == pytest.approx(1.0, rel=0.05)
+
+
 def test_tabular_from_xml():
     x = np.array([0.0, 5.0, 7.0, 10.0])
     p = np.array([10.0, 20.0, 5.0, 6.0])

@@ -170,7 +170,9 @@ class Univariate(EqualityMixin, ABC):
             if self.bias.bias is not None:
                 raise RuntimeError('Biasing distributions should not have their own bias.')
             x, _ = self.bias.sample(n_samples=n_samples, seed=seed)
-            weight = self.evaluate(x) / self.bias.evaluate(x)
+            # The bias is sampled as a normalized density
+            bias_pdf = self.bias.evaluate(x) / self.bias.integral()
+            weight = self.evaluate(x) / bias_pdf
             return x, weight
 
     def integral(self):
@@ -1705,7 +1707,9 @@ class Tabular(Univariate):
                 raise RuntimeError('Biasing distributions should not have their own bias.')
             biased_sample, _ = self.bias.sample(n_samples=n_samples, seed=seed)
             self.normalize()  # must have normalized probabilities to apply correct weights
-            wgt = np.array([self.evaluate(s) / self.bias.evaluate(s) for s in biased_sample])
+            bias_integral = self.bias.integral()
+            wgt = np.array([self.evaluate(s) / (self.bias.evaluate(s) / bias_integral)
+                            for s in biased_sample])
             return biased_sample, wgt
 
     def evaluate(self, x):

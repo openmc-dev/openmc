@@ -184,21 +184,15 @@ def test_lifetime_moment_filter_lib_runtime_tally(one_group_model):
         analog.scores = ['absorption']
         analog.estimator = 'analog'
 
-        # The track-length estimator is replaced by a collision estimator, and
-        # an analog estimator is kept
-        openmc.lib.run(output=False)
-        assert runtime.estimator == 'collision'
-        assert analog.estimator == 'analog'
-
-        # The run-time tally scores the same events as the tally read from
-        # tallies.xml, which also uses a collision estimator. Scores from
-        # several OpenMP threads are summed in a run-dependent order, so the
-        # two means agree to rounding (observed ~1e-16 relative), not bitwise
-        xml_tally = openmc.lib.tallies[7]
-        assert xml_tally.estimator == 'collision'
-        assert runtime.num_realizations == xml_tally.num_realizations > 0
-        np.testing.assert_allclose(runtime.mean, xml_tally.mean,
-                                   rtol=1e-12, atol=0.0)
-        assert np.all(runtime.mean > 0.0)
+        # The track-length estimator is replaced by a collision estimator when
+        # the simulation is initialized, and an analog estimator is kept. The
+        # scores of such a tally are checked by the regression test
+        # lifetime_moment.
+        openmc.lib.simulation_init()
+        try:
+            assert runtime.estimator == 'collision'
+            assert analog.estimator == 'analog'
+        finally:
+            openmc.lib.simulation_finalize()
     finally:
         one_group_model.finalize_lib()

@@ -33,11 +33,16 @@ filter, which are scored by a separate routine for each banked fission neutron
 (with and without a delayed group filter), agree with the same tallies without
 that filter to round-off.
 
+The last test checks that a tally created through openmc.lib after
+initialization, with the default track-length estimator, scores the same
+events as the same tally read from tallies.xml.
+
 """
 from math import factorial
 
 import numpy as np
 import openmc
+import openmc.lib
 import pytest
 
 from tests.regression_tests import config
@@ -235,3 +240,65 @@ def test_lifetime_moment_eigenvalue(tmp_path):
                                rtol=1.0e-10)
     np.testing.assert_allclose(results[eout_dg.id].mean,
                                results[analog_dg.id].mean, rtol=1.0e-10)
+
+
+def runtime_tally_model():
+    """Reflective box of a one-group medium without fission, with a lifetime
+    moment tally of absorption in tallies.xml"""
+    groups = openmc.mgxs.EnergyGroups([0.0, 20.0e6])
+    xsdata = openmc.XSdata('medium', groups)
+    xsdata.order = 0
+    xsdata.set_total([1.0])
+    xsdata.set_absorption([0.25])
+    xsdata.set_scatter_matrix([[[0.75]]])
+    xsdata.set_inverse_velocity([1.0e-5])
+    library = openmc.MGXSLibrary(groups)
+    library.add_xsdata(xsdata)
+    library.export_to_hdf5('one_group.h5')
+
+    medium = openmc.Material()
+    medium.set_density('macro', 1.0)
+    medium.add_macroscopic('medium')
+
+    model = openmc.Model()
+    model.materials = openmc.Materials([medium])
+    model.materials.cross_sections = 'one_group.h5'
+    box = openmc.model.RectangularParallelepiped(
+        -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, boundary_type='reflective')
+    model.geometry = openmc.Geometry([openmc.Cell(fill=medium, region=-box)])
+    model.settings.energy_mode = 'multi-group'
+    model.settings.run_mode = 'fixed source'
+    model.settings.batches = 2
+    model.settings.particles = 100
+    model.settings.source = openmc.IndependentSource(
+        space=openmc.stats.Point(),
+        energy=openmc.stats.Discrete([1.0e6], [1.0]))
+
+    tally = openmc.Tally(tally_id=7)
+    tally.filters = [openmc.LifetimeMomentFilter(2, filter_id=11)]
+    tally.scores = ['absorption']
+    model.tallies = [tally]
+    return model
+
+
+def test_lifetime_moment_runtime_tally(run_in_tmpdir):
+    model = runtime_tally_model()
+    model.init_lib(output=False)
+    try:
+        runtime = openmc.lib.Tally()
+        runtime.filters = [openmc.lib.LifetimeMomentFilter(2)]
+        runtime.scores = ['absorption']
+        openmc.lib.run(output=False)
+
+        # The run-time tally scores the same events as the tally read from
+        # tallies.xml, which also uses a collision estimator. Scores from
+        # several OpenMP threads are summed in a run-dependent order, so the
+        # two means agree to rounding (observed ~1e-16 relative), not bitwise
+        xml_tally = openmc.lib.tallies[7]
+        assert xml_tally.estimator == 'collision'
+        assert runtime.num_realizations == xml_tally.num_realizations > 0
+        np.testing.assert_allclose(runtime.mean, xml_tally.mean,
+                                   rtol=1e-12, atol=0.0)
+        assert np.all(runtime.mean > 0.0)
+    finally:
+        model.finalize_lib()

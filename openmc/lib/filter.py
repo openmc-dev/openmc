@@ -365,6 +365,9 @@ class LegendreFilter(Filter):
 class LifetimeMomentFilter(Filter):
     filter_type = 'lifetimemoment'
 
+    def __new__(cls, order=None, uid=None, new=True, index=None):
+        return super().__new__(cls, uid=uid, new=new, index=index)
+
     def __init__(self, order=None, uid=None, new=True, index=None):
         super().__init__(uid, new, index)
         if order is not None:

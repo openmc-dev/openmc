@@ -23,6 +23,8 @@ namespace model {
 int root_universe {-1};
 int n_coord_levels;
 
+int32_t root_cell_delta {C_NONE};
+
 vector<int64_t> overlap_check_count;
 
 vector<OverlapKey> overlap_keys;
@@ -516,6 +518,21 @@ BoundaryInfo distance_to_boundary(GeometryState& p)
       }
     }
   }
+  return info;
+}
+
+//==============================================================================
+
+BoundaryInfo distance_to_external_boundary(GeometryState& p)
+{
+  auto [dist, surf] =
+    model::cells[model::root_cell_delta]->distance(p.r(), p.u(), 0, &p);
+
+  BoundaryInfo info;
+  info.distance() = dist;
+  info.surface() = surf;
+  info.coord_level() = 1;
+
   return info;
 }
 

@@ -45,6 +45,9 @@ birth delayed group of the neutron too, so in this model it equals the energy
 group of every written site, for any random number sequence.
 
 """
+import json
+
+import h5py
 import numpy as np
 import openmc
 import pytest
@@ -365,3 +368,163 @@ def test_delayed_group_born_written_sites(tmp_path, run_mode):
             wrong[name] = f'{n_wrong} of {energy.size}'
     assert not wrong, f'sites with a delayed group other than the birth ' \
         f'group: {wrong}'
+
+
+# Scores of the weight window tests by estimator
+WEIGHT_WINDOW_SCORES = {
+    'tracklength': ['flux', 'absorption', 'nu-fission', 'prompt-nu-fission',
+                    'scatter'],
+    'collision': ['flux', 'absorption', 'nu-fission', 'prompt-nu-fission',
+                  'scatter'],
+    'analog': ['absorption', 'nu-fission', 'prompt-nu-fission', 'scatter'],
+}
+
+
+def weight_window_model(library, inherit, source_point=None):
+    """The medium with weight windows that split neutrons.
+
+    The windows, with bounds [0.05, 0.1], are on every fourth cell of a
+    10 x 10 x 10 mesh over the box and absent (-1) on the others. The window
+    of a neutron is scaled by its weight at birth over the window of the cell
+    it was born in, or not scaled when that cell has no window. The point
+    source of make_model, at the origin, lies on mesh cell boundaries and is
+    found in a cell with a window, so the neutrons of a fixed-source run, and
+    the fission neutrons they produce, stay within their scaled windows and
+    are not split. With source_point in a cell without a window, they are. In
+    an eigenvalue calculation the source neutrons of the later batches are
+    born at fission sites throughout the box, and those born in cells without
+    a window are split. In multigroup mode the weight window of a collision
+    is applied after its fission sites are created, so a neutron is often
+    split right after it created a site of another delayed group, and the
+    split neutrons must keep the delayed group that it was born from. The
+    tallies are by birth delayed group and energy group for every estimator
+    and for the scores that it supports.
+
+    """
+    model = make_model(library)
+    if source_point is not None:
+        model.settings.source = openmc.IndependentSource(
+            space=openmc.stats.Point(source_point),
+            energy=openmc.stats.Discrete([1.0e6], [1.0]))
+    mesh = openmc.RegularMesh()
+    mesh.lower_left = (-5.0, -5.0, -5.0)
+    mesh.upper_right = (5.0, 5.0, 5.0)
+    mesh.dimension = (10, 10, 10)
+    i, j, k = np.indices(mesh.dimension)
+    has_window = (i + j + k) % 4 == 0
+    model.settings.weight_windows = openmc.WeightWindows(
+        mesh,
+        lower_ww_bounds=np.where(has_window, 0.05, -1.0),
+        upper_ww_bounds=np.where(has_window, 0.1, -1.0),
+        energy_bounds=[0.0, 20.0e6],
+        particle_type='neutron',
+    )
+    model.settings.weight_windows_on = True
+    model.settings.secondary_birth_inheritance = inherit
+
+    born = openmc.DelayedGroupBornFilter(BORN_GROUPS)
+    energy = openmc.EnergyFilter(ENERGY_EDGES)
+    tallies = []
+    for estimator, scores in WEIGHT_WINDOW_SCORES.items():
+        for prefix, filters in (('born ', [born, energy]), ('', [energy])):
+            tally = openmc.Tally(name=f'{prefix}energy {estimator}')
+            tally.filters = filters
+            tally.scores = scores
+            tally.estimator = estimator
+            tallies.append(tally)
+    delayed = openmc.Tally(name='delayed analog')
+    delayed_groups = list(range(1, N_DELAYED + 1))
+    delayed.filters = [openmc.DelayedGroupFilter(delayed_groups)]
+    delayed.scores = ['delayed-nu-fission']
+    delayed.estimator = 'analog'
+    model.tallies = tallies + [delayed]
+    return model
+
+
+def check_weight_window_tallies(sp_path, inherit, path):
+    """Check that every event of a split neutron is binned by the delayed
+    group of the neutron it was split from.
+
+    Every tally by birth delayed group and energy group must be exactly zero
+    off the diagonal, and equal to the energy tally on it. The quantities
+    checked are written to metrics.json in path first.
+
+    """
+    metrics = {}
+    with h5py.File(sp_path, 'r') as f:
+        value = f.attrs.get('secondary_birth_inheritance')
+    metrics['attribute'] = None if value is None else int(value)
+    exact = True
+    with openmc.StatePoint(sp_path) as sp:
+        for estimator, scores in WEIGHT_WINDOW_SCORES.items():
+            for score in scores:
+                by_born = sp.get_tally(name=f'born energy {estimator}')
+                by_born = by_born.get_values(
+                    scores=[score], value='sum').reshape(
+                        len(BORN_GROUPS), N_GROUPS)
+                by_energy = sp.get_tally(name=f'energy {estimator}')
+                by_energy = by_energy.get_values(
+                    scores=[score], value='sum').ravel()
+                diagonal = np.zeros_like(by_born, dtype=bool)
+                diagonal[BORN_GROUPS, ENERGY_BIN] = True
+                off = by_born[~diagonal]
+                dev = np.abs(by_born[BORN_GROUPS, ENERGY_BIN] -
+                             by_energy[ENERGY_BIN]).max()
+                rel_dev = dev / np.abs(by_energy).max()
+                key = f'{estimator}_{score}'
+                metrics[f'{key}_offdiagonal_nonzero_bins'] = int(
+                    np.count_nonzero(off))
+                metrics[f'{key}_offdiagonal_share'] = float(
+                    np.abs(off).sum() / np.abs(by_born).sum())
+                metrics[f'{key}_diagonal_rel_dev'] = float(rel_dev)
+                metrics[f'{key}_energy_min'] = float(by_energy.min())
+                exact = (exact and not np.any(off != 0.0)
+                         and rel_dev <= 1.0e-12 and np.all(by_energy > 0.0))
+        delayed = sp.get_tally(name='delayed analog').get_values(
+            value='sum').ravel()
+    metrics['delayed_analog_sum'] = delayed.tolist()
+    metrics['diagonal_exact'] = bool(exact)
+    with open(path / 'metrics.json', 'w') as f:
+        json.dump(metrics, f, indent=1)
+
+    assert metrics['attribute'] == int(inherit), metrics
+    assert exact, metrics
+    # Every delayed group is counted in the analog delayed production
+    assert np.all(delayed > 0.0), metrics
+
+
+@pytest.mark.parametrize('inherit', [False, True],
+                         ids=['inherit_off', 'inherit_on'])
+def test_delayed_group_born_weight_windows_eigenvalue(tmp_path, inherit):
+    model = weight_window_model(tmp_path / 'mgxs.h5', inherit)
+    model.settings.run_mode = 'eigenvalue'
+    model.settings.batches = 10
+    model.settings.inactive = 2
+    model.settings.particles = 5000
+    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path)
+
+
+@pytest.mark.parametrize('inherit', [False, True],
+                         ids=['inherit_off', 'inherit_on'])
+def test_delayed_group_born_weight_windows_fixed_source(tmp_path, inherit):
+    # Fission neutrons are transported, from their sites with their delayed
+    # groups, through the shared secondary bank
+    model = weight_window_model(tmp_path / 'mgxs.h5', inherit)
+    model.settings.run_mode = 'fixed source'
+    model.settings.batches = 10
+    model.settings.particles = 5000
+    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path)
+
+
+@pytest.mark.parametrize('inherit', [False, True],
+                         ids=['inherit_off', 'inherit_on'])
+def test_delayed_group_born_weight_windows_fixed_source_split(tmp_path,
+                                                              inherit):
+    # The same with the source in a cell without a window, so that source,
+    # split and fission neutrons are split
+    model = weight_window_model(tmp_path / 'mgxs.h5', inherit,
+                                source_point=(0.5, 0.5, 0.5))
+    model.settings.run_mode = 'fixed source'
+    model.settings.batches = 10
+    model.settings.particles = 5000
+    check_weight_window_tallies(run_model(model, tmp_path), inherit, tmp_path)

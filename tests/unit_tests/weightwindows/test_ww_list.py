@@ -87,8 +87,8 @@ def test_export_periodic_mesh_metadata(run_in_tmpdir):
 @pytest.mark.parametrize('library', ('libmesh', 'moab'))
 @pytest.mark.parametrize('interface', ('native', 'xdg'))
 def test_export_hdf5_unstructured_mesh(request, run_in_tmpdir, library, interface):
-    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
-        pytest.skip('XDG not enabled in this build.')
+    if interface == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{library}'):
+        pytest.skip(f'XDG mesh interface for {library} not enabled in this build.')
     if interface != 'xdg' and library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
         pytest.skip('LibMesh not enabled in this build.')
     if interface != 'xdg' and library == 'moab' and not openmc.lib.feature_enabled('dagmc'):

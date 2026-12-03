@@ -53,7 +53,9 @@ namespace model {
 extern int root_universe;  //!< Index of root universe
 extern int n_coord_levels; //!< Number of CSG coordinate levels
 
-extern vector<int> boundary_surfaces; //!< The surfaces with boundary conditions
+//! The single root cell allowed for delta tracking
+//! (containing boundary surfaces).
+extern int32_t root_cell_delta;
 
 extern vector<int64_t> overlap_check_count;
 

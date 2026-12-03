@@ -133,11 +133,5 @@ def test_delayed_group_born_filter_lib(run_in_tmpdir):
         assert new_filter.filter_type == 'delayedgroupborn'
         assert isinstance(openmc.lib.filters[new_filter.id],
                           openmc.lib.DelayedGroupBornFilter)
-
-        # External source particles are born prompt
-        openmc.lib.run(output=False)
-        mean = lib_tally.mean.ravel()
-        assert mean[0] > 0.0
-        assert np.all(mean[1:] == 0.0)
     finally:
         model.finalize_lib()

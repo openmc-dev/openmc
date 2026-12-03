@@ -339,9 +339,16 @@ def test_delayed_group_born_written_sites(tmp_path, run_mode):
     if run_mode == 'eigenvalue':
         model.settings.inactive = 2
         model.settings.batches = 3
+        model.settings.particles = 10000
     else:
+        # In event-based mode all source neutrons of the batch are tracked
+        # together, and a fission neutron starts only after the neutron that
+        # created it is absorbed. The source neutrons collide about five
+        # times each, so with 10000 of them the collision track bank is full
+        # of their collisions before any fission neutron collides; with 3000
+        # it keeps room for sites of every birth group.
         model.settings.batches = 1
-    model.settings.particles = 10000
+        model.settings.particles = 3000
     model.settings.source[0].space = openmc.stats.Box(
         (-5.0, -5.0, -5.0), (5.0, 5.0, 5.0))
     model.settings.collision_track = {'max_collisions': 20000}

@@ -181,7 +181,8 @@ Tally::Tally(pugi::xml_node node)
     // Check to make sure the user isn't adding a filter unsupported by delta
     // tracking.
     if (settings::delta_tracking && (filt_type == FilterType::SURFACE ||
-                                      filt_type == FilterType::MUSURFACE)) {
+                                      filt_type == FilterType::MUSURFACE ||
+                                      filt_type == FilterType::MESH_SURFACE)) {
       fatal_error("Surface filters cannot be used with delta tracking.");
     }
   }
@@ -1324,6 +1325,11 @@ extern "C" int openmc_tally_set_estimator(int32_t index, const char* estimator)
   } else if (est == "collision") {
     t->estimator_ = TallyEstimator::COLLISION;
   } else if (est == "tracklength") {
+    if (settings::delta_tracking) {
+      set_errmsg("At present 'tracklength' estimators cannot be applied when "
+                 "OpenMC is using delta tracking.");
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
     t->estimator_ = TallyEstimator::TRACKLENGTH;
   } else {
     set_errmsg("Unknown tally estimator: " + est);

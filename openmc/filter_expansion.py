@@ -150,13 +150,10 @@ class LifetimeMomentFilter(ExpansionFilter):
     produces. The bin of order :math:`n` has the units of the score multiplied
     by :math:`\mathrm{s}^n`; the bin of order zero equals the score itself.
 
-    The time since birth is not carried over to secondary or split particles
-    that continue a history: the extra neutrons of (n,xn) reactions and
-    particles created by weight-window splitting restart from zero at the
-    collision or split that created them. This is a limitation, shared with
-    :class:`MeshBornFilter` and the IFP lifetime, that biases the moments of
-    order one and higher low when such reactions or weight windows are
-    present; see :ref:`usersguide_lifetime_moments`.
+    The extra neutrons of (n,xn) reactions and the neutrons created by
+    weight-window splitting continue the clock of the neutron that produced
+    them. See :ref:`usersguide_lifetime_moments` for the birth position and
+    cell of these neutrons.
 
     Because the filter weight changes along a track, a tally with this filter
     uses a collision estimator unless an analog estimator is requested or

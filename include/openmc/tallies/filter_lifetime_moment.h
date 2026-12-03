@@ -11,12 +11,14 @@ namespace openmc {
 //! Gives power moments of the time elapsed since the particle was born
 //!
 //! The weight of bin n (n = 0, ..., order) is tau^n, where tau is the time in
-//! seconds since the particle was started from its source site (see
-//! Particle::lifetime). Secondary particles of (n,xn) reactions and split
-//! particles restart tau at the collision or split that created them, a
-//! limitation shared with MeshBornFilter and the IFP lifetime. Because the
-//! weight varies along a track, tallies using this filter are scored with a
-//! collision or analog estimator.
+//! seconds since the particle was started from its source site, except that
+//! neutrons of (n,xn) reactions and split neutrons continue the clock of the
+//! neutron that produced them (see Particle::lifetime). Fission neutrons,
+//! external source particles, and particles other than neutrons start from
+//! zero. The birth position and cell of MeshBornFilter and CellBornFilter still
+//! restart at the collision or split by default. Because the weight varies
+//! along a track, tallies using this filter are scored with a collision or
+//! analog estimator.
 //==============================================================================
 
 class LifetimeMomentFilter : public Filter {

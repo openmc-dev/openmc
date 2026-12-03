@@ -504,7 +504,6 @@ class Settings:
 
         # Uniform fission source subelement
         self._ufs_mesh = None
-        self._secondary_birth_inheritance = None
 
         self._resonance_scattering = {}
         self._volume_calculations = cv.CheckedList(
@@ -512,6 +511,7 @@ class Settings:
 
         self._create_fission_neutrons = None
         self._create_delayed_neutrons = None
+        self._secondary_birth_inheritance = None
         self._delayed_photon_scaling = None
         self._material_cell_offsets = None
         self._log_grid_bins = None

@@ -58,8 +58,8 @@ SOURCE_BORN_BIN = 0
 # with (i + j + k) % 4 == 0, none in the others
 WW_DIMENSION = (12, 12, 12)
 
-# "Equal" for sums of the same scores in another order, relative to the
-# largest absolute value of the reference
+# "Equal" for sums of the same scores in another order, relative to each
+# entry of the reference
 RTOL = 1.0e-12
 
 
@@ -220,9 +220,9 @@ def test_summation_over_delayed_group_born(tmp_path):
     assert np.count_nonzero(reference[..., 0].sum(axis=0)) == n_event
     assert np.count_nonzero(reference[..., 0]) > n_born
 
-    difference = np.abs(combined.sum(axis=2) - reference).max()
-    assert difference <= RTOL * np.abs(reference).max(), \
-        (difference, np.abs(reference).max())
+    # Entry by entry, since the moments differ by many orders of magnitude
+    np.testing.assert_allclose(combined.sum(axis=2), reference, rtol=RTOL,
+                               atol=0.0)
 
 
 def test_setting_false_equals_absent(tmp_path):

@@ -258,7 +258,7 @@ TEST_CASE_METHOD(
 TEST_CASE_METHOD(
   BirthInheritance, "A marked site restores its birth only with the setting")
 {
-  SourceSite marked;
+  SourceSite marked {};
   marked.r = R;
   marked.r_born = R_BORN;
   marked.cell_born = CELL_BORN;

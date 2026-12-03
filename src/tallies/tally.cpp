@@ -607,6 +607,12 @@ void Tally::set_scores(const vector<std::string>& scores)
         type_ = TallyType::SURFACE;
         estimator_ = TallyEstimator::ANALOG;
       }
+      // TODO: score flux tallies by the majorant cross section instead of the
+      // total cross section.
+      if (settings::delta_tracking) {
+        warning("When using delta tracking, flux tallies in void regions will "
+                "be zero due to the use of collision estimators.");
+      }
       break;
 
     case SCORE_TOTAL:
@@ -638,6 +644,10 @@ void Tally::set_scores(const vector<std::string>& scores)
       break;
 
     case SCORE_CURRENT:
+      if (settings::delta_tracking) {
+        fatal_error(
+          "At present, currents cannot be tallied when using delta tracking!");
+      }
       // Check which type of current is desired: mesh or surface currents.
       if (meshsurface_present) {
         if (non_meshsurface_types_present)

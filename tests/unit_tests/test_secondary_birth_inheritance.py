@@ -1,17 +1,13 @@
-"""Tests of the <secondary_birth_inheritance> setting: the XML round trip, the
-state point attribute, the reset between openmc.lib sessions, and the layout
-of the source bank seen through openmc.lib."""
-import os
+"""Tests of the <secondary_birth_inheritance> setting: the XML round trip and
+the layout of the source bank seen through openmc.lib. The checks that run
+transport are in the regression test secondary_birth_inheritance/attribute."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-import h5py
 import numpy as np
 import openmc
 import openmc.lib
 import pytest
-
-from tests.regression_tests import config
 
 
 HALF_WIDTH = 12.0
@@ -125,53 +121,6 @@ def _model(run_mode, opt_in=None, point_source=True, particles=200,
     born.scores = ['flux']
     model.tallies = [born]
     return model
-
-
-def _attribute(path):
-    with h5py.File(path, 'r') as f:
-        return int(f.attrs['secondary_birth_inheritance'])
-
-
-def _share_outside_source_bin(path):
-    index = (np.floor((np.array(SOURCE) + HALF_WIDTH) / 6.0)).astype(int)
-    b0 = index[0] + 4 * (index[1] + 4 * index[2])
-    with openmc.StatePoint(path) as sp:
-        flux = sp.get_tally(name='mesh born').sum.ravel()
-    return np.delete(flux, b0).sum() / flux.sum()
-
-
-@pytest.mark.parametrize('run_mode', ['eigenvalue', 'fixed source'])
-@pytest.mark.parametrize('opt_in', [None, False, True])
-def test_statepoint_attribute(run_in_tmpdir, run_mode, opt_in):
-    """The attribute is written in every state point, 0 unless the setting is
-    on"""
-    model = _model(run_mode, opt_in)
-    path = model.run(openmc_exec=config['exe'])
-    assert _attribute(path) == (1 if opt_in else 0)
-
-
-def test_lib_session_resets_setting(run_in_tmpdir):
-    """A session started after one with the setting on, from inputs without
-    it, runs with the setting off"""
-    for directory, opt_in in (('on', True), ('absent', None)):
-        os.mkdir(directory)
-        os.chdir(directory)
-        try:
-            _model('fixed source', opt_in).export_to_model_xml()
-            openmc.lib.init(output=False)
-            try:
-                openmc.lib.run(output=False)
-            finally:
-                openmc.lib.finalize()
-        finally:
-            os.chdir('..')
-
-    on = Path('on') / 'statepoint.2.h5'
-    absent = Path('absent') / 'statepoint.2.h5'
-    assert _attribute(on) == 1
-    assert _share_outside_source_bin(on) == 0.0
-    assert _attribute(absent) == 0
-    assert _share_outside_source_bin(absent) >= 1.0e-3
 
 
 def test_lib_source_bank_fields(run_in_tmpdir):

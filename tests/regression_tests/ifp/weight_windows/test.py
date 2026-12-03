@@ -57,13 +57,17 @@ def test_ifp_generation_time_weight_windows():
         particle_type='neutron',
     )
 
+    kwargs = {'openmc_exec': config['exe'], 'event_based': config['event']}
+    if config['mpi']:
+        kwargs['mpi_args'] = [config['mpiexec'], '-n', config['mpi_np']]
+
     generation_time = {}
     with cdtemp():
         for weight_windows_on in (False, True):
             if weight_windows_on:
                 model.settings.weight_windows = [weight_windows]
                 model.settings.weight_windows_on = True
-            sp_path = model.run(event_based=config['event'])
+            sp_path = model.run(**kwargs)
             with openmc.StatePoint(sp_path) as sp:
                 kinetics = sp.get_kinetics_parameters()
                 generation_time[weight_windows_on] = \

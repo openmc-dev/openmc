@@ -111,7 +111,9 @@ bool Particle::create_secondary(
   bank.u = u;
   bank.E = settings::run_CE ? E : g();
   bank.time = time();
-  bank_second_E() += bank.E;
+  if (transportable) {
+    bank_second_E() += bank.E;
+  }
   bank.parent_id = current_work();
   if (settings::use_shared_secondary_bank && transportable) {
     bank.progeny_id = n_progeny()++;

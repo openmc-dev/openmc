@@ -150,10 +150,9 @@ int all_products(const ExitChannel& e, NuclearNumbers* out, int capacity)
 //
 //     f(mu) = a/(2 sinh a) [cosh(a mu) + r sinh(a mu)],
 //
-// with the slope a from Kalbach's systematics and the pre-equilibrium fraction
-// r taken as the fraction of the available energy carried by the ion. That
-// reproduces the qualitative behavior of evaluated r values, which rise from
-// nearly zero at low outgoing energy to 0.5-0.9 near the kinematic maximum.
+// with the slope a from Kalbach's 1988 systematics scaled by AngularParams and
+// the pre-equilibrium fraction r given by the fitted logistic model in
+// kalbach_precompound_fraction().
 //==============================================================================
 
 //! Kalbach's semi-empirical separation energy in [MeV]
@@ -590,9 +589,10 @@ double sample_light_ion_energy(double E_max, double E_limit,
   NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
   const LightIonParams& par)
 {
-  if (!(E_max > 0.0) || !std::isfinite(E_max))
+  if (!(E_max > 0.0) || !std::isfinite(E_max) || !(E_limit > 0.0) ||
+      !std::isfinite(E_limit))
     return 0.0;
-  if (!(E_limit > 0.0) || E_limit > E_max)
+  if (E_limit > E_max)
     E_limit = E_max;
 
   // Tabulate the spectrum in log space, then invert its cumulative. The work
@@ -681,9 +681,9 @@ void bank_recoil(Particle& p, double weight, Direction p_recoil, double mass,
 //!
 //! Each ion is emitted sequentially in the rest frame of the system that has
 //! not yet decayed. Its center-of-mass energy comes from
-//! sample_light_ion_energy() with the endpoint of the corresponding pure
-//! channel, then is rejected and resampled until it also fits inside this
-//! event's remaining budget. Its direction follows Kalbach-Mann systematics.
+//! sample_light_ion_energy(), which evaluates the pure-channel shape truncated
+//! directly to this event's remaining budget. Its direction follows
+//! Kalbach-Mann systematics.
 //!
 //! \return false if the exit channel is kinematically impossible, in which case
 //!         the caller keeps the momentum balance it already had

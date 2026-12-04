@@ -262,8 +262,12 @@ TEST_CASE("Light-ion sampler reproduces its spectrum")
     CHECK(ks < 0.01);
   }
 
-  // A channel with no available energy returns zero
+  // A channel with no available energy or nonpositive event limit returns zero
   uint64_t seed = 7ULL;
   CHECK(
     recoil::sample_light_ion_energy(0.0, 0.0, {2, 4}, {24, 52}, &seed) == 0.0);
+  CHECK(recoil::sample_light_ion_energy(10.0e6, 0.0, {2, 4}, {24, 52}, &seed) ==
+        0.0);
+  CHECK(recoil::sample_light_ion_energy(
+          10.0e6, -1.0, {2, 4}, {24, 52}, &seed) == 0.0);
 }

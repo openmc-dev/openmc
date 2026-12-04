@@ -111,9 +111,18 @@ class Settings:
 
         .. versionadded:: 0.12
     execution_control : dict
-        Experimental execution controls for fresh fixed-source Monte Carlo runs.
-        Keys: stop_file (path), max_walltime (seconds), checkpoint_interval
-        (seconds), keep_statepoints (number; zero disables pruning).
+        Optional batch-boundary execution controls for fresh fixed-source Monte
+        Carlo simulations. The following keys are supported:
+
+        :stop_file: Path whose existence requests termination after a batch.
+        :max_walltime: Elapsed wall-time limit in seconds.
+        :checkpoint_interval: Time interval between cumulative statepoints in
+            seconds.
+        :keep_statepoints: Maximum number of statepoints from the current run
+            to retain, including explicitly scheduled statepoints.
+
+        An empty stop-file path or zero numeric value disables the corresponding
+        control. See :ref:`usersguide_execution_control`.
     free_gas_threshold : float
         Energy multiplier (in units of :math:`kT`) below which the free gas
         scattering treatment is applied for elastic scattering. If not

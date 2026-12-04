@@ -32,3 +32,17 @@ endforeach()
 if(OPENMC_USE_XDG)
   target_compile_definitions(test_mesh PRIVATE OPENMC_XDG_ENABLED)
 endif()
+
+# HDF5 write failures terminate the process, so exercise them in child processes.
+if(NOT OPENMC_USE_MPI)
+  add_executable(test_hdf5_write_failure test_hdf5_write_failure.cpp)
+  target_link_libraries(test_hdf5_write_failure libopenmc_test)
+  foreach(mode attribute dataset)
+    add_test(NAME test_hdf5_write_failure_${mode}
+      COMMAND ${CMAKE_COMMAND}
+        -DTEST_EXE=$<TARGET_FILE:test_hdf5_write_failure>
+        -DMODE=${mode}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_hdf5_write_failure.cmake
+      WORKING_DIRECTORY ${UNIT_TEST_BIN_OUTPUT_DIR})
+  endforeach()
+endif()

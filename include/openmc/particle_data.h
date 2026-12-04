@@ -452,7 +452,7 @@ public:
 
   void reset_cad_state() {
     #ifdef OPENMC_DAGMC_ENABLED
-    history_.clear();
+    history_.reset();
     #endif
 
     #ifdef OPENMC_XDG_ENABLED

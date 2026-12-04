@@ -967,13 +967,9 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
   // inelastic_scatter() banks identical copies of the one sampled neutron,
   // which do not form a physical final state. For recoil kinematics only, the
   // other neutrons are sampled independently from the same evaluated
-  // distribution.
-  int n_extra = 0;
-  if (emitted.neutron > 1) {
-    n_extra = emitted.neutron - 1;
-  } else if (yield > 1.0 && std::floor(yield) == yield) {
-    n_extra = static_cast<int>(std::round(yield)) - 1;
-  }
+  // distribution. Drive the count solely from the validated ExitChannel so the
+  // mass and nucleon inventory always match rx.recoil_.residual and q_value.
+  int n_extra = std::max(0, emitted.neutron - 1);
 
   // Start with the incident momentum, then remove the transported neutron.
   // The inertial mass is not the entrance compound mass: in this

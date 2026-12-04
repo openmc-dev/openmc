@@ -1,5 +1,12 @@
 #include "openmc/recoil.h"
 
+#include <algorithm> // for clamp, lower_bound, max, min
+#include <cassert>
+#include <cmath>  // for asinh, cbrt, exp, log, sqrt
+#include <limits> // for numeric_limits
+
+#include <fmt/core.h>
+
 #include "openmc/atomic_mass.h"
 #include "openmc/constants.h"
 #include "openmc/distribution_multi.h"
@@ -13,13 +20,6 @@
 #include "openmc/reaction.h"
 #include "openmc/settings.h"
 #include "openmc/string_utils.h"
-
-#include <algorithm> // for clamp, lower_bound, max, min
-#include <cassert>
-#include <cmath>  // for sqrt, exp, cbrt, log
-#include <limits> // for numeric_limits
-
-#include <fmt/core.h>
 
 namespace openmc {
 namespace recoil {
@@ -50,7 +50,7 @@ constexpr double COULOMB_EV_FM =
 constexpr int N_TABLE = 64;
 
 //! Negative infinity, for a log density that is identically zero
-constexpr double INFTY = std::numeric_limits<double>::infinity();
+constexpr double INF = std::numeric_limits<double>::infinity();
 
 //! Nuclear numbers of a neutron
 constexpr NuclearNumbers NEUTRON_NUMBERS {0, 1};
@@ -448,7 +448,7 @@ double remaining_internal_energy(
   double budget, double energy_emitted, Direction momentum, double mass)
 {
   if (mass <= 0.0 || !std::isfinite(mass))
-    return -INFTY;
+    return -INF;
   return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
 }
 
@@ -550,7 +550,7 @@ double light_ion_log_pdf(double E, double E_max, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par)
 {
   if (!(E > 0.0) || E >= E_max || !std::isfinite(E_max))
-    return -INFTY;
+    return -INF;
 
   double log_p = std::log(E) + par.nu * std::log1p(-E / E_max);
   if (emitted.Z > 0 && daughter.Z > 0) {
@@ -600,20 +600,20 @@ double sample_light_ion_energy(double E_max, double E_limit,
   // Piecewise-linear interpolation between nodes gives a controlled error that
   // decreases quadratically with the grid spacing.
   double f[N_TABLE + 1];
-  double log_peak = -INFTY;
+  double log_peak = -INF;
   const double dE = E_limit / N_TABLE;
   for (int i = 0; i <= N_TABLE; ++i) {
     f[i] = light_ion_log_pdf(dE * i, E_max, emitted, daughter, par);
     if (f[i] > log_peak)
       log_peak = f[i];
   }
-  if (log_peak == -INFTY)
+  if (log_peak == -INF)
     return 0.0; // the channel carries no probability at all
 
   // Shifting by the peak before exponentiating is what keeps a spectrum
   // spanning hundreds of decades representable.
   for (int i = 0; i <= N_TABLE; ++i) {
-    f[i] = (f[i] == -INFTY) ? 0.0 : std::exp(f[i] - log_peak);
+    f[i] = (f[i] == -INF) ? 0.0 : std::exp(f[i] - log_peak);
   }
 
   double cdf[N_TABLE + 1];

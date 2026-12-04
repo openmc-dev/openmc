@@ -702,10 +702,9 @@ ions emitted by the reaction as secondary particles. Recoil and light-ion
 production can be scored by :ref:`particle production filters <filter_types>`; they are
 not transported. Bound :math:`S(\alpha,\beta)` and NCrystal scattering, fission
 fragments, and multigroup transport are currently not handled; in multigroup
-mode the setting produces a warning and has no effect. With analog absorption,
-enabling recoil production also tags each absorption event with the sampled
-absorption MT rather than MT=101, which changes what reaction filters report;
-see :ref:`usersguide_recoil`.
+mode the setting produces a warning and has no effect. With analog absorption, enabling recoil production also tags each absorption
+event with the sampled absorption MT rather than MT=101, which changes what
+reaction filters and collision tracks report; see :ref:`usersguide_recoil`.
 
   *Default*: false
 

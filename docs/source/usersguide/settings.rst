@@ -1013,7 +1013,8 @@ Cell, material, and mesh filters can be added to resolve production by region.
 .. note::
 
     Enabling recoil production changes the MT that a
-    :class:`~openmc.ReactionFilter` reports for analog absorption events:
+    :class:`~openmc.ReactionFilter` or collision track records for analog
+    absorption events:
     OpenMC tags each event with the sampled absorption reaction, such as
     (n,\ :math:`\gamma`) or (n,p), rather than MT=101. With survival biasing,
     the filter reports the subsequent scattering MT, so

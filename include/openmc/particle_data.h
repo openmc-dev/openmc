@@ -450,14 +450,15 @@ public:
   int& temperature_field_bin() { return temperature_field_bin_; }
   const int& temperature_field_bin() const { return temperature_field_bin_; }
 
-  void reset_cad_state() {
-    #ifdef OPENMC_DAGMC_ENABLED
+  void reset_cad_state()
+  {
+#ifdef OPENMC_DAGMC_ENABLED
     history_.reset();
-    #endif
+#endif
 
-    #ifdef OPENMC_XDG_ENABLED
+#ifdef OPENMC_XDG_ENABLED
     xdg_prev_elements_.clear();
-    #endif
+#endif
   }
 
 private:

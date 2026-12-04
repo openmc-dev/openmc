@@ -783,3 +783,26 @@ class Geometry:
                 all_material_names.add(name)
 
         return model.plot(*args, **kwargs)
+
+    def voxel_plot(self, *args, **kwargs):
+        """Create a three-dimensional voxel plot of the geometry."""
+        model = openmc.Model()
+        model.geometry = self
+        model.materials = self.get_all_materials().values()
+
+        all_material_names = {
+            material.name for material in model.materials
+            if material.name is not None
+        }
+        for universe in model.geometry.get_all_universes().values():
+            if not isinstance(universe, openmc.DAGMCUniverse):
+                continue
+            for name in universe.material_names:
+                if name in all_material_names:
+                    continue
+                material = openmc.Material(name=name)
+                material.add_nuclide('H1', 1.0)
+                model.materials.append(material)
+                all_material_names.add(name)
+
+        return model.voxel_plot(*args, **kwargs)

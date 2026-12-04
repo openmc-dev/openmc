@@ -339,6 +339,10 @@ class UniverseBase(ABC, IDManagerMixin):
         model.geometry = openmc.Geometry(self)
         return model.plot(*args, **kwargs)
 
+    def voxel_plot(self, *args, **kwargs):
+        """Create a three-dimensional voxel plot of the universe."""
+        return openmc.Geometry(self).voxel_plot(*args, **kwargs)
+
     def get_nuclides(self):
         """Returns all nuclides in the universe
 

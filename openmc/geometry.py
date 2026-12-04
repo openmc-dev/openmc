@@ -199,7 +199,6 @@ class Geometry:
         if meshes is not None:
             meshes.update(_read_meshes(elem))
 
-
         # Helper function for keeping a cache of Universe instances
         universes = {}
         def get_universe(univ_id):

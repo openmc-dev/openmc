@@ -108,13 +108,6 @@ class Summary:
             # Read in and initialize the Materials
             self._read_materials()
 
-            # Read native geometry only
-            if "dagmc" in self._f['geometry'].attrs.keys():
-                return
-
-            if "xdg" in self._f['geometry'].attrs.keys():
-                return
-
             self._read_surfaces()
             cell_fills = self._read_cells()
             self._read_universes()

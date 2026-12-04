@@ -287,20 +287,11 @@ bool neighbor_list_find_cell(GeometryState& p, bool verbose)
   // A CSG crossing can move the particle into another instance of the same
   // CAD (DAGMC/XDG) universe, where the previous facet history is no longer
   // valid.
-#ifdef OPENMC_DAGMC_ENABLED
   if (p.surface() != SURFACE_NONE) {
     const auto& surf = model::surfaces[p.surface_index()];
     if (surf->geom_type() == GeometryType::CSG)
-      p.history().reset();
+      p.reset_cad_state();
   }
-#endif
-#ifdef OPENMC_XDG_ENABLED
-  if (p.surface() != SURFACE_NONE) {
-    const auto& surf = model::surfaces[p.surface_index()];
-    if (surf->geom_type() == GeometryType::CSG)
-      p.xdg_prev_elements().clear();
-  }
-#endif
 
   // Reset all the deeper coordinate levels.
   for (int i = p.n_coord(); i < model::n_coord_levels; i++) {

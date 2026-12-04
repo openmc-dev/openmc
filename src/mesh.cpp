@@ -2708,19 +2708,25 @@ extern "C" int openmc_add_unstructured_mesh(const char filename[],
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
+if (mesh_interface == "xdg") {
+  bool xdg_enabled = false;
+  openmc_get_feature_enabled("xdg", &xdg_enabled);
+  if (!xdg_enabled) {
+    set_errmsg("XDG mesh interface requested but OpenMC was not built with XDG support.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+  bool lib_enabled = false;
+  openmc_get_feature_enabled(("xdg-"+lib_name).c_str(), &lib_enabled);
+  if (!lib_enabled) {
+    set_errmsg("XDG mesh library " + lib_name + " requested but XDG was not built with support for it.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
 #ifdef OPENMC_XDG_ENABLED
-  if (mesh_interface == "xdg") {
     model::meshes.push_back(
       make_unique<XDGMesh>(mesh_file, lib_name, length_multiplier));
     valid_lib = true;
-  }
-#else
-  if (mesh_interface == "xdg") {
-    set_errmsg("XDG mesh interface requested but OpenMC was not built with XDG "
-               "support.");
-    return OPENMC_E_INVALID_ARGUMENT;
-  }
 #endif
+}
 
 #ifdef OPENMC_DAGMC_ENABLED
   if (!valid_lib && lib_name == MOABMesh::mesh_lib_type) {

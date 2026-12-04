@@ -126,12 +126,45 @@ def test_two_body_energy_closure(run_in_tmpdir, nuclide, mt, products,
     assert abs(_mean_energies(spectra, e_bins).sum() - budget) < tolerance
 
 
+def test_elastic_h1_recoil_uses_proton_pdg(run_in_tmpdir):
+    """Free-atom H1 elastic recoils must match ParticleProductionFilter(['H1'])."""
+    energy = 1.0e6
+    e_bins = np.logspace(0, np.log10(energy * 1.05), 101)
+    model = _one_collision_model('H1', energy, ['H1'], e_bins,
+                                 mts=['(n,elastic)'], density=0.1)
+    mean = _run(model).ravel()
+    assert mean.sum() > 0.0
+    # Equal-mass elastic scattering gives a uniform recoil spectrum on [0, E_in]
+    assert _mean_energies(mean[None], e_bins).item() == pytest.approx(
+        0.5 * energy, rel=0.05)
+
+
+def test_metastable_elastic_and_inelastic_share_ground_state_species(
+        run_in_tmpdir):
+    """Elastic and inelastic recoils on an isomer both omit isomeric state."""
+    def edit(group):
+        group.attrs['metastable'] = 1
+
+    model = _one_collision_model(
+        'Fe56', 5.0e6, ['Fe56', 'Fe56_m1'], [0.0, 10.0e6],
+        mts=['(n,elastic)', 51], density=7.874,
+        cross_sections=_patched_library('Fe56', edit))
+    # shape: (2 reactions, 2 products, 1 energy bin)
+    counts = _run(model).reshape(2, 2)
+    assert counts[0, 0] > 0.0 and counts[0, 1] == 0.0
+    assert counts[1, 0] > 0.0 and counts[1, 1] == 0.0
+
+
 def test_bound_thermal_scattering_is_outside_scope(run_in_tmpdir):
     """An S(alpha,beta) event must not be reported as a free-atom PKA."""
-    model = _one_collision_model('H1', 0.0253, ['H1'], [0.0, 1.0],
-                                 density=1.0)
-    model.materials[0].add_s_alpha_beta('c_H_in_H2O')
-    assert _run(model).sum() == 0.0
+    free_model = _one_collision_model('H1', 0.0253, ['H1'], [0.0, 1.0],
+                                      density=1.0)
+    assert _run(free_model).sum() > 0.0
+
+    bound_model = _one_collision_model('H1', 0.0253, ['H1'], [0.0, 1.0],
+                                       density=1.0)
+    bound_model.materials[0].add_s_alpha_beta('c_H_in_H2O')
+    assert _run(bound_model).sum() == 0.0
 
 
 # ---------------------------------------------------------------------------

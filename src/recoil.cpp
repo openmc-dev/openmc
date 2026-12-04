@@ -918,8 +918,8 @@ void from_elastic(Particle& p, const Nuclide& nuc, double E_in, Direction u_in,
   // laboratory kinetic-energy change.
   Direction p_recoil =
     neutron_momentum(E_in, u_in) - neutron_momentum(E_out, u_out);
-  bank_recoil(
-    p, p.wgt(), p_recoil, nuc.awr_ * MASS_NEUTRON_EV, nuc.particle_type());
+  bank_recoil(p, p.wgt(), p_recoil, nuc.awr_ * MASS_NEUTRON_EV,
+    ion_type({nuc.Z_, nuc.A_}));
 }
 
 void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,

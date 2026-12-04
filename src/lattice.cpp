@@ -1214,14 +1214,7 @@ void read_lattices(pugi::xml_node node)
 
   // Fill the lattice map.
   for (int i_lat = 0; i_lat < model::lattices.size(); i_lat++) {
-    int id = model::lattices[i_lat]->id_;
-    auto in_map = model::lattice_map.find(id);
-    if (in_map == model::lattice_map.end()) {
-      model::lattice_map[id] = i_lat;
-    } else {
-      fatal_error(
-        fmt::format("Two or more lattices use the same unique ID: {}", id));
-    }
+    register_lattice(model::lattices[i_lat]->id_, i_lat);
   }
 }
 

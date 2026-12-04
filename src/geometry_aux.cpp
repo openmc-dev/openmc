@@ -97,15 +97,6 @@ void adjust_indices()
       int32_t id = c->fill_;
       auto search_univ = model::universe_map.find(id);
       auto search_lat = model::lattice_map.find(id);
-      if (search_univ != model::universe_map.end() &&
-          search_lat != model::lattice_map.end()) {
-        fatal_error(fmt::format(
-          "ID {} is assigned to both a universe and a lattice. The fill on "
-          "cell {} silently resolves to the universe, which would leave the "
-          "lattice with the same ID unreachable. Rename the lattice (e.g. "
-          "offset its ID) so that universe and lattice IDs do not collide.",
-          id, c->id_));
-      }
       if (search_univ != model::universe_map.end()) {
         c->type_ = Fill::UNIVERSE;
         c->fill_ = search_univ->second;
@@ -149,6 +140,42 @@ void adjust_indices()
   for (auto& l : model::lattices) {
     l->adjust_indices();
   }
+}
+
+//==============================================================================
+//! Register a universe ID, rejecting IDs already taken by a universe or a
+//! lattice.
+
+void register_universe(int32_t id, int32_t index)
+{
+  if (model::universe_map.count(id)) {
+    fatal_error(
+      fmt::format("Two or more universes use the same unique ID: {}", id));
+  }
+  if (model::lattice_map.count(id)) {
+    fatal_error(fmt::format("Universe ID {} is already used by a lattice. "
+                            "Universe and lattice IDs must be unique.",
+      id));
+  }
+  model::universe_map[id] = index;
+}
+
+//==============================================================================
+//! Register a lattice ID, rejecting IDs already taken by a lattice or a
+//! universe.
+
+void register_lattice(int32_t id, int32_t index)
+{
+  if (model::lattice_map.count(id)) {
+    fatal_error(
+      fmt::format("Two or more lattices use the same unique ID: {}", id));
+  }
+  if (model::universe_map.count(id)) {
+    fatal_error(fmt::format("Lattice ID {} is already used by a universe. "
+                            "Universe and lattice IDs must be unique.",
+      id));
+  }
+  model::lattice_map[id] = index;
 }
 
 //==============================================================================

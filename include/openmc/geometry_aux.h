@@ -32,6 +32,29 @@ void read_geometry_xml(pugi::xml_node root);
 void adjust_indices();
 
 //==============================================================================
+//! Register a universe ID and the index it maps to.
+//!
+//! Universes and lattices share one ID space because cell fills refer to
+//! either one by ID, so an ID that is already taken by a universe or by a
+//! lattice is a duplicate-ID error.
+//! \param id The universe ID.
+//! \param index The index of the universe in model::universes.
+//==============================================================================
+
+void register_universe(int32_t id, int32_t index);
+
+//==============================================================================
+//! Register a lattice ID and the index it maps to.
+//!
+//! An ID that is already taken by a lattice or by a universe is a
+//! duplicate-ID error.
+//! \param id The lattice ID.
+//! \param index The index of the lattice in model::lattices.
+//==============================================================================
+
+void register_lattice(int32_t id, int32_t index);
+
+//==============================================================================
 //! Assign defaults to cells with undefined temperatures.
 //==============================================================================
 

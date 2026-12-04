@@ -48,6 +48,7 @@ namespace settings {
 
 // Default values for boolean flags
 bool assume_separate {false};
+bool atomic_relaxation {true};
 bool check_overlaps {false};
 bool collision_track {false};
 bool cmfd_run {false};
@@ -65,7 +66,8 @@ bool output_summary {true};
 bool output_tallies {true};
 bool particle_restart_run {false};
 bool photon_transport {false};
-bool atomic_relaxation {true};
+bool recoil_production {false};
+RecoilSettings recoil {};
 bool reduce_tallies {true};
 bool res_scat_on {false};
 bool restart_run {false};
@@ -729,6 +731,33 @@ void read_settings_xml(pugi::xml_node root)
   // Survival biasing
   if (check_for_node(root, "survival_biasing")) {
     survival_biasing = get_node_value_bool(root, "survival_biasing");
+  }
+
+  // Recoil production
+  if (check_for_node(root, "recoil_production")) {
+    recoil_production = get_node_value_bool(root, "recoil_production");
+    if (recoil_production && !run_CE) {
+      warning("Recoil production is only supported in continuous-energy mode "
+              "and will be ignored.");
+      recoil_production = false;
+    }
+  }
+  if (check_for_node(root, "recoil")) {
+    xml_node node_recoil = root.child("recoil");
+    if (check_for_node(node_recoil, "light_ion_model")) {
+      auto value = get_node_value(node_recoil, "light_ion_model", true, true);
+      if (value == "statistical") {
+        recoil.light_ion_model = RecoilLightIonModel::statistical;
+      } else if (value == "none") {
+        recoil.light_ion_model = RecoilLightIonModel::none;
+      } else {
+        fatal_error(
+          "Unrecognized recoil light_ion_model setting \"" + value + "\".");
+      }
+    }
+    if (check_for_node(node_recoil, "emitted_ions")) {
+      recoil.emitted_ions = get_node_value_bool(node_recoil, "emitted_ions");
+    }
   }
 
   // Probability tables
@@ -1411,6 +1440,12 @@ void read_settings_xml(pugi::xml_node root)
   if (check_for_node(root, "use_decay_photons")) {
     settings::use_decay_photons =
       get_node_value_bool(root, "use_decay_photons");
+  }
+  if (settings::use_decay_photons && settings::recoil_production) {
+    fatal_error(
+      "The 'use_decay_photons' and 'recoil_production' settings cannot both "
+      "be enabled because decay photons do not carry the prompt momentum "
+      "that determines reaction recoil.");
   }
 
   // If weight windows are on, also enable shared secondary bank (unless

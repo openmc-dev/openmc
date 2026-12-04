@@ -9,6 +9,7 @@
 #include "hdf5.h"
 
 #include "openmc/constants.h"
+#include "openmc/endf.h"
 #include "openmc/particle_data.h"
 #include "openmc/reaction_product.h"
 #include "openmc/span.h"
@@ -24,6 +25,19 @@ namespace openmc {
 
 class Reaction {
 public:
+  //! Data derived once for recoil production
+  struct RecoilData {
+    bool supported {false};
+    bool two_body_breakup {false}; //!< Residual decays to two ground-state ions
+    bool two_body_charged {false}; //!< One ion and a specified residual state
+    ExitChannel emitted;
+    ParticleType residual;
+    double q_value {0.0};
+    double target_excitation {0.0}; //!< Zero when absent from legacy data [eV]
+    double minimum_excitation {
+      0.0}; //!< Lowest residual excitation in a continuum component [eV]
+  };
+
   //! Construct reaction from HDF5 data
   //! \param[in] group HDF5 group containing reaction data
   //! \param[in] temperatures Desired temperatures for cross sections
@@ -68,6 +82,7 @@ public:
   bool redundant_;           //!< redundant reaction?
   vector<TemperatureXS> xs_; //!< Cross section at each temperature
   vector<ReactionProduct> products_; //!< Reaction products
+  RecoilData recoil_;                //!< Initialized recoil-production data
 };
 
 //==============================================================================

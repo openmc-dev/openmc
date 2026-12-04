@@ -256,6 +256,33 @@ class Settings:
             function.
 
         .. versionadded:: 0.15.0
+    recoil_production : bool
+        Whether each neutron collision should produce the recoiling residual
+        nucleus (the primary knock-on atom) and the light ions emitted by the
+        reaction as secondary particles. They are added to the secondary bank
+        so that :class:`openmc.ParticleProductionFilter` can score them; they
+        are not transported.
+
+        .. versionadded:: 0.16.1
+    recoil : dict
+        Recoil model settings. Accepted keys are:
+
+        :light_ion_model:
+            How to treat light charged particles (p, d, t, 3He, alpha) for
+            which the nuclear data library carries no distribution, which is
+            the case for all ACE-derived libraries. ``'statistical'`` (default)
+            models them with an evaporation spectrum and a Coulomb barrier
+            constrained by the event's energy and momentum budget;
+            ``'none'`` ignores them, so the residual of a charged-particle
+            channel recoils against the neutrons alone, and reactions whose
+            residual breaks up into two nuclei create no recoil secondary
+            particles.
+        :emitted_ions:
+            Whether to also add the emitted light ions to the secondary bank
+            (bool, default ``True``). Turning this off keeps only the heavy
+            residual, which is all that a PKA or damage-energy tally needs.
+
+        .. versionadded:: 0.16.1
     resonance_scattering : dict
         Settings for resonance elastic scattering. Accepted keys are 'enable'
         (bool), 'method' (str), 'energy_min' (float), 'energy_max' (float), and
@@ -449,6 +476,8 @@ class Settings:
         self._surface_grazing_cutoff = None
         self._surface_grazing_ratio = None
         self._survival_biasing = None
+        self._recoil_production = None
+        self._recoil = {}
         self._free_gas_threshold = None
 
         # Shannon entropy mesh
@@ -753,6 +782,21 @@ class Settings:
         self._plot_seed = seed
 
     @property
+    def recoil_production(self) -> bool:
+        return self._recoil_production
+
+    @recoil_production.setter
+    def recoil_production(self, recoil_production: bool):
+        cv.check_type('recoil production', recoil_production, bool)
+        if recoil_production and self._use_decay_photons:
+            raise ValueError(
+                "'recoil_production' cannot be enabled with "
+                "'use_decay_photons' because decay photons do not carry the "
+                "prompt momentum that determines reaction recoil."
+            )
+        self._recoil_production = recoil_production
+
+    @property
     def seed(self) -> int:
         return self._seed
 
@@ -792,6 +836,33 @@ class Settings:
         cv.check_type('surface grazing ratio', surface_grazing_ratio, float)
         cv.check_greater_than('surface grazing ratio', surface_grazing_ratio, 0.0)
         self._surface_grazing_ratio = surface_grazing_ratio
+
+    @property
+    def recoil(self) -> dict:
+        return self._recoil
+
+    @recoil.setter
+    def recoil(self, recoil: dict):
+        cv.check_type('recoil settings', recoil, Mapping)
+        unknown = set(recoil) - {'light_ion_model', 'emitted_ions'}
+        if unknown:
+            raise ValueError(f'Unrecognized recoil setting(s): {sorted(unknown)}')
+
+        validated = {}
+        if 'light_ion_model' in recoil:
+            value = recoil['light_ion_model']
+            cv.check_type('recoil setting "light_ion_model"', value, str)
+            cv.check_value(
+                'recoil setting "light_ion_model"', value,
+                ('statistical', 'none'))
+            validated['light_ion_model'] = value
+
+        if 'emitted_ions' in recoil:
+            value = recoil['emitted_ions']
+            cv.check_type('recoil setting "emitted_ions"', value, bool)
+            validated['emitted_ions'] = value
+
+        self._recoil = validated
 
     @property
     def survival_biasing(self) -> bool:
@@ -1504,6 +1575,12 @@ class Settings:
     @use_decay_photons.setter
     def use_decay_photons(self, value):
         cv.check_type('use decay photons', value, bool)
+        if value and self._recoil_production:
+            raise ValueError(
+                "'use_decay_photons' cannot be enabled with "
+                "'recoil_production' because decay photons do not carry the "
+                "prompt momentum that determines reaction recoil."
+            )
         self._use_decay_photons = value
 
     @property
@@ -1775,6 +1852,21 @@ class Settings:
         if self._survival_biasing is not None:
             element = ET.SubElement(root, "survival_biasing")
             element.text = str(self._survival_biasing).lower()
+
+    def _create_recoil_production_subelement(self, root):
+        if self._recoil_production is not None:
+            element = ET.SubElement(root, "recoil_production")
+            element.text = str(self._recoil_production).lower()
+
+    def _create_recoil_subelement(self, root):
+        if self._recoil:
+            element = ET.SubElement(root, "recoil")
+            for key in ('light_ion_model', 'emitted_ions'):
+                if key in self._recoil:
+                    subelement = ET.SubElement(element, key)
+                    value = self._recoil[key]
+                    subelement.text = str(value).lower() if isinstance(value, bool) \
+                        else str(value)
 
     def _create_cutoff_subelement(self, root):
         if self._cutoff is not None:
@@ -2345,6 +2437,23 @@ class Settings:
         if text is not None:
             self.survival_biasing = text in ('true', '1')
 
+    def _recoil_production_from_xml_element(self, root):
+        text = get_text(root, 'recoil_production')
+        if text is not None:
+            self.recoil_production = text in ('true', '1')
+
+    def _recoil_from_xml_element(self, root):
+        elem = root.find('recoil')
+        if elem is not None:
+            recoil = {}
+            value = get_text(elem, 'light_ion_model')
+            if value is not None:
+                recoil['light_ion_model'] = value
+            value = get_text(elem, 'emitted_ions')
+            if value is not None:
+                recoil['emitted_ions'] = value in ('true', '1')
+            self.recoil = recoil
+
     def _cutoff_from_xml_element(self, root):
         elem = root.find('cutoff')
         if elem is not None:
@@ -2682,6 +2791,8 @@ class Settings:
         self._create_surface_grazing_cutoff_subelement(element)
         self._create_surface_grazing_ratio_subelement(element)
         self._create_survival_biasing_subelement(element)
+        self._create_recoil_production_subelement(element)
+        self._create_recoil_subelement(element)
         self._create_cutoff_subelement(element)
         self._create_entropy_mesh_subelement(element, mesh_memo)
         self._create_temperature_field_subelement(element, mesh_memo)
@@ -2802,6 +2913,8 @@ class Settings:
         settings._surface_grazing_cutoff_from_xml_element(elem)
         settings._surface_grazing_ratio_from_xml_element(elem)
         settings._survival_biasing_from_xml_element(elem)
+        settings._recoil_production_from_xml_element(elem)
+        settings._recoil_from_xml_element(elem)
         settings._cutoff_from_xml_element(elem)
         settings._entropy_mesh_from_xml_element(elem, meshes)
         settings._temperature_field_from_xml_element(elem, meshes)

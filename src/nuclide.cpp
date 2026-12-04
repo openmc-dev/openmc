@@ -9,6 +9,7 @@
 #include "openmc/message_passing.h"
 #include "openmc/photon.h"
 #include "openmc/random_lcg.h"
+#include "openmc/recoil.h"
 #include "openmc/search.h"
 #include "openmc/settings.h"
 #include "openmc/simulation.h"
@@ -21,6 +22,7 @@
 
 #include <algorithm> // for sort, min_element
 #include <cassert>
+#include <cmath>
 #include <string> // for to_string, stoi
 
 namespace openmc {
@@ -62,6 +64,10 @@ Nuclide::Nuclide(hid_t group, const vector<double>& temperature)
   read_attribute(group, "metastable", metastable_);
   if (attribute_exists(group, "excitation_energy")) {
     read_attribute(group, "excitation_energy", excitation_energy_);
+    if (!std::isfinite(excitation_energy_) || excitation_energy_ < 0.0) {
+      fatal_error(
+        fmt::format("Invalid target excitation energy for {}.", name_));
+    }
   }
   read_attribute(group, "atomic_weight_ratio", awr_);
 
@@ -252,6 +258,9 @@ Nuclide::Nuclide(hid_t group, const vector<double>& temperature)
       hid_t rx_group = open_group(rxs_group, name.c_str());
       reactions_.push_back(
         make_unique<Reaction>(rx_group, temps_to_read, name_));
+      if (settings::recoil_production) {
+        recoil::initialize_reaction(*this, *reactions_.back());
+      }
 
       // Check for 0K elastic scattering
       const auto& rx = reactions_.back();

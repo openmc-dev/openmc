@@ -91,3 +91,7 @@ from .dagmc import *
 # TODO: Establish and use a flag in the C++ code to represent the status of the
 # openmc_init and openmc_finalize methods
 is_initialized = False
+
+# Model associated with the active C library session, or None if the session
+# was initialized directly without a Python Model.
+active_model = None

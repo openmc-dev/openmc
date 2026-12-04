@@ -522,6 +522,7 @@ class Model:
         # the user-provided intracomm which will either be None or an mpi4py
         # communicator
         openmc.lib.init(args=args, intracomm=intracomm, output=output)
+        openmc.lib.active_model = self
 
     def sync_dagmc_universes(self):
         """Synchronize all DAGMC universes in the current geometry.
@@ -1174,7 +1175,8 @@ class Model:
         level : int, optional
             Universe level to plot. The deepest level is used by default.
         **init_kwargs
-            Keyword arguments passed to :meth:`Model.init_lib`.
+            Keyword arguments passed to :func:`openmc.lib.init` through
+            :class:`openmc.lib.TemporarySession`.
 
         Returns
         -------
@@ -1184,6 +1186,20 @@ class Model:
         """
         import openmc.lib
         from openmc.lib.plot import _voxel_data
+
+        if openmc.lib.is_initialized:
+            active_model = openmc.lib.active_model
+            if active_model is not None and active_model is not self:
+                raise RuntimeError(
+                    "The OpenMC library is initialized with a different Model "
+                    "than the one used for voxel sampling."
+                )
+            if active_model is None:
+                raise RuntimeError(
+                    "Cannot determine whether the initialized OpenMC library "
+                    "uses this Model. Initialize this Model with Model.init_lib "
+                    "or use a TemporarySession."
+                )
 
         if isinstance(pixels, Integral):
             check_greater_than('pixels', pixels, 0)
@@ -1197,7 +1213,8 @@ class Model:
             pixels = tuple(pixels)
 
         bb = self.bounding_box
-        if np.isinf(bb.extent).any():
+        if (np.isinf(bb.lower_left).any()
+                or np.isinf(bb.upper_right).any()):
             if origin is None:
                 origin = (0.0, 0.0, 0.0)
             if width is None:
@@ -1276,7 +1293,8 @@ class Model:
         output : PathLike, optional
             Path for the output ``.vti`` file.
         **init_kwargs
-            Keyword arguments passed to :meth:`Model.init_lib`.
+            Keyword arguments passed to :func:`openmc.lib.init` through
+            :class:`openmc.lib.TemporarySession`.
 
         Returns
         -------
@@ -1297,6 +1315,8 @@ class Model:
             check_type('level', level, Integral)
             check_greater_than('level', level, 0, equality=True)
         if mask_components is not None:
+            if isinstance(mask_components, Iterable):
+                mask_components = tuple(mask_components)
             check_type(
                 'mask_components', mask_components, Iterable,
                 (openmc.Cell, openmc.Material, Integral))
@@ -1323,13 +1343,15 @@ class Model:
 
         if origin is None:
             bb = self.bounding_box
-            if np.isinf(bb.extent).any():
+            if (np.isinf(bb.lower_left).any()
+                    or np.isinf(bb.upper_right).any()):
                 origin = (0.0, 0.0, 0.0)
             else:
                 origin = np.nan_to_num(bb.center)
         if width is None:
             bb = self.bounding_box
-            if np.isinf(bb.extent).any():
+            if (np.isinf(bb.lower_left).any()
+                    or np.isinf(bb.upper_right).any()):
                 width = (10.0, 10.0, 10.0)
             else:
                 width = tuple(bb.width)

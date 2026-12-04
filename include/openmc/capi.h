@@ -100,7 +100,8 @@ int openmc_get_mesh_index(int32_t id, int32_t* index);
 int openmc_get_n_batches(int* n_batches, bool get_max_batches);
 int openmc_get_nuclide_index(const char name[], int* index);
 int openmc_add_unstructured_mesh(const char filename[], const char library[],
-  double length_multiplier, const char options[], int32_t id, int32_t* index);
+  const char interface[], double length_multiplier, const char options[],
+  int32_t id, int32_t* index);
 int64_t openmc_get_seed();
 uint64_t openmc_get_stride();
 int openmc_get_tally_index(int32_t id, int32_t* index);
@@ -398,8 +399,8 @@ int openmc_properties_import(const char* filename);
 
 //! Get whether an optional build feature is enabled.
 //!
-//! Supported feature names are ``dagmc``, ``libmesh``, ``strict_fp``, and
-//! ``uwuw``.
+//! Supported feature names are ``dagmc``, ``xdg``, ``libmesh``, ``strict_fp``,
+//! and ``uwuw``.
 //! \param feature Name of the feature to query
 //! \param enabled Whether the feature is enabled
 //! \return Error code

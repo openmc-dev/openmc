@@ -388,10 +388,10 @@ def test_mesh_name_roundtrip(run_in_tmpdir):
     mesh = xml_tallies[0].find_filter(openmc.MeshFilter).mesh
     assert mesh.name == 'regular-mesh'
 
-
-def test_umesh_roundtrip(run_in_tmpdir, request):
+@pytest.mark.parametrize('interface', ('native', 'xdg'))
+def test_umesh_roundtrip(run_in_tmpdir, interface, request):
     umesh = openmc.UnstructuredMesh(UMESH_DIR / 'test_mesh_tets.exo', 'moab')
-    umesh.interface = 'xdg'
+    umesh.interface = interface
     umesh.output = True
 
     # create a tally using this mesh
@@ -408,7 +408,7 @@ def test_umesh_roundtrip(run_in_tmpdir, request):
     xml_mesh = xml_tally.filters[0].mesh
 
     assert umesh.id == xml_mesh.id
-    assert xml_mesh.interface == 'xdg'
+    assert xml_mesh.interface == interface
 
 
 @pytest.mark.parametrize('filename, library', [
@@ -916,13 +916,11 @@ def test_material_volumes_outside_geometry():
 
 
 @pytest.mark.skipif(not openmc.lib.feature_enabled('dagmc'), reason="DAGMC not enabled.")
-def test_material_volumes_outside_dagmc_geometry():
+def test_material_volumes_outside_dagmc_geometry(dagmc_pincell_path):
     """Test a mesh extending outside a root DAGMC universe."""
     openmc.reset_auto_ids()
 
-    dagmc_path = (Path(__file__).parents[1] /
-                  'regression_tests/dagmc/legacy/dagmc.h5m')
-    dagmc_universe = openmc.DAGMCUniverse(dagmc_path)
+    dagmc_universe = openmc.DAGMCUniverse(dagmc_pincell_path.resolve())
 
     fuel = openmc.Material(name='no-void fuel')
     fuel.add_nuclide('U235', 0.03)

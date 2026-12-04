@@ -53,7 +53,7 @@ namespace openmc {
 //==============================================================================
 
 namespace model {
-std::unordered_map<int, int> filter_map;
+std::unordered_map<int32_t, int32_t> filter_map;
 vector<unique_ptr<Filter>> tally_filters;
 } // namespace model
 
@@ -77,7 +77,7 @@ Filter::Filter()
 
 Filter::~Filter()
 {
-  model::filter_map.erase(id_);
+  model::filter_map.erase(id());
 }
 
 Filter* Filter::create(pugi::xml_node node)
@@ -181,9 +181,9 @@ void Filter::set_id(int32_t id)
   assert(id >= 0 || id == C_NONE);
 
   // Clear entry in filter map if an ID was already assigned before
-  if (id_ != C_NONE) {
-    model::filter_map.erase(id_);
-    id_ = C_NONE;
+  if (this->id() != C_NONE) {
+    model::filter_map.erase(this->id());
+    IDManagerMixin::set_id(C_NONE);
   }
 
   // Make sure no other filter has same ID
@@ -196,13 +196,13 @@ void Filter::set_id(int32_t id)
   if (id == C_NONE) {
     id = 0;
     for (const auto& f : model::tally_filters) {
-      id = std::max(id, f->id_);
+      id = std::max(id, f->id());
     }
     ++id;
   }
 
   // Update ID and entry in filter map
-  id_ = id;
+  IDManagerMixin::set_id(id);
   model::filter_map[id] = index_;
 }
 

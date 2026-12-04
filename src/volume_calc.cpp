@@ -167,7 +167,7 @@ vector<VolumeCalculation::Result> VolumeCalculation::execute() const
         if (domain_type_ == TallyDomain::MATERIAL) {
           if (p.material() != MATERIAL_VOID) {
             for (int i_domain = 0; i_domain < n; i_domain++) {
-              if (model::materials[p.material()]->id_ ==
+              if (model::materials[p.material()]->id() ==
                   domain_ids_[i_domain]) {
                 this->check_hit(
                   p.material(), indices[i_domain], hits[i_domain]);
@@ -178,7 +178,7 @@ vector<VolumeCalculation::Result> VolumeCalculation::execute() const
         } else if (domain_type_ == TallyDomain::CELL) {
           for (int level = 0; level < p.n_coord(); ++level) {
             for (int i_domain = 0; i_domain < n; i_domain++) {
-              if (model::cells[p.coord(level).cell()]->id_ ==
+              if (model::cells[p.coord(level).cell()]->id() ==
                   domain_ids_[i_domain]) {
                 this->check_hit(
                   p.material(), indices[i_domain], hits[i_domain]);
@@ -189,7 +189,7 @@ vector<VolumeCalculation::Result> VolumeCalculation::execute() const
         } else if (domain_type_ == TallyDomain::UNIVERSE) {
           for (int level = 0; level < p.n_coord(); ++level) {
             for (int i_domain = 0; i_domain < n; ++i_domain) {
-              if (model::universes[p.coord(level).universe()]->id_ ==
+              if (model::universes[p.coord(level).universe()]->id() ==
                   domain_ids_[i_domain]) {
                 check_hit(p.material(), indices[i_domain], hits[i_domain]);
                 break;

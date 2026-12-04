@@ -33,7 +33,7 @@ vector<unique_ptr<Lattice>> lattices;
 Lattice::Lattice(pugi::xml_node lat_node)
 {
   if (check_for_node(lat_node, "id")) {
-    id_ = std::stoi(get_node_value(lat_node, "id"));
+    set_id(std::stoi(get_node_value(lat_node, "id")));
   } else {
     fatal_error("Must specify id of lattice in geometry XML file.");
   }
@@ -86,7 +86,7 @@ void Lattice::adjust_indices()
       *it = search->second;
     } else {
       fatal_error(fmt::format(
-        "Invalid universe number {} specified on lattice {}", uid, id_));
+        "Invalid universe number {} specified on lattice {}", uid, id()));
     }
   }
 
@@ -97,7 +97,7 @@ void Lattice::adjust_indices()
       outer_ = search->second;
     } else {
       fatal_error(fmt::format(
-        "Invalid universe number {} specified on lattice {}", outer_, id_));
+        "Invalid universe number {} specified on lattice {}", outer_, id()));
     }
   }
 }
@@ -135,7 +135,7 @@ void Lattice::to_hdf5(hid_t lattices_group) const
 {
   // Make a group for the lattice.
   std::string group_name {"lattice "};
-  group_name += std::to_string(id_);
+  group_name += std::to_string(id());
   hid_t lat_group = create_group(lattices_group, group_name);
 
   // Write the name and outer universe.
@@ -144,7 +144,7 @@ void Lattice::to_hdf5(hid_t lattices_group) const
   }
 
   if (outer_ != NO_OUTER_UNIVERSE) {
-    int32_t outer_id = model::universes[outer_]->id_;
+    int32_t outer_id = model::universes[outer_]->id();
     write_dataset(lat_group, "outer", outer_id);
   } else {
     write_dataset(lat_group, "outer", outer_);
@@ -432,7 +432,7 @@ void RectLattice::to_hdf5_inner(hid_t lat_group) const
         for (int j = 0; j < nx; j++) {
           int indx1 = nx * ny * m + nx * k + j;
           int indx2 = nx * ny * m + nx * (ny - k - 1) + j;
-          out[indx2] = model::universes[universes_[indx1]]->id_;
+          out[indx2] = model::universes[universes_[indx1]]->id();
         }
       }
     }
@@ -449,7 +449,7 @@ void RectLattice::to_hdf5_inner(hid_t lat_group) const
       for (int j = 0; j < nx; j++) {
         int indx1 = nx * k + j;
         int indx2 = nx * (ny - k - 1) + j;
-        out[indx2] = model::universes[universes_[indx1]]->id_;
+        out[indx2] = model::universes[universes_[indx1]]->id();
       }
     }
 
@@ -485,7 +485,7 @@ HexLattice::HexLattice(pugi::xml_node lat_node) : Lattice {lat_node}
       orientation_ = Orientation::x;
     } else {
       fatal_error("Unrecognized orientation '" + orientation +
-                  "' for lattice " + std::to_string(id_));
+                  "' for lattice " + std::to_string(id()));
     }
   } else {
     orientation_ = Orientation::y;
@@ -1189,7 +1189,7 @@ void HexLattice::to_hdf5_inner(hid_t lat_group) const
           // This array position is never used; put a -1 to indicate this.
           out[indx] = -1;
         } else {
-          out[indx] = model::universes[universes_[indx]]->id_;
+          out[indx] = model::universes[universes_[indx]]->id();
         }
       }
     }
@@ -1214,7 +1214,7 @@ void read_lattices(pugi::xml_node node)
 
   // Fill the lattice map.
   for (int i_lat = 0; i_lat < model::lattices.size(); i_lat++) {
-    int id = model::lattices[i_lat]->id_;
+    int id = model::lattices[i_lat]->id();
     auto in_map = model::lattice_map.find(id);
     if (in_map == model::lattice_map.end()) {
       model::lattice_map[id] = i_lat;

@@ -3,6 +3,7 @@
 
 #include "openmc/bounding_box.h"
 #include "openmc/cell.h"
+#include "openmc/id_manager.h"
 
 namespace openmc {
 
@@ -25,11 +26,10 @@ extern vector<unique_ptr<Universe>> universes;
 //! A geometry primitive that fills all space and contains cells.
 //==============================================================================
 
-class Universe {
+class Universe : public IDManagerMixin {
 public:
   virtual ~Universe() = default;
 
-  int32_t id_;            //!< Unique ID
   vector<int32_t> cells_; //!< Cells within this universe
   int32_t n_instances_;   //!< Number of instances of this universe
 

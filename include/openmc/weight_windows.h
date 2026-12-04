@@ -8,6 +8,7 @@
 #include <pugixml.hpp>
 
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h"
 #include "openmc/mesh.h"
 #include "openmc/particle_type.h"
@@ -72,7 +73,7 @@ struct WeightWindow {
 //! Weight window settings
 //==============================================================================
 
-class WeightWindows {
+class WeightWindows : public IDManagerMixin {
 public:
   //----------------------------------------------------------------------------
   // Constructors
@@ -166,9 +167,6 @@ public:
 
   //----------------------------------------------------------------------------
   // Accessors
-  int32_t id() const { return id_; }
-  int32_t& id() { return id_; }
-
   int32_t index() const { return index_; }
 
   vector<double>& energy_bounds() { return energy_bounds_; }
@@ -186,7 +184,6 @@ public:
 private:
   //----------------------------------------------------------------------------
   // Data members
-  int32_t id_;                   //!< Unique ID
   int64_t index_;                //!< Index into weight windows vector
   ParticleType particle_type_;   //!< Particle type to apply weight windows to
   vector<double> energy_bounds_; //!< Energy boundaries [eV]

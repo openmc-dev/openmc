@@ -9,6 +9,7 @@
 
 #include "openmc/constants.h"
 #include "openmc/hdf5_interface.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h"
 #include "openmc/particle.h"
 #include "openmc/tallies/filter_match.h"
@@ -56,7 +57,7 @@ enum class FilterType {
 //! Modifies tally score events.
 //==============================================================================
 
-class Filter {
+class Filter : public IDManagerMixin {
 public:
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
@@ -121,10 +122,6 @@ public:
   //----------------------------------------------------------------------------
   // Accessors
 
-  //! Get unique ID of filter
-  //! \return Unique ID
-  int32_t id() const { return id_; }
-
   //! Assign a unique ID to the filter
   //! \param[in]  Unique ID to assign. A value of -1 indicates that an ID should
   //!   be automatically assigned
@@ -143,7 +140,6 @@ protected:
   int n_bins_;
 
 private:
-  int32_t id_ {C_NONE};
   int64_t index_;
 };
 
@@ -153,7 +149,7 @@ private:
 
 namespace model {
 extern "C" int32_t n_filters;
-extern std::unordered_map<int, int> filter_map;
+extern std::unordered_map<int32_t, int32_t> filter_map;
 extern vector<unique_ptr<Filter>> tally_filters;
 } // namespace model
 

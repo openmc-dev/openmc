@@ -13,6 +13,7 @@
 
 #include "openmc/bounding_box.h"
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/neighbor_list.h"
 #include "openmc/position.h"
@@ -182,7 +183,7 @@ vector<double> parse_cell_density_xml(pugi::xml_node node, int32_t cell_id);
 
 //==============================================================================
 
-class Cell {
+class Cell : public IDManagerMixin {
 public:
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
@@ -374,7 +375,6 @@ public:
   //----------------------------------------------------------------------------
   // Data members
 
-  int32_t id_;       //!< Unique ID
   std::string name_; //!< User-defined name
   Fill type_;        //!< Material, universe, or lattice
   int32_t universe_; //!< Universe # this cell is in
@@ -449,7 +449,7 @@ public:
 
   BoundingBox bounding_box() const override
   {
-    return region_.bounding_box(id_);
+    return region_.bounding_box(id());
   }
 
   void to_hdf5_inner(hid_t group_id) const override;

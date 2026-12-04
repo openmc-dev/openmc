@@ -367,7 +367,7 @@ const std::unique_ptr<Mesh>& Mesh::create(T dataset)
   }
 
   // Map ID to position in vector
-  model::mesh_map[model::meshes.back()->id_] = model::meshes.size() - 1;
+  model::mesh_map[model::meshes.back()->id()] = model::meshes.size() - 1;
 
   return model::meshes.back();
 }
@@ -375,7 +375,7 @@ const std::unique_ptr<Mesh>& Mesh::create(T dataset)
 Mesh::Mesh(pugi::xml_node node)
 {
   // Read mesh id
-  id_ = std::stoi(get_node_value(node, "id"));
+  IDManagerMixin::set_id(std::stoi(get_node_value(node, "id")));
   if (check_for_node(node, "name"))
     name_ = get_node_value(node, "name");
 }
@@ -383,7 +383,9 @@ Mesh::Mesh(pugi::xml_node node)
 Mesh::Mesh(hid_t group)
 {
   // Read mesh ID
-  read_attribute(group, "id", id_);
+  int32_t id;
+  read_attribute(group, "id", id);
+  IDManagerMixin::set_id(id);
 
   // Read mesh name
   if (object_exists(group, "name")) {
@@ -396,9 +398,9 @@ void Mesh::set_id(int32_t id)
   assert(id >= 0 || id == C_NONE);
 
   // Clear entry in mesh map in case one was already assigned
-  if (id_ != C_NONE) {
-    model::mesh_map.erase(id_);
-    id_ = C_NONE;
+  if (this->id() != C_NONE) {
+    model::mesh_map.erase(this->id());
+    IDManagerMixin::set_id(C_NONE);
   }
 
   // Ensure no other mesh has the same ID
@@ -411,13 +413,13 @@ void Mesh::set_id(int32_t id)
   if (id == C_NONE) {
     id = 0;
     for (const auto& m : model::meshes) {
-      id = std::max(id, m->id_);
+      id = std::max(id, m->id());
     }
     ++id;
   }
 
   // Update ID and entry in the mesh map
-  id_ = id;
+  IDManagerMixin::set_id(id);
 
   // find the index of this mesh in the model::meshes vector
   // (search in reverse because this mesh was likely just added to the vector)
@@ -839,14 +841,14 @@ void Mesh::material_volumes(int nx, int ny, int nz, int table_size,
 void Mesh::to_hdf5(hid_t group) const
 {
   // Create group for mesh
-  std::string group_name = fmt::format("mesh {}", id_);
+  std::string group_name = fmt::format("mesh {}", id());
   hid_t mesh_group = create_group(group, group_name.c_str());
 
   // Write mesh type
   write_dataset(mesh_group, "type", this->get_mesh_type());
 
   // Write mesh ID
-  write_attribute(mesh_group, "id", id_);
+  write_attribute(mesh_group, "id", id());
 
   // Write mesh name
   write_dataset(mesh_group, "name", name_);
@@ -1001,7 +1003,7 @@ UnstructuredMesh::UnstructuredMesh(pugi::xml_node node) : Mesh(node)
     }
   } else {
     fatal_error(fmt::format(
-      "No filename supplied for unstructured mesh with ID: {}", id_));
+      "No filename supplied for unstructured mesh with ID: {}", id()));
   }
 
   if (check_for_node(node, "options")) {
@@ -1041,7 +1043,7 @@ UnstructuredMesh::UnstructuredMesh(hid_t group) : Mesh(group)
     }
   } else {
     fatal_error(fmt::format(
-      "No filename supplied for unstructured mesh with ID: {}", id_));
+      "No filename supplied for unstructured mesh with ID: {}", id()));
   }
 
   if (attribute_exists(group, "options")) {
@@ -1159,7 +1161,7 @@ void UnstructuredMesh::to_hdf5_inner(hid_t mesh_group) const
     warning(fmt::format("The connectivity of {} elements "
                         "on mesh {} were not written "
                         "because they are not of type linear tet/hex.",
-      num_elem_skipped, this->id_));
+      num_elem_skipped, this->id()));
   }
 
   write_dataset(mesh_group, "volumes", volumes);
@@ -1248,7 +1250,7 @@ int StructuredMesh::n_bins() const
     n *= shape_[i];
   if (n > std::numeric_limits<int>::max()) {
     fatal_error(fmt::format(
-      "Mesh {} has too many bins ({}) for 32-bit tally indexing", id_, n));
+      "Mesh {} has too many bins ({}) for 32-bit tally indexing", id(), n));
   }
   return static_cast<int>(n);
 }
@@ -1259,7 +1261,7 @@ int StructuredMesh::n_surface_bins() const
   int64_t n = static_cast<int64_t>(n_bins()) * 4 * n_dimension_;
   if (n > std::numeric_limits<int>::max()) {
     fatal_error(fmt::format(
-      "Mesh {} has too many surface bins ({}) for tally indexing", id_, n));
+      "Mesh {} has too many surface bins ({}) for tally indexing", id(), n));
   }
   return static_cast<int>(n);
 }
@@ -2748,7 +2750,7 @@ extern "C" int openmc_mesh_get_id(int32_t index, int32_t* id)
 {
   if (int err = check_mesh(index))
     return err;
-  *id = model::meshes[index]->id_;
+  *id = model::meshes[index]->id();
   return 0;
 }
 
@@ -3305,7 +3307,7 @@ void MOABMesh::build_kdtree(const moab::Range& all_tets)
 
   // create a kd-tree instance
   write_message(
-    7, "Building adaptive k-d tree for tet mesh with ID {}...", id_);
+    7, "Building adaptive k-d tree for tet mesh with ID {}...", id());
   kdtree_ = make_unique<moab::AdaptiveKDTree>(mbi_.get());
 
   // Determine what options to use
@@ -3744,7 +3746,7 @@ std::pair<moab::Tag, moab::Tag> MOABMesh::get_score_tags(
     auto msg =
       fmt::format("Could not create or retrieve the value tag for the score {}"
                   " on unstructured mesh {}",
-        score, id_);
+        score, id());
     fatal_error(msg);
   }
 
@@ -3757,7 +3759,7 @@ std::pair<moab::Tag, moab::Tag> MOABMesh::get_score_tags(
     auto msg =
       fmt::format("Could not create or retrieve the error tag for the score {}"
                   " on unstructured mesh {}",
-        score, id_);
+        score, id());
     fatal_error(msg);
   }
 
@@ -3784,7 +3786,7 @@ void MOABMesh::remove_scores()
     if (rval != moab::MB_SUCCESS) {
       auto msg = fmt::format("Failed to delete mesh tag for the score {}"
                              " on unstructured mesh {}",
-        name, id_);
+        name, id());
       fatal_error(msg);
     }
 
@@ -3794,14 +3796,14 @@ void MOABMesh::remove_scores()
       auto msg =
         fmt::format("Std. Dev. mesh tag does not exist for the score {}"
                     " on unstructured mesh {}",
-          name, id_);
+          name, id());
     }
 
     rval = mbi_->tag_delete(tag);
     if (rval != moab::MB_SUCCESS) {
       auto msg = fmt::format("Failed to delete mesh tag for the score {}"
                              " on unstructured mesh {}",
-        name, id_);
+        name, id());
       fatal_error(msg);
     }
   }
@@ -3819,7 +3821,7 @@ void MOABMesh::set_score_data(const std::string& score,
   if (rval != moab::MB_SUCCESS) {
     auto msg = fmt::format("Failed to set the tally value for score '{}' "
                            "on unstructured mesh {}",
-      score, id_);
+      score, id());
     warning(msg);
   }
 
@@ -3828,7 +3830,7 @@ void MOABMesh::set_score_data(const std::string& score,
   if (rval != moab::MB_SUCCESS) {
     auto msg = fmt::format("Failed to set the tally error for score '{}' "
                            "on unstructured mesh {}",
-      score, id_);
+      score, id());
     warning(msg);
   }
 }
@@ -3846,7 +3848,7 @@ void MOABMesh::write(const std::string& base_filename) const
   moab::ErrorCode rval;
   rval = mbi_->write_mesh(filename.c_str(), &tetset_, 1);
   if (rval != moab::MB_SUCCESS) {
-    auto msg = fmt::format("Failed to write unstructured mesh {}", id_);
+    auto msg = fmt::format("Failed to write unstructured mesh {}", id());
     warning(msg);
   }
 }
@@ -3911,7 +3913,7 @@ void LibMesh::set_mesh_pointer_from_filename(const std::string& filename)
 // build a libMesh equation system for storing values
 void LibMesh::build_eqn_sys()
 {
-  eq_system_name_ = fmt::format("mesh_{}_system", id_);
+  eq_system_name_ = fmt::format("mesh_{}_system", id());
   equation_systems_ = make_unique<libMesh::EquationSystems>(*m_);
   libMesh::ExplicitSystem& eq_sys =
     equation_systems_->add_system<libMesh::ExplicitSystem>(eq_system_name_);
@@ -4139,7 +4141,7 @@ void LibMesh::write(const std::string& filename) const
   }
 
   write_message(fmt::format(
-    "Writing file: {}.e for unstructured mesh {}", filename, this->id_));
+    "Writing file: {}.e for unstructured mesh {}", filename, this->id()));
   libMesh::ExodusII_IO exo(*m_);
   std::set<std::string> systems_out = {eq_system_name_};
   exo.write_discontinuous_exodusII(
@@ -4236,7 +4238,7 @@ void AdaptiveLibMesh::add_score(const std::string& var_name)
 {
   warning(fmt::format(
     "Exodus output cannot be provided as unstructured mesh {} is adaptive.",
-    this->id_));
+    this->id()));
 }
 
 void AdaptiveLibMesh::set_score_data(const std::string& var_name,
@@ -4244,14 +4246,14 @@ void AdaptiveLibMesh::set_score_data(const std::string& var_name,
 {
   warning(fmt::format(
     "Exodus output cannot be provided as unstructured mesh {} is adaptive.",
-    this->id_));
+    this->id()));
 }
 
 void AdaptiveLibMesh::write(const std::string& filename) const
 {
   warning(fmt::format(
     "Exodus output cannot be provided as unstructured mesh {} is adaptive.",
-    this->id_));
+    this->id()));
 }
 
 int AdaptiveLibMesh::get_bin(Position r) const
@@ -4381,7 +4383,7 @@ void meshes_to_hdf5(hid_t group)
     vector<int> ids;
     for (const auto& m : model::meshes) {
       m->to_hdf5(meshes_group);
-      ids.push_back(m->id_);
+      ids.push_back(m->id());
     }
     write_attribute(meshes_group, "ids", ids);
   }

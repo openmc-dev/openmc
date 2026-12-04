@@ -11,6 +11,7 @@
 
 #include "openmc/bremsstrahlung.h"
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/ncrystal_interface.h"
 #include "openmc/particle.h"
@@ -36,7 +37,7 @@ extern vector<unique_ptr<Material>> materials;
 //! A substance with constituent nuclides and thermal scattering data
 //==============================================================================
 
-class Material {
+class Material : public IDManagerMixin {
 public:
   //----------------------------------------------------------------------------
   // Types
@@ -152,10 +153,6 @@ public:
     return {atom_density_.data(), atom_density_.size()};
   }
 
-  //! Get ID of material
-  //! \return ID of material
-  int32_t id() const { return id_; }
-
   //! Assign a unique ID to the material
   //! \param[in] Unique ID to assign. A value of -1 indicates that an ID
   //!   should be automatically assigned.
@@ -184,7 +181,6 @@ public:
 
   //----------------------------------------------------------------------------
   // Data
-  int32_t id_ {C_NONE};                 //!< Unique ID
   std::string name_;                    //!< Name of material
   vector<int> nuclide_;                 //!< Indices in nuclides vector
   vector<int> element_;                 //!< Indices in elements vector

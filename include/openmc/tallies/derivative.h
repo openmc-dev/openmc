@@ -1,6 +1,7 @@
 #ifndef OPENMC_TALLIES_DERIVATIVE_H
 #define OPENMC_TALLIES_DERIVATIVE_H
 
+#include "openmc/id_manager.h"
 #include "openmc/particle.h"
 #include "openmc/vector.h"
 
@@ -17,10 +18,9 @@ namespace openmc {
 // Different independent variables
 enum class DerivativeVariable { DENSITY, NUCLIDE_DENSITY, TEMPERATURE };
 
-struct TallyDerivative {
+struct TallyDerivative : public IDManagerMixin {
 
   DerivativeVariable variable; //!< Independent variable (like temperature)
-  int id;                      //!< User-defined identifier
   int diff_material;           //!< Material this derivative is applied to
   int diff_nuclide;            //!< Nuclide this material is applied to
 
@@ -65,7 +65,7 @@ void score_track_derivative(Particle& p, double distance);
 namespace openmc {
 
 namespace model {
-extern std::unordered_map<int, int> tally_deriv_map;
+extern std::unordered_map<int32_t, int32_t> tally_deriv_map;
 extern vector<TallyDerivative> tally_derivs;
 } // namespace model
 

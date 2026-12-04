@@ -13,6 +13,7 @@
 
 #include "openmc/bounding_box.h"
 #include "openmc/error.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/particle.h"
 #include "openmc/position.h"
@@ -150,7 +151,7 @@ struct MeshCrossing {
   int next_bin {C_NONE};   //!< Bin entered after the crossing
 };
 
-class Mesh {
+class Mesh : public IDManagerMixin {
 public:
   // Constructors and destructor
   Mesh() = default;
@@ -223,8 +224,6 @@ public:
 
   //! Get the number of mesh cell surfaces.
   virtual int n_surface_bins() const = 0;
-
-  int32_t id() const { return id_; }
 
   const std::string& name() const { return name_; }
 
@@ -319,7 +318,6 @@ public:
   // Data members
   tensor::Tensor<double> lower_left_;  //!< Lower-left coordinates of mesh
   tensor::Tensor<double> upper_right_; //!< Upper-right coordinates of mesh
-  int id_ {-1};                        //!< Mesh ID
   std::string name_;                   //!< User-specified name
   int n_dimension_ {-1};               //!< Number of dimensions
 };

@@ -15,6 +15,7 @@
 #include "openmc/constants.h"
 #include "openmc/error.h"
 #include "openmc/geometry.h"
+#include "openmc/id_manager.h"
 #include "openmc/particle.h"
 #include "openmc/position.h"
 #include "openmc/random_lcg.h"
@@ -33,7 +34,8 @@ class PlottableInterface;
 
 namespace model {
 
-extern std::unordered_map<int, int> plot_map; //!< map of plot ids to index
+//! Map of plot IDs to index
+extern std::unordered_map<int32_t, int32_t> plot_map;
 extern vector<std::unique_ptr<PlottableInterface>>
   plots; //!< Plot instance container
 
@@ -95,7 +97,7 @@ const RGBColor BLACK {0, 0, 0};
  */
 
 typedef tensor::Tensor<RGBColor> ImageData;
-class PlottableInterface {
+class PlottableInterface : public IDManagerMixin {
 public:
   PlottableInterface() = default;
 
@@ -103,7 +105,6 @@ public:
 
 private:
   void set_id(pugi::xml_node plot_node);
-  int id_ {C_NONE}; // unique plot ID
 
   void set_bg_color(pugi::xml_node plot_node);
   void set_universe(pugi::xml_node plot_node);
@@ -133,8 +134,7 @@ public:
 
   const std::string& path_plot() const { return path_plot_; }
   std::string& path_plot() { return path_plot_; }
-  int id() const { return id_; }
-  void set_id(int id = C_NONE);
+  void set_id(int32_t id = C_NONE);
   int level() const { return level_; }
   PlotColorBy color_by() const { return color_by_; }
 

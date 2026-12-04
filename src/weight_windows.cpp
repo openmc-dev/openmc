@@ -208,9 +208,9 @@ void WeightWindows::set_id(int32_t id)
   assert(id >= 0 || id == C_NONE);
 
   // Clear entry in mesh map in case one was already assigned
-  if (id_ != C_NONE) {
-    variance_reduction::ww_map.erase(id_);
-    id_ = C_NONE;
+  if (this->id() != C_NONE) {
+    variance_reduction::ww_map.erase(this->id());
+    IDManagerMixin::set_id(C_NONE);
   }
 
   // Ensure no other mesh has the same ID
@@ -223,13 +223,13 @@ void WeightWindows::set_id(int32_t id)
   if (id == C_NONE) {
     id = 0;
     for (const auto& m : variance_reduction::weight_windows) {
-      id = std::max(id, m->id_);
+      id = std::max(id, m->id());
     }
     ++id;
   }
 
   // Update ID and entry in the mesh map
-  id_ = id;
+  IDManagerMixin::set_id(id);
   variance_reduction::ww_map[id] = index_;
 }
 
@@ -271,7 +271,7 @@ void WeightWindows::set_mesh(const std::unique_ptr<Mesh>& mesh)
 
 void WeightWindows::set_mesh(const Mesh* mesh)
 {
-  set_mesh(model::mesh_map[mesh->id_]);
+  set_mesh(model::mesh_map[mesh->id()]);
 }
 
 std::pair<bool, WeightWindow> WeightWindows::get_weight_window(
@@ -344,7 +344,7 @@ void WeightWindows::check_bounds(const T& bounds) const
       fmt::format("In weight window domain {} the number of spatial "
                   "energy/spatial bins ({}) does not match the number "
                   "of weight bins ({})",
-        id_, dims, bounds.size());
+        id(), dims, bounds.size());
     fatal_error(err_msg);
   }
 }
@@ -710,7 +710,7 @@ void WeightWindows::check_tally_update_compatibility(const Tally* tally)
     int32_t ww_mesh_id = model::meshes[this->mesh_idx_]->id();
     fatal_error(fmt::format("Mesh filter {} uses a different mesh ({}) than "
                             "weight window {} mesh ({})",
-      mesh_filter->id(), mesh_filter_id, id_, ww_mesh_id));
+      mesh_filter->id(), mesh_filter_id, id(), ww_mesh_id));
   }
 
   // if an energy filter exists, make sure the energy grid matches that of this
@@ -723,7 +723,7 @@ void WeightWindows::check_tally_update_compatibility(const Tally* tally)
       fatal_error(
         fmt::format("Energy filter {} does not have the same number of energy "
                     "bounds ({}) as weight window object {} ({})",
-          energy_filter->id(), filter_e_bounds.size(), id_,
+          energy_filter->id(), filter_e_bounds.size(), id(),
           energy_bounds().size()));
     }
 
@@ -731,7 +731,7 @@ void WeightWindows::check_tally_update_compatibility(const Tally* tally)
       if (filter_e_bounds.count(e) == 0) {
         fatal_error(fmt::format(
           "Energy bounds of filter {} and weight windows {} do not match",
-          energy_filter->id(), id_));
+          energy_filter->id(), id()));
       }
     }
   }

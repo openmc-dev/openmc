@@ -284,9 +284,9 @@ TEST_CASE("Test multiple meshes HDF5 roundtrip - spherical")
   }
 
   const auto spherical_mesh_hdf5 = dynamic_cast<SphericalMesh*>(
-    model::meshes[model::mesh_map[spherical_mesh_xml->id_]].get());
+    model::meshes[model::mesh_map[spherical_mesh_xml->id()]].get());
   const auto regular_mesh_hdf5 = dynamic_cast<RegularMesh*>(
-    model::meshes[model::mesh_map[regular_mesh_xml->id_]].get());
+    model::meshes[model::mesh_map[regular_mesh_xml->id()]].get());
 
   remove("meshes.h5");
 

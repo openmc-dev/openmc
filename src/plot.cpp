@@ -77,7 +77,7 @@ void IdData::set_value(size_t y, size_t x, const Particle& p, int level,
     data_(y, x, 0) = NOT_FOUND;
     data_(y, x, 1) = NOT_FOUND;
   } else {
-    data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id_;
+    data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id();
     data_(y, x, 1) = level == p.n_coord() - 1
                        ? p.cell_instance()
                        : cell_instance_at_level(p, level);
@@ -89,7 +89,7 @@ void IdData::set_value(size_t y, size_t x, const Particle& p, int level,
     data_(y, x, 2) = MATERIAL_VOID;
   } else if (c->type_ == Fill::MATERIAL) {
     Material* m = model::materials.at(p.material()).get();
-    data_(y, x, 2) = m->id_;
+    data_(y, x, 2) = m->id();
   }
 }
 
@@ -134,7 +134,7 @@ void RasterData::set_value(size_t y, size_t x, const Particle& p, int level,
     id_data_(y, x, 0) = NOT_FOUND;
     id_data_(y, x, 1) = NOT_FOUND;
   } else {
-    id_data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id_;
+    id_data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id();
     id_data_(y, x, 1) = level == p.n_coord() - 1
                           ? p.cell_instance()
                           : cell_instance_at_level(p, level);
@@ -146,7 +146,7 @@ void RasterData::set_value(size_t y, size_t x, const Particle& p, int level,
     id_data_(y, x, 2) = MATERIAL_VOID;
   } else if (c->type_ == Fill::MATERIAL) {
     Material* m = model::materials.at(p.material()).get();
-    id_data_(y, x, 2) = m->id_;
+    id_data_(y, x, 2) = m->id();
   }
 
   // set filter index (only if filter is being used)
@@ -189,7 +189,7 @@ void RasterData::set_overlap(size_t y, size_t x, int overlap_idx)
 
 namespace model {
 
-std::unordered_map<int, int> plot_map;
+std::unordered_map<int32_t, int32_t> plot_map;
 vector<std::unique_ptr<PlottableInterface>> plots;
 uint64_t plotter_seed = 1;
 
@@ -391,7 +391,7 @@ void PlottableInterface::set_id(pugi::xml_node plot_node)
   }
 }
 
-void PlottableInterface::set_id(int id)
+void PlottableInterface::set_id(int32_t id)
 {
   if (id < 0 && id != C_NONE) {
     throw std::runtime_error {fmt::format("Invalid plot ID: {}", id)};
@@ -404,7 +404,7 @@ void PlottableInterface::set_id(int id)
     }
   }
 
-  if (id_ == id)
+  if (this->id() == id)
     return;
 
   // Check to make sure this ID doesn't already exist
@@ -413,7 +413,7 @@ void PlottableInterface::set_id(int id)
       fmt::format("Two or more plots use the same unique ID: {}", id)};
   }
 
-  id_ = id;
+  IDManagerMixin::set_id(id);
 }
 
 // Checks if png or ppm is already present

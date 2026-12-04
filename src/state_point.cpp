@@ -136,8 +136,8 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
     if (!model::tally_derivs.empty()) {
       hid_t derivs_group = create_group(tallies_group, "derivatives");
       for (const auto& deriv : model::tally_derivs) {
-        hid_t deriv_group =
-          create_group(derivs_group, "derivative " + std::to_string(deriv.id));
+        hid_t deriv_group = create_group(
+          derivs_group, "derivative " + std::to_string(deriv.id()));
         write_dataset(deriv_group, "material", deriv.diff_material);
         if (deriv.variable == DerivativeVariable::DENSITY) {
           write_dataset(deriv_group, "independent variable", "density");
@@ -149,7 +149,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
           write_dataset(deriv_group, "independent variable", "temperature");
         } else {
           fatal_error("Independent variable for derivative " +
-                      std::to_string(deriv.id) +
+                      std::to_string(deriv.id()) +
                       " not defined in state_point.cpp");
         }
         close_group(deriv_group);
@@ -185,13 +185,13 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
       vector<int32_t> tally_ids;
       tally_ids.reserve(model::tallies.size());
       for (const auto& tally : model::tallies)
-        tally_ids.push_back(tally->id_);
+        tally_ids.push_back(tally->id());
       write_attribute(tallies_group, "ids", tally_ids);
 
       // Write all tally information except results
       for (const auto& tally : model::tallies) {
         hid_t tally_group =
-          create_group(tallies_group, "tally " + std::to_string(tally->id_));
+          create_group(tallies_group, "tally " + std::to_string(tally->id()));
 
         write_dataset(tally_group, "name", tally->name_);
 
@@ -252,7 +252,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
 
         if (tally->deriv_ != C_NONE)
           write_dataset(
-            tally_group, "derivative", model::tally_derivs[tally->deriv_].id);
+            tally_group, "derivative", model::tally_derivs[tally->deriv_].id());
 
         // Write the tally score bins
         vector<std::string> scores;
@@ -280,7 +280,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
             continue;
 
           // Write results for each bin
-          std::string name = "tally " + std::to_string(tally->id_);
+          std::string name = "tally " + std::to_string(tally->id());
           hid_t tally_group = open_group(tallies_group, name.c_str());
           auto& results = tally->results_;
           write_tally_results(tally_group, results.shape(0), results.shape(1),
@@ -512,7 +512,7 @@ extern "C" int openmc_statepoint_load(const char* filename)
 
       for (auto& tally : model::tallies) {
         // Read sum, sum_sq, and N for each bin
-        std::string name = "tally " + std::to_string(tally->id_);
+        std::string name = "tally " + std::to_string(tally->id());
         hid_t tally_group = open_group(tallies_group, name.c_str());
 
         int internal = 0;
@@ -801,7 +801,7 @@ void write_unstructured_mesh_results()
             "Output for a MOAB mesh (mesh {}) was "
             "requested but will not be written. Please use the Python "
             "API to generated the desired VTK tetrahedral mesh.",
-            umesh->id_));
+            umesh->id()));
         continue;
       }
 
@@ -810,7 +810,7 @@ void write_unstructured_mesh_results()
       if (tally->filters().size() > 1) {
         warning(fmt::format("Skipping unstructured mesh writing for tally "
                             "{}. More than one filter is present on the tally.",
-          tally->id_));
+          tally->id()));
         break;
       }
 
@@ -873,7 +873,7 @@ void write_unstructured_mesh_results()
       // Generate a file name based on the tally id
       // and the current batch number
       size_t batch_width {std::to_string(settings::n_max_batches).size()};
-      std::string filename = fmt::format("tally_{0}.{1:0{2}}", tally->id_,
+      std::string filename = fmt::format("tally_{0}.{1:0{2}}", tally->id(),
         simulation::current_batch, batch_width);
 
       // Write the unstructured mesh and data to file
@@ -947,7 +947,7 @@ void write_tally_results_nr(hid_t file_id)
 
     if (mpi::master) {
       // Open group for tally
-      std::string groupname {"tally " + std::to_string(t->id_)};
+      std::string groupname {"tally " + std::to_string(t->id())};
       hid_t tally_group = open_group(tallies_group, groupname.c_str());
 
       // The MPI_IN_PLACE specifier allows the master to copy values into

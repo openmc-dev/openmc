@@ -2,6 +2,7 @@
 #define OPENMC_TALLIES_TALLY_H
 
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/span.h"
 #include "openmc/tallies/filter.h"
@@ -20,7 +21,7 @@ namespace openmc {
 //! A user-specified flux-weighted (or current) measurement.
 //==============================================================================
 
-class Tally {
+class Tally : public IDManagerMixin {
 public:
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
@@ -33,8 +34,6 @@ public:
   // Accessors
 
   void set_id(int32_t id);
-
-  int id() const { return id_; }
 
   void set_active(bool active) { active_ = active; }
 
@@ -135,8 +134,6 @@ public:
   //----------------------------------------------------------------------------
   // Major public data members.
 
-  int id_ {C_NONE}; //!< User-defined identifier
-
   std::string name_; //!< User-defined name
 
   TallyType type_ {TallyType::VOLUME}; //!< e.g. volume, surface current
@@ -202,7 +199,7 @@ private:
 //==============================================================================
 
 namespace model {
-extern std::unordered_map<int, int> tally_map;
+extern std::unordered_map<int32_t, int32_t> tally_map;
 extern vector<unique_ptr<Tally>> tallies;
 extern vector<int> active_tallies;
 extern vector<int> active_analog_tallies;

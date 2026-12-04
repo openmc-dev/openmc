@@ -96,6 +96,26 @@ def test_elastic_recoil_endpoint(run_in_tmpdir):
     assert e_bins[nz[-1] + 1] > 0.5 * e_max
 
 
+def test_isotropic_lab_scatter_updates_recoil(run_in_tmpdir):
+    """Isotropic-in-lab scattering must override direction before recoil balance."""
+    energy = 14.0e6
+    e_bins = np.linspace(0.0, 1.5e6, 301)
+
+    aniso = _one_collision_model('Fe56', energy, ['Fe56'], e_bins,
+                                 mts=['(n,elastic)'], density=7.874)
+    mean_aniso = _mean_energies(_run(aniso).reshape(1, -1), e_bins).item()
+
+    iso = _one_collision_model('Fe56', energy, ['Fe56'], e_bins,
+                               mts=['(n,elastic)'], density=7.874)
+    iso.materials[0].isotropic = ['Fe56']
+    mean_iso = _mean_energies(_run(iso).reshape(1, -1), e_bins).item()
+
+    # Forward-peaked 14 MeV Fe56 elastic recoil averages ~90 keV; isotropic in
+    # lab averages ~(E_in + E_out)/A ~ 500 keV.
+    assert mean_aniso < 150.0e3
+    assert mean_iso > 400.0e3
+
+
 def test_capture_recoil_scale(run_in_tmpdir):
     """Thermal capture recoil is set by the photon kick, not by E_in."""
     e_bins = np.logspace(0, 4, 121)

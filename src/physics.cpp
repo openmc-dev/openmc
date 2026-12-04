@@ -146,6 +146,22 @@ AbsorptionSample sample_absorption_reaction(
   return out;
 }
 
+//! Override outgoing direction for isotropic-in-lab (P0) scattering
+void apply_isotropic_lab_scatter(int i_nuclide, Direction u_in, Particle& p)
+{
+  if (p.material() == MATERIAL_VOID)
+    return;
+  const auto& mat {model::materials[p.material()]};
+  if (!mat->p0_.empty() && i_nuclide >= 0 &&
+      static_cast<size_t>(i_nuclide) < mat->mat_nuclide_index_.size()) {
+    int i_nuc_mat = mat->mat_nuclide_index_[i_nuclide];
+    if (i_nuc_mat >= 0 && mat->p0_[i_nuc_mat]) {
+      p.u() = isotropic_direction(p.current_seed());
+      p.mu() = u_in.dot(p.u());
+    }
+  }
+}
+
 } // namespace
 
 //==============================================================================
@@ -909,6 +925,7 @@ void scatter(Particle& p, int i_nuclide)
     // S(A,B) SCATTERING
 
     sab_scatter(i_nuclide, micro.index_sab, p);
+    apply_isotropic_lab_scatter(i_nuclide, u_old, p);
 
     p.event_mt() = ELASTIC;
     sampled = true;
@@ -935,17 +952,6 @@ void scatter(Particle& p, int i_nuclide)
 
   // Set event component
   p.event() = TallyEvent::SCATTER;
-
-  // Sample new outgoing angle for isotropic-in-lab scattering
-  const auto& mat {model::materials[p.material()]};
-  if (!mat->p0_.empty()) {
-    int i_nuc_mat = mat->mat_nuclide_index_[i_nuclide];
-    if (mat->p0_[i_nuc_mat]) {
-      // Sample isotropic-in-lab outgoing direction
-      p.u() = isotropic_direction(p.current_seed());
-      p.mu() = u_old.dot(p.u());
-    }
-  }
 }
 
 void elastic_scatter(int i_nuclide, const Reaction& rx, double kT, Particle& p)
@@ -1014,6 +1020,8 @@ void elastic_scatter(int i_nuclide, const Reaction& rx, double kT, Particle& p)
   // -1 or 1
   if (std::abs(p.mu()) > 1.0)
     p.mu() = std::copysign(1.0, p.mu());
+
+  apply_isotropic_lab_scatter(i_nuclide, u_in, p);
 
   if (settings::recoil_production) {
     recoil::from_elastic(p, *nuc, E_in, u_in, p.E(), p.u());
@@ -1375,8 +1383,10 @@ void inelastic_scatter(const Nuclide& nuc, const Reaction& rx, Particle& p)
     p.wgt() *= yield;
   }
 
+  apply_isotropic_lab_scatter(nuc.index_, u_in, p);
+
   if (settings::recoil_production) {
-    recoil::from_inelastic(p, nuc, rx, wgt_in, E_in, u_in, E_out, u_out, yield);
+    recoil::from_inelastic(p, nuc, rx, wgt_in, E_in, u_in, E_out, p.u(), yield);
   }
 }
 

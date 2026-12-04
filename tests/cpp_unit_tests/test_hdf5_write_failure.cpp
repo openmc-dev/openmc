@@ -7,11 +7,26 @@ int main(int argc, char* argv[])
   if (argc != 2)
     return 2;
   const std::string mode = argv[1];
-  if (mode != "attribute" && mode != "dataset")
+  if (mode != "attribute" && mode != "dataset" && mode != "empty_attribute")
     return 2;
 
   const std::string filename = "test_hdf5_write_failure_" + mode + ".h5";
   const hid_t file = openmc::file_open(filename, 'w');
+  if (mode == "empty_attribute") {
+    const hsize_t dims[] {0};
+    openmc::write_attr(
+      file, 1, dims, "test_empty_attribute", H5T_NATIVE_INT, nullptr);
+    openmc::file_close(file);
+    const hid_t reopened = openmc::file_open(filename, 'r');
+    if (!openmc::attribute_exists(reopened, "test_empty_attribute")) {
+      openmc::file_close(reopened);
+      return 1;
+    }
+    const auto shape =
+      openmc::attribute_shape(reopened, "test_empty_attribute");
+    openmc::file_close(reopened);
+    return shape.size() == 1 && shape[0] == 0 ? 0 : 1;
+  }
   if (mode == "attribute") {
     // A null buffer is invalid for an attribute with a scalar dataspace.
     openmc::write_attr(

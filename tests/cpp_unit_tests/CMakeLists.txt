@@ -37,7 +37,7 @@ endif()
 if(NOT OPENMC_USE_MPI)
   add_executable(test_hdf5_write_failure test_hdf5_write_failure.cpp)
   target_link_libraries(test_hdf5_write_failure libopenmc_test)
-  foreach(mode attribute dataset)
+  foreach(mode attribute dataset empty_attribute)
     add_test(NAME test_hdf5_write_failure_${mode}
       COMMAND ${CMAKE_COMMAND}
         -DTEST_EXE=$<TARGET_FILE:test_hdf5_write_failure>

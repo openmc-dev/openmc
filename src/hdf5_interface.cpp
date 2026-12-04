@@ -566,7 +566,8 @@ void write_attr(hid_t obj_id, int ndim, const hsize_t* dims, const char* name,
   // Create attribute and Write data
   hid_t attr =
     H5Acreate(obj_id, name, mem_type_id, dspace, H5P_DEFAULT, H5P_DEFAULT);
-  if (H5Awrite(attr, mem_type_id, buffer) < 0)
+  const auto n = H5Sget_simple_extent_npoints(dspace);
+  if (attr < 0 || n < 0 || (n > 0 && H5Awrite(attr, mem_type_id, buffer) < 0))
     fatal_error(fmt::format("Failed to write HDF5 attribute \"{}\"", name));
 
   // Free resources

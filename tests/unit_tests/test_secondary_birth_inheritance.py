@@ -137,7 +137,7 @@ def test_lib_source_bank_fields(run_in_tmpdir):
     try:
         openmc.lib.simulation_init()
         try:
-            bank = openmc.lib.source_bank()
+            bank = openmc.lib.source_bank().copy()
         finally:
             openmc.lib.simulation_finalize()
     finally:

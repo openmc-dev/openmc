@@ -226,6 +226,17 @@ def test_analog_and_survival_biased_production_agree(run_in_tmpdir):
     assert biased == pytest.approx(analog, rel=0.1)
 
 
+def test_survival_biasing_reaction_filter_warns(run_in_tmpdir, capfd):
+    """Combining survival biasing, recoil production, ReactionFilter, and
+    ParticleProductionFilter must emit an initialization warning."""
+    model = _one_collision_model('Fe56', 0.0253, ['Fe57'], [0.0, 1.0e6],
+                                 mts=['(n,gamma)'], particles=10)
+    model.settings.survival_biasing = True
+    model.run(output=True)
+    out = capfd.readouterr().out
+    assert 'ReactionFilter and ParticleProductionFilter' in out
+
+
 # ---------------------------------------------------------------------------
 # Nuclear data metadata
 # ---------------------------------------------------------------------------

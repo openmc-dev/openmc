@@ -143,6 +143,42 @@ void adjust_indices()
 }
 
 //==============================================================================
+//! Register a universe ID, rejecting IDs already taken by a universe or a
+//! lattice.
+
+void register_universe(int32_t id, int32_t index)
+{
+  if (model::universe_map.count(id)) {
+    fatal_error(
+      fmt::format("Two or more universes use the same unique ID: {}", id));
+  }
+  if (model::lattice_map.count(id)) {
+    fatal_error(fmt::format("Universe ID {} is already used by a lattice. "
+                            "Universe and lattice IDs must be unique.",
+      id));
+  }
+  model::universe_map[id] = index;
+}
+
+//==============================================================================
+//! Register a lattice ID, rejecting IDs already taken by a lattice or a
+//! universe.
+
+void register_lattice(int32_t id, int32_t index)
+{
+  if (model::lattice_map.count(id)) {
+    fatal_error(
+      fmt::format("Two or more lattices use the same unique ID: {}", id));
+  }
+  if (model::universe_map.count(id)) {
+    fatal_error(fmt::format("Lattice ID {} is already used by a universe. "
+                            "Universe and lattice IDs must be unique.",
+      id));
+  }
+  model::lattice_map[id] = index;
+}
+
+//==============================================================================
 //! Partition some universes with many z-planes for faster find_cell searches.
 
 void partition_universes()

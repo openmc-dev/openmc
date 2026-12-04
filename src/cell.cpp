@@ -17,6 +17,7 @@
 #include "openmc/dagmc.h"
 #include "openmc/error.h"
 #include "openmc/geometry.h"
+#include "openmc/geometry_aux.h"
 #include "openmc/hdf5_interface.h"
 #include "openmc/lattice.h"
 #include "openmc/material.h"
@@ -1256,7 +1257,7 @@ void populate_universes()
       model::universes.push_back(make_unique<Universe>());
       model::universes.back()->id_ = uid;
       model::universes.back()->cells_.push_back(index_cell);
-      model::universe_map[uid] = model::universes.size() - 1;
+      register_universe(uid, model::universes.size() - 1);
     } else {
 #ifdef OPENMC_DAGMC_ENABLED
       // Skip implicit complement cells for now

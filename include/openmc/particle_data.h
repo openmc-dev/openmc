@@ -56,6 +56,16 @@ struct SourceSite {
   double wgt_ww_born {-1.0};
   int64_t n_split {0};
   int n_collision {0};
+  double lifetime {0.0}; //!< time since birth of the neutron's generation [s]
+
+  // Birth position and cell of the neutron that banked the site, for a
+  // neutron banked by Particle::create_secondary() or Particle::split() while
+  // <secondary_birth_inheritance> is on. born_inherited is 1 for such a site
+  // and 0 for every other site, which leaves r_born and cell_born unused. Not
+  // written to files.
+  Position r_born;
+  int cell_born {C_NONE};
+  int born_inherited {0};
 };
 
 struct CollisionTrackSite {

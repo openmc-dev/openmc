@@ -142,8 +142,10 @@ Constructing Tallies
    openmc.AzimuthalFilter
    openmc.DistribcellFilter
    openmc.DelayedGroupFilter
+   openmc.DelayedGroupBornFilter
    openmc.EnergyFunctionFilter
    openmc.LegendreFilter
+   openmc.LifetimeMomentFilter
    openmc.SpatialLegendreFilter
    openmc.SphericalHarmonicsFilter
    openmc.TimeFilter

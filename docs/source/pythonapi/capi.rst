@@ -68,6 +68,7 @@ Classes
    CellfromFilter
    CollisionFilter
    CylindricalMesh
+   DelayedGroupBornFilter
    DelayedGroupFilter
    DistribcellFilter
    EnergyFilter
@@ -75,6 +76,7 @@ Classes
    EnergyoutFilter
    Filter
    LegendreFilter
+   LifetimeMomentFilter
    Material
    MaterialFilter
    MaterialFromFilter

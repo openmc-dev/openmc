@@ -766,6 +766,29 @@ pseudo-random number generator.
 
   *Default*: 1
 
+.. _secondary_birth_inheritance:
+
+-----------------------------------------
+``<secondary_birth_inheritance>`` Element
+-----------------------------------------
+
+The ``<secondary_birth_inheritance>`` element indicates whether a neutron
+produced by an :math:`(n,xn)` reaction or by weight-window splitting keeps the
+birth position and birth cell of the neutron that produced it. These are used
+by :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`. Such a
+neutron always keeps the time since birth and the delayed group of the neutron
+that produced it. When this element is true, its birth position and cell are
+kept as well, so that every birth filter refers to the birth of the source or
+fission neutron that started its chain. When it is false, they are those of the
+collision or split that created the neutron. Fission neutrons, external source
+particles, and particles other than neutrons never inherit them. A neutron
+split before its first cell search, at the start of its history, passes no
+birth cell; the split neutron then determines it at the same position. The
+setting is recorded in the ``secondary_birth_inheritance`` attribute of state
+point files.
+
+  *Default*: false
+
 -----------------------------------
 ``<shared_secondary_bank>`` Element
 -----------------------------------

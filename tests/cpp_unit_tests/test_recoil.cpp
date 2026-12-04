@@ -173,6 +173,38 @@ TEST_CASE("Kalbach slope matches the published systematics")
         Approx(0.720158564746175).epsilon(1.0e-12));
 }
 
+TEST_CASE("Kalbach cosine sampler stays symmetric at large slope")
+{
+  // For r = 0, cosh(a mu) is symmetric with E[|mu|] = 1 - (cosh a - 1)/(a sinh
+  // a). At a = 25, naive log(t + sqrt(t^2 + 1)) cancels to 0 for negative t and
+  // collapses the backward hemisphere to -1.
+  constexpr double slope = 25.0;
+  uint64_t seed = 1234567ULL;
+  constexpr int N = 100000;
+  double sum_pos = 0.0;
+  double sum_neg = 0.0;
+  int n_pos = 0;
+  int n_neg = 0;
+  for (int i = 0; i < N; ++i) {
+    double mu = recoil::sample_kalbach_mu(slope, 0.0, &seed);
+    REQUIRE(mu >= -1.0);
+    REQUIRE(mu <= 1.0);
+    if (mu >= 0.0) {
+      sum_pos += mu;
+      ++n_pos;
+    } else {
+      sum_neg += mu;
+      ++n_neg;
+    }
+  }
+  double expected_abs =
+    1.0 - (std::cosh(slope) - 1.0) / (slope * std::sinh(slope));
+  REQUIRE(n_pos > 0);
+  REQUIRE(n_neg > 0);
+  CHECK(sum_pos / n_pos == Approx(expected_abs).margin(2.0e-3));
+  CHECK(-sum_neg / n_neg == Approx(expected_abs).margin(2.0e-3));
+}
+
 TEST_CASE("Light-ion sampler reproduces its spectrum")
 {
   // The sampler inverts a tabulated cumulative distribution, so compare the

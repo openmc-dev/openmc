@@ -511,7 +511,7 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed)
   }
   // symmetric component proportional to cosh(a mu)
   double t = (2.0 * xi - 1.0) * std::sinh(slope);
-  double mu = std::log(t + std::sqrt(t * t + 1.0)) / slope;
+  double mu = std::asinh(t) / slope;
   return std::clamp(mu, -1.0, 1.0);
 }
 

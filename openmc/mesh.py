@@ -718,9 +718,8 @@ class StructuredMesh(MeshBase):
             ``.vtk`` format; the VTKHDF format always uses linear elements and
             a warning is issued if this option is set.
         coordinate_scale : float, optional
-            Finite positive factor applied to the exported coordinates (e.g.,
-            ``0.01`` to convert centimeters to meters). The default is ``1.0``.
-            Volume normalization uses mesh element volumes in cubic centimeters.
+            Factor that the mesh coordinates are multiplied by when written
+            (e.g., 0.01 would write the mesh coordinates in meters).
 
             .. versionadded:: 0.16.1
 
@@ -3354,10 +3353,8 @@ class UnstructuredMesh(MeshBase):
             Whether or not to normalize the data by the volume of the mesh
             elements
         coordinate_scale : float, optional
-            Finite positive factor applied to the exported coordinates (e.g.,
-            ``0.01`` to convert centimeters to meters). The default is ``1.0``.
-            Volume normalization uses mesh element volumes in cubic centimeters.
-            This factor is independent of :attr:`length_multiplier`.
+            Factor that the mesh coordinates are multiplied by when written
+            (e.g., 0.01 would write the mesh coordinates in meters).
 
             .. versionadded:: 0.16.1
         """

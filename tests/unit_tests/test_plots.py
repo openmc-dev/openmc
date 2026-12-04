@@ -101,6 +101,67 @@ def test_voxel_plot(run_in_tmpdir):
         slice_plot.to_vtk('shimmy.vti')
 
 
+def test_model_voxel_plot_writes_vti_directly(run_in_tmpdir):
+    vtk = pytest.importorskip('vtk')
+    sphere = openmc.Sphere(r=1.0, boundary_type='vacuum')
+    cell = openmc.Cell(region=-sphere)
+    model = openmc.Model(geometry=openmc.Geometry([cell]))
+
+    output = model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(1, 1, 1),
+        pixels=(2, 3, 4),
+        output='direct_voxel.vti',
+    )
+
+    reader = vtk.vtkXMLImageDataReader()
+    reader.SetFileName(str(output))
+    reader.Update()
+    assert reader.GetOutput().GetDimensions() == (3, 4, 5)
+    cell_ids = reader.GetOutput().GetCellData().GetArray('id')
+    assert cell_ids.GetNumberOfTuples() == 24
+    assert all(cell_ids.GetValue(i) == cell.id for i in range(24))
+    assert not Path('direct_voxel.h5').exists()
+
+
+def test_model_voxel_plot_supports_style_options(run_in_tmpdir):
+    vtk = pytest.importorskip('vtk')
+    sphere = openmc.Sphere(r=1.0, boundary_type='vacuum')
+    cell = openmc.Cell(region=-sphere)
+    model = openmc.Model(geometry=openmc.Geometry([cell]))
+
+    output = model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(4, 4, 4),
+        pixels=(3, 3, 3),
+        background='blue',
+        show_overlaps=True,
+        overlap_color='yellow',
+        colors={cell: 'red'},
+        level=0,
+        output='colored_voxel.vti',
+    )
+    reader = vtk.vtkXMLImageDataReader()
+    reader.SetFileName(str(output))
+    reader.Update()
+    colors = reader.GetOutput().GetCellData().GetArray('color')
+    assert colors.GetTuple(13) == (255.0, 0.0, 0.0)
+    assert colors.GetTuple(0) == (0.0, 0.0, 255.0)
+
+    masked_output = model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(4, 4, 4),
+        pixels=(3, 3, 3),
+        mask_components=[cell],
+        mask_background='green',
+        output='masked_voxel.vti',
+    )
+    reader.SetFileName(str(masked_output))
+    reader.Update()
+    colors = reader.GetOutput().GetCellData().GetArray('color')
+    assert colors.GetTuple(13) == (0.0, 128.0, 0.0)
+
+
 def test_attributes(myplot):
     assert myplot.name == 'myplot'
 

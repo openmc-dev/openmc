@@ -166,12 +166,7 @@ void Particle::from_source(const SourceSite* src)
   fission() = false;
   zero_flux_derivs();
   lifetime() = 0.0;
-#ifdef OPENMC_DAGMC_ENABLED
-  history().reset();
-#endif
-#ifdef OPENMC_XDG_ENABLED
-  xdg_prev_elements().clear();
-#endif
+  reset_cad_state();
 
   // Copy attributes from source bank site
   type() = src->particle;
@@ -571,12 +566,7 @@ void Particle::event_collide()
   if (!model::active_tallies.empty())
     score_collision_derivative(*this);
 
-#ifdef OPENMC_DAGMC_ENABLED
-  history().reset();
-#endif
-#ifdef OPENMC_XDG_ENABLED
-  xdg_prev_elements().clear();
-#endif
+  reset_cad_state();
 
   if (near_surface && alive()) {
     sqrtkT_last() = sqrtkT();
@@ -657,12 +647,7 @@ void Particle::event_check_limit_and_revive()
 
 void Particle::event_death()
 {
-#ifdef OPENMC_DAGMC_ENABLED
-  history().reset();
-#endif
-#ifdef OPENMC_XDG_ENABLED
-  xdg_prev_elements().clear();
-#endif
+  reset_cad_state();
 
   // Finish particle track output.
   if (write_track()) {
@@ -909,7 +894,7 @@ void Particle::cross_reflective_bc(const Surface& surf, Direction new_u)
   // If a reflective surface is coincident with a lattice or universe
   // boundary, it is necessary to redetermine the particle's coordinates in
   // the lower universes.
-  // (unless we're using a dagmc model, which has exactly one universe)
+  // (unless the particle is moving through a mesh-based geometry universe)
   n_coord() = 1;
   if (surf.geom_type() != GeometryType::DAG &&
       surf.geom_type() != GeometryType::XDG_SURFACE_MESH &&

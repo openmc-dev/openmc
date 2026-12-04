@@ -398,6 +398,7 @@ class XDGUniverse(openmc.UniverseBase):
         """
         raise NotImplementedError("Sync cells is not implemented for XDG")
 
+
 class XDGCell(openmc.Cell):
     """A cell class for XDG-based geometries.
 

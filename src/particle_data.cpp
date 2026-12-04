@@ -42,9 +42,7 @@ void LocalCoord::reset()
   cell_ = C_NONE;
   universe_ = C_NONE;
   lattice() = C_NONE;
-  lattice_index()[0] = 0;
-  lattice_index()[1] = 0;
-  lattice_index()[2] = 0;
+  lattice_index() = {0, 0, 0};
   rotated() = false;
 }
 

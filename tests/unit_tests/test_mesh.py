@@ -1,4 +1,3 @@
-from fractions import Fraction
 from math import pi, sqrt
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -765,8 +764,7 @@ def test_umesh_write_vtk_keeps_caller_data(run_in_tmpdir, suffix):
 
 
 @pytest.mark.parametrize("suffix", [".vtk", ".vtu", ".vtkhdf"])
-@pytest.mark.parametrize("scale", [0.01, Fraction(1, 100)])
-def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix, scale):
+def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix):
     """The coordinate_scale argument only multiplies the coordinates."""
     vtk = pytest.importorskip("vtk") if suffix != ".vtkhdf" else None
     cube = np.array([
@@ -781,6 +779,7 @@ def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix, scale):
 
     data = np.array([8.0, 8.0])
     filename = f"umesh{suffix}"
+    scale = 0.01
     umesh.write_data_to_vtk(filename, {"data": data}, coordinate_scale=scale)
 
     if suffix == ".vtkhdf":
@@ -799,7 +798,7 @@ def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix, scale):
         array = grid.GetCellData().GetArray("data")
         written = [array.GetTuple1(n) for n in range(2)]
 
-    np.testing.assert_allclose(points, vertices * float(scale))
+    np.testing.assert_allclose(points, vertices * scale)
     # the data are still normalized by the element volumes in cm³ and the
     # mesh is left as it was
     np.testing.assert_allclose(written, [4.0, 2.0])

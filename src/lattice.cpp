@@ -134,9 +134,7 @@ int32_t Lattice::fill_offset_table(int32_t target_univ_id, int map,
 void Lattice::to_hdf5(hid_t lattices_group) const
 {
   // Make a group for the lattice.
-  std::string group_name {"lattice "};
-  group_name += std::to_string(id());
-  hid_t lat_group = create_group(lattices_group, group_name);
+  hid_t lat_group = create_id_group(lattices_group, "lattice");
 
   // Write the name and outer universe.
   if (!name_.empty()) {

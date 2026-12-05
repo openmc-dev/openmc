@@ -5,11 +5,24 @@
 
 #include <fmt/core.h>
 
+#include "openmc/hdf5_interface.h"
+
 namespace openmc {
 
 //==============================================================================
 // IDManagerMixin implementation
 //==============================================================================
+
+hid_t IDManagerMixin::create_id_group(
+  hid_t parent, const std::string& name) const
+{
+  return create_group(parent, fmt::format("{} {}", name, id_));
+}
+
+hid_t IDManagerMixin::open_id_group(hid_t parent, const std::string& name) const
+{
+  return open_group(parent, fmt::format("{} {}", name, id_));
+}
 
 void IDManagerMixin::assign_unique_id(
   std::unordered_map<int32_t, int32_t>& map, int32_t id, const char* name)

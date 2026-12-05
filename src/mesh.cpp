@@ -812,8 +812,7 @@ void Mesh::material_volumes(int nx, int ny, int nz, int table_size,
 void Mesh::to_hdf5(hid_t group) const
 {
   // Create group for mesh
-  std::string group_name = fmt::format("mesh {}", id());
-  hid_t mesh_group = create_group(group, group_name.c_str());
+  hid_t mesh_group = create_id_group(group, "mesh");
 
   // Write mesh type
   write_dataset(mesh_group, "type", this->get_mesh_type());

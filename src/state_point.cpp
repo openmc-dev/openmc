@@ -136,8 +136,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
     if (!model::tally_derivs.empty()) {
       hid_t derivs_group = create_group(tallies_group, "derivatives");
       for (const auto& deriv : model::tally_derivs) {
-        hid_t deriv_group = create_group(
-          derivs_group, "derivative " + std::to_string(deriv.id()));
+        hid_t deriv_group = deriv.create_id_group(derivs_group, "derivative");
         write_dataset(deriv_group, "material", deriv.diff_material);
         if (deriv.variable == DerivativeVariable::DENSITY) {
           write_dataset(deriv_group, "independent variable", "density");
@@ -170,8 +169,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
 
       // Write info for each filter
       for (const auto& filt : model::tally_filters) {
-        hid_t filter_group =
-          create_group(filters_group, "filter " + std::to_string(filt->id()));
+        hid_t filter_group = filt->create_id_group(filters_group, "filter");
         filt->to_statepoint(filter_group);
         close_group(filter_group);
       }
@@ -190,8 +188,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
 
       // Write all tally information except results
       for (const auto& tally : model::tallies) {
-        hid_t tally_group =
-          create_group(tallies_group, "tally " + std::to_string(tally->id()));
+        hid_t tally_group = tally->create_id_group(tallies_group, "tally");
 
         write_dataset(tally_group, "name", tally->name_);
 
@@ -280,8 +277,7 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
             continue;
 
           // Write results for each bin
-          std::string name = "tally " + std::to_string(tally->id());
-          hid_t tally_group = open_group(tallies_group, name.c_str());
+          hid_t tally_group = tally->open_id_group(tallies_group, "tally");
           auto& results = tally->results_;
           write_tally_results(tally_group, results.shape(0), results.shape(1),
             results.shape(2), results.data());
@@ -512,8 +508,7 @@ extern "C" int openmc_statepoint_load(const char* filename)
 
       for (auto& tally : model::tallies) {
         // Read sum, sum_sq, and N for each bin
-        std::string name = "tally " + std::to_string(tally->id());
-        hid_t tally_group = open_group(tallies_group, name.c_str());
+        hid_t tally_group = tally->open_id_group(tallies_group, "tally");
 
         int internal = 0;
         if (attribute_exists(tally_group, "internal")) {
@@ -947,8 +942,7 @@ void write_tally_results_nr(hid_t file_id)
 
     if (mpi::master) {
       // Open group for tally
-      std::string groupname {"tally " + std::to_string(t->id())};
-      hid_t tally_group = open_group(tallies_group, groupname.c_str());
+      hid_t tally_group = t->open_id_group(tallies_group, "tally");
 
       // The MPI_IN_PLACE specifier allows the master to copy values into
       // a receive buffer without having a temporary variable

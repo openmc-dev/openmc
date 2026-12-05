@@ -221,7 +221,7 @@ void Cell::set_density(double density, int32_t instance, bool set_contained)
 void Cell::export_properties_hdf5(hid_t group) const
 {
   // Create a group for this cell.
-  auto cell_group = create_group(group, fmt::format("cell {}", id()));
+  auto cell_group = create_id_group(group, "cell");
 
   // Write temperature in [K] for one or more cell instances
   vector<double> temps;
@@ -243,7 +243,7 @@ void Cell::export_properties_hdf5(hid_t group) const
 
 void Cell::import_properties_hdf5(hid_t group)
 {
-  auto cell_group = open_group(group, fmt::format("cell {}", id()));
+  auto cell_group = open_id_group(group, "cell");
 
   // Read temperatures from file
   vector<double> temps;
@@ -290,7 +290,7 @@ void Cell::to_hdf5(hid_t cell_group) const
 {
 
   // Create a group for this cell.
-  auto group = create_group(cell_group, fmt::format("cell {}", id()));
+  auto group = create_id_group(cell_group, "cell");
 
   if (!name_.empty()) {
     write_string(group, "name", name_, false);

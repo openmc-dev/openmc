@@ -583,7 +583,7 @@ bool DAGUniverse::find_cell(GeometryState& p) const
 void DAGUniverse::to_hdf5(hid_t universes_group) const
 {
   // Create a group for this universe.
-  auto group = create_group(universes_group, fmt::format("universe {}", id()));
+  auto group = create_id_group(universes_group, "universe");
 
   // Write the geometry representation type.
   write_string(group, "geom_type", "dagmc", false);

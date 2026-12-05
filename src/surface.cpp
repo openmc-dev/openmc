@@ -164,7 +164,7 @@ Direction Surface::diffuse_reflect(
 
 void Surface::to_hdf5(hid_t group_id) const
 {
-  hid_t surf_group = create_group(group_id, fmt::format("surface {}", id()));
+  hid_t surf_group = create_id_group(group_id, "surface");
 
   if (geom_type() == GeometryType::DAG) {
     write_string(surf_group, "geom_type", "dagmc", false);

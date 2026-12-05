@@ -1059,8 +1059,7 @@ double Material::temperature() const
 
 void Material::to_hdf5(hid_t group) const
 {
-  hid_t material_group =
-    create_group(group, "material " + std::to_string(id()));
+  hid_t material_group = create_id_group(group, "material");
 
   write_attribute(material_group, "depletable", static_cast<int>(depletable()));
   if (volume_ > 0.0) {
@@ -1118,8 +1117,7 @@ void Material::to_hdf5(hid_t group) const
 
 void Material::export_properties_hdf5(hid_t group) const
 {
-  hid_t material_group =
-    create_group(group, "material " + std::to_string(id()));
+  hid_t material_group = create_id_group(group, "material");
   write_attribute(material_group, "atom_density", density_);
   write_attribute(material_group, "mass_density", density_gpcc_);
   close_group(material_group);
@@ -1127,7 +1125,7 @@ void Material::export_properties_hdf5(hid_t group) const
 
 void Material::import_properties_hdf5(hid_t group)
 {
-  hid_t material_group = open_group(group, "material " + std::to_string(id()));
+  hid_t material_group = open_id_group(group, "material");
   double density;
   read_attribute(material_group, "atom_density", density);
   this->set_density(density, "atom/b-cm");

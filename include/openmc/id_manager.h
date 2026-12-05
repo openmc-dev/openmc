@@ -5,7 +5,10 @@
 #define OPENMC_ID_MANAGER_H
 
 #include <cstdint>
+#include <string>
 #include <unordered_map>
+
+#include "hdf5.h"
 
 #include "openmc/constants.h"
 
@@ -37,6 +40,18 @@ public:
   //! Set the index of the object in its global container
   //! \param[in] index  Index to assign
   void set_index(int32_t index) { index_ = index; }
+
+  //! Create an HDF5 group for the object named "<name> <id>"
+  //! \param[in] parent  Parent group
+  //! \param[in] name    Object type name, e.g. "cell"
+  //! \return Handle of the new group
+  hid_t create_id_group(hid_t parent, const std::string& name) const;
+
+  //! Open an existing HDF5 group for the object named "<name> <id>"
+  //! \param[in] parent  Parent group
+  //! \param[in] name    Object type name, e.g. "cell"
+  //! \return Handle of the opened group
+  hid_t open_id_group(hid_t parent, const std::string& name) const;
 
 protected:
   //! Assign a unique ID and keep an ID-to-index map consistent

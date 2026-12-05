@@ -1584,6 +1584,7 @@ extern "C" int openmc_extend_materials(
     *index_end = model::materials.size() + n - 1;
   for (int32_t i = 0; i < n; i++) {
     model::materials.push_back(make_unique<Material>());
+    model::materials.back()->set_index(model::materials.size() - 1);
   }
   return 0;
 }

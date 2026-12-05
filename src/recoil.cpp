@@ -49,9 +49,6 @@ constexpr double COULOMB_EV_FM =
 //! over the validation cases while keeping the work per sample fixed.
 constexpr int N_TABLE = 64;
 
-//! Negative infinity, for a log density that is identically zero
-constexpr double INF = std::numeric_limits<double>::infinity();
-
 //! Nuclear numbers of a neutron
 constexpr NuclearNumbers NEUTRON_NUMBERS {0, 1};
 
@@ -448,7 +445,7 @@ double remaining_internal_energy(
   double budget, double energy_emitted, Direction momentum, double mass)
 {
   if (mass <= 0.0 || !std::isfinite(mass))
-    return -INF;
+    return -std::numeric_limits<double>::infinity();
   return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
 }
 
@@ -550,7 +547,7 @@ double light_ion_log_pdf(double E, double E_max, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par)
 {
   if (!(E > 0.0) || E >= E_max || !std::isfinite(E_max))
-    return -INF;
+    return -std::numeric_limits<double>::infinity();
 
   double log_p = std::log(E) + par.nu * std::log1p(-E / E_max);
   if (emitted.Z > 0 && daughter.Z > 0) {
@@ -600,20 +597,22 @@ double sample_light_ion_energy(double E_max, double E_limit,
   // Piecewise-linear interpolation between nodes gives a controlled error that
   // decreases quadratically with the grid spacing.
   double f[N_TABLE + 1];
-  double log_peak = -INF;
+  double log_peak = -std::numeric_limits<double>::infinity();
   const double dE = E_limit / N_TABLE;
   for (int i = 0; i <= N_TABLE; ++i) {
     f[i] = light_ion_log_pdf(dE * i, E_max, emitted, daughter, par);
     if (f[i] > log_peak)
       log_peak = f[i];
   }
-  if (log_peak == -INF)
+  if (log_peak == -std::numeric_limits<double>::infinity())
     return 0.0; // the channel carries no probability at all
 
   // Shifting by the peak before exponentiating is what keeps a spectrum
   // spanning hundreds of decades representable.
   for (int i = 0; i <= N_TABLE; ++i) {
-    f[i] = (f[i] == -INF) ? 0.0 : std::exp(f[i] - log_peak);
+    f[i] = (f[i] == -std::numeric_limits<double>::infinity())
+             ? 0.0
+             : std::exp(f[i] - log_peak);
   }
 
   double cdf[N_TABLE + 1];

@@ -56,6 +56,8 @@ WeightWindows::WeightWindows(int32_t id)
 
 WeightWindows::WeightWindows(pugi::xml_node node)
 {
+  set_index(variance_reduction::weight_windows.size());
+
   // Make sure required elements are present
   const vector<std::string> required_elems {
     "id", "particle_type", "lower_ww_bounds", "upper_ww_bounds"};

@@ -14,6 +14,11 @@ namespace openmc {
 void IDManagerMixin::assign_unique_id(
   std::unordered_map<int32_t, int32_t>& map, int32_t id, const char* name)
 {
+  if (index_ == C_NONE) {
+    throw std::runtime_error {fmt::format(
+      "Cannot assign an ID to one of the {} before its index is set.", name)};
+  }
+
   if (id < 0 && id != C_NONE) {
     throw std::runtime_error {
       fmt::format("Invalid ID for one of the {}: {}", name, id)};

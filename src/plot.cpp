@@ -319,7 +319,6 @@ void read_plots_xml(pugi::xml_node root)
         fatal_error(fmt::format(
           "Unsupported plot type '{}' in plot {}", type_str, plot_desc));
       }
-      model::plot_map[model::plots.back()->id()] = model::plots.size() - 1;
     } else {
       fatal_error(fmt::format("Must specify plot type in plot {}", plot_desc));
     }
@@ -393,27 +392,7 @@ void PlottableInterface::set_id(pugi::xml_node plot_node)
 
 void PlottableInterface::set_id(int32_t id)
 {
-  if (id < 0 && id != C_NONE) {
-    throw std::runtime_error {fmt::format("Invalid plot ID: {}", id)};
-  }
-
-  if (id == C_NONE) {
-    id = 1;
-    for (const auto& p : model::plots) {
-      id = std::max(id, p->id() + 1);
-    }
-  }
-
-  if (this->id() == id)
-    return;
-
-  // Check to make sure this ID doesn't already exist
-  if (model::plot_map.find(id) != model::plot_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two or more plots use the same unique ID: {}", id)};
-  }
-
-  IDManagerMixin::set_id(id);
+  assign_unique_id(model::plot_map, id, "plots");
 }
 
 // Checks if png or ppm is already present
@@ -848,6 +827,8 @@ void PlottableInterface::set_overlap_color(pugi::xml_node plot_node)
 
 PlottableInterface::PlottableInterface(pugi::xml_node plot_node)
 {
+  // Plots are appended to model::plots immediately after construction
+  set_index(model::plots.size());
   set_id(plot_node);
   set_bg_color(plot_node);
   set_universe(plot_node);
@@ -2088,20 +2069,12 @@ extern "C" int openmc_plot_set_id(int32_t index, int32_t id)
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
-  auto* plot = model::plots[index].get();
-  int32_t old_id = plot->id();
-  if (id == old_id)
-    return 0;
-
-  model::plot_map.erase(old_id);
   try {
-    plot->set_id(id);
+    model::plots[index]->set_id(id);
   } catch (const std::runtime_error& e) {
-    model::plot_map[old_id] = index;
     set_errmsg(e.what());
     return OPENMC_E_INVALID_ID;
   }
-  model::plot_map[plot->id()] = index;
   return 0;
 }
 
@@ -2176,6 +2149,7 @@ extern "C" int openmc_solidraytrace_plot_create(int32_t* index)
 
   try {
     auto new_plot = std::make_unique<SolidRayTracePlot>();
+    new_plot->set_index(model::plots.size());
     new_plot->set_id();
     int32_t new_plot_id = new_plot->id();
 #ifdef USE_LIBPNG
@@ -2183,10 +2157,8 @@ extern "C" int openmc_solidraytrace_plot_create(int32_t* index)
 #else
     new_plot->path_plot() = fmt::format("plot_{}.ppm", new_plot_id);
 #endif
-    int32_t new_plot_index = model::plots.size();
+    *index = new_plot->index();
     model::plots.emplace_back(std::move(new_plot));
-    model::plot_map[new_plot_id] = new_plot_index;
-    *index = new_plot_index;
   } catch (const std::exception& e) {
     set_errmsg(e.what());
     return OPENMC_E_ALLOCATE;

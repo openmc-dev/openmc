@@ -50,7 +50,7 @@ openmc::vector<unique_ptr<WeightWindowsGenerator>> weight_windows_generators;
 
 WeightWindows::WeightWindows(int32_t id)
 {
-  index_ = variance_reduction::weight_windows.size();
+  set_index(variance_reduction::weight_windows.size());
   set_id(id);
 }
 
@@ -205,32 +205,7 @@ void WeightWindows::allocate_ww_bounds()
 
 void WeightWindows::set_id(int32_t id)
 {
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in mesh map in case one was already assigned
-  if (this->id() != C_NONE) {
-    variance_reduction::ww_map.erase(this->id());
-    IDManagerMixin::set_id(C_NONE);
-  }
-
-  // Ensure no other mesh has the same ID
-  if (variance_reduction::ww_map.find(id) != variance_reduction::ww_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two weight windows have the same ID: {}", id)};
-  }
-
-  // If no ID is specified, auto-assign the next ID in the sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& m : variance_reduction::weight_windows) {
-      id = std::max(id, m->id());
-    }
-    ++id;
-  }
-
-  // Update ID and entry in the mesh map
-  IDManagerMixin::set_id(id);
-  variance_reduction::ww_map[id] = index_;
+  assign_unique_id(variance_reduction::ww_map, id, "weight windows");
 }
 
 void WeightWindows::set_energy_bounds(span<const double> bounds)

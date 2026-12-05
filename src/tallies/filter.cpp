@@ -72,7 +72,7 @@ extern "C" size_t tally_filters_size()
 
 Filter::Filter()
 {
-  index_ = model::tally_filters.size(); // Avoids warning about narrowing
+  set_index(model::tally_filters.size());
 }
 
 Filter::~Filter()
@@ -178,32 +178,7 @@ Filter* Filter::create(const std::string& type, int32_t id)
 
 void Filter::set_id(int32_t id)
 {
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in filter map if an ID was already assigned before
-  if (this->id() != C_NONE) {
-    model::filter_map.erase(this->id());
-    IDManagerMixin::set_id(C_NONE);
-  }
-
-  // Make sure no other filter has same ID
-  if (model::filter_map.find(id) != model::filter_map.end()) {
-    throw std::runtime_error {
-      "Two filters have the same ID: " + std::to_string(id)};
-  }
-
-  // If no ID specified, auto-assign next ID in sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& f : model::tally_filters) {
-      id = std::max(id, f->id());
-    }
-    ++id;
-  }
-
-  // Update ID and entry in filter map
-  IDManagerMixin::set_id(id);
-  model::filter_map[id] = index_;
+  assign_unique_id(model::filter_map, id, "filters");
 }
 
 //==============================================================================

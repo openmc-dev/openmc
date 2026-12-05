@@ -83,14 +83,14 @@ double global_tally_leakage;
 
 Tally::Tally(int32_t id)
 {
-  index_ = model::tallies.size(); // Avoids warning about narrowing
+  set_index(model::tallies.size());
   this->set_id(id);
   this->set_filters({});
 }
 
 Tally::Tally(pugi::xml_node node)
 {
-  index_ = model::tallies.size(); // Avoids warning about narrowing
+  set_index(model::tallies.size());
 
   // Copy and set tally id
   if (!check_for_node(node, "id")) {
@@ -408,32 +408,7 @@ Tally* Tally::create(int32_t id)
 
 void Tally::set_id(int32_t id)
 {
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in tally map if an ID was already assigned before
-  if (this->id() != C_NONE) {
-    model::tally_map.erase(this->id());
-    IDManagerMixin::set_id(C_NONE);
-  }
-
-  // Make sure no other tally has the same ID
-  if (model::tally_map.find(id) != model::tally_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two tallies have the same ID: {}", id)};
-  }
-
-  // If no ID specified, auto-assign next ID in sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& t : model::tallies) {
-      id = std::max(id, t->id());
-    }
-    ++id;
-  }
-
-  // Update ID and entry in tally map
-  IDManagerMixin::set_id(id);
-  model::tally_map[id] = index_;
+  assign_unique_id(model::tally_map, id, "tallies");
 }
 
 std::vector<FilterType> Tally::filter_types() const

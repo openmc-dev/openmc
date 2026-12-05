@@ -47,7 +47,7 @@ vector<unique_ptr<Material>> materials;
 
 Material::Material(pugi::xml_node node)
 {
-  index_ = model::materials.size(); // Avoids warning about narrowing
+  set_index(model::materials.size());
 
   if (check_for_node(node, "id")) {
     this->set_id(std::stoi(get_node_value(node, "id")));
@@ -381,7 +381,7 @@ Material& Material::clone()
   if (ttb_)
     mat->ttb_ = std::make_unique<Bremsstrahlung>(*ttb_);
 
-  mat->index_ = model::materials.size();
+  mat->set_index(model::materials.size());
   mat->set_id(C_NONE);
   model::materials.push_back(std::move(mat));
   return *model::materials.back();
@@ -937,32 +937,7 @@ void Material::calculate_photon_xs(Particle& p) const
 
 void Material::set_id(int32_t id)
 {
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in material map if an ID was already assigned before
-  if (this->id() != C_NONE) {
-    model::material_map.erase(this->id());
-    IDManagerMixin::set_id(C_NONE);
-  }
-
-  // Make sure no other material has same ID
-  if (model::material_map.find(id) != model::material_map.end()) {
-    throw std::runtime_error {
-      "Two materials have the same ID: " + std::to_string(id)};
-  }
-
-  // If no ID specified, auto-assign next ID in sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& m : model::materials) {
-      id = std::max(id, m->id());
-    }
-    ++id;
-  }
-
-  // Update ID and entry in material map
-  IDManagerMixin::set_id(id);
-  model::material_map[id] = index_;
+  assign_unique_id(model::material_map, id, "materials");
 }
 
 void Material::set_density(double density, const std::string& units)

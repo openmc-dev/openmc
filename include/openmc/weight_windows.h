@@ -167,8 +167,6 @@ public:
 
   //----------------------------------------------------------------------------
   // Accessors
-  int32_t index() const { return index_; }
-
   vector<double>& energy_bounds() { return energy_bounds_; }
 
   const std::unique_ptr<Mesh>& mesh() const { return model::meshes[mesh_idx_]; }
@@ -184,7 +182,6 @@ public:
 private:
   //----------------------------------------------------------------------------
   // Data members
-  int64_t index_;                //!< Index into weight windows vector
   ParticleType particle_type_;   //!< Particle type to apply weight windows to
   vector<double> energy_bounds_; //!< Energy boundaries [eV]
   tensor::Tensor<double> lower_ww_; //!< Lower weight window bounds (shape:

@@ -366,8 +366,10 @@ const std::unique_ptr<Mesh>& Mesh::create(T dataset)
     fatal_error(fmt::format("Invalid mesh type: {}", mesh_type));
   }
 
-  // Map ID to position in vector
-  model::mesh_map[model::meshes.back()->id()] = model::meshes.size() - 1;
+  // Record position in vector and map ID to it
+  auto& mesh = model::meshes.back();
+  mesh->set_index(model::meshes.size() - 1);
+  model::mesh_map[mesh->id()] = mesh->index();
 
   return model::meshes.back();
 }
@@ -395,38 +397,7 @@ Mesh::Mesh(hid_t group)
 
 void Mesh::set_id(int32_t id)
 {
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in mesh map in case one was already assigned
-  if (this->id() != C_NONE) {
-    model::mesh_map.erase(this->id());
-    IDManagerMixin::set_id(C_NONE);
-  }
-
-  // Ensure no other mesh has the same ID
-  if (model::mesh_map.find(id) != model::mesh_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two meshes have the same ID: {}", id)};
-  }
-
-  // If no ID is specified, auto-assign the next ID in the sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& m : model::meshes) {
-      id = std::max(id, m->id());
-    }
-    ++id;
-  }
-
-  // Update ID and entry in the mesh map
-  IDManagerMixin::set_id(id);
-
-  // find the index of this mesh in the model::meshes vector
-  // (search in reverse because this mesh was likely just added to the vector)
-  auto it = std::find_if(model::meshes.rbegin(), model::meshes.rend(),
-    [this](const std::unique_ptr<Mesh>& mesh) { return mesh.get() == this; });
-
-  model::mesh_map[id] = std::distance(model::meshes.begin(), it.base()) - 1;
+  assign_unique_id(model::mesh_map, id, "meshes");
 }
 
 vector<double> Mesh::volumes() const
@@ -2687,6 +2658,7 @@ extern "C" int openmc_extend_meshes(
     } else {
       throw std::runtime_error {"Unknown mesh type: " + std::string(type)};
     }
+    model::meshes.back()->set_index(model::meshes.size() - 1);
   }
   if (index_end)
     *index_end = model::meshes.size() - 1;
@@ -2727,8 +2699,9 @@ extern "C" int openmc_add_unstructured_mesh(const char filename[],
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
+  model::meshes.back()->set_index(model::meshes.size() - 1);
   model::meshes.back()->set_id(id);
-  *index = model::meshes.size() - 1;
+  *index = model::meshes.back()->index();
 
   return 0;
 }

@@ -190,8 +190,6 @@ private:
 
   //! Whether to accumulate higher moments (third and fourth)
   bool higher_moments_ {false};
-
-  int64_t index_;
 };
 
 //==============================================================================

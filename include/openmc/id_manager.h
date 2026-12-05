@@ -5,17 +5,19 @@
 #define OPENMC_ID_MANAGER_H
 
 #include <cstdint>
+#include <unordered_map>
 
 #include "openmc/constants.h"
 
 namespace openmc {
 
 //==============================================================================
-//! Mixin that gives a model object a unique, user-facing integer ID.
+//! Mixin that gives a model object a unique, user-facing integer ID and records
+//! the object's position in its global container.
 //!
-//! This is the C++ counterpart of the Python IDManagerMixin. It only stores the
-//! ID; classes that need to keep a global ID-to-index map up to date (e.g.,
-//! Material, Tally) provide their own set_id() that calls the one here.
+//! This is the C++ counterpart of the Python IDManagerMixin. Classes that keep
+//! a global ID-to-index map provide their own set_id() that calls
+//! assign_unique_id() with that map.
 //==============================================================================
 
 class IDManagerMixin {
@@ -24,12 +26,34 @@ public:
   //! \return Unique ID
   int32_t id() const { return id_; }
 
-  //! Assign the ID of the object
+  //! Assign the ID of the object without updating any ID-to-index map
   //! \param[in] id  ID to assign
   void set_id(int32_t id) { id_ = id; }
 
+  //! Get the index of the object in its global container
+  //! \return Index, or C_NONE if it has not been set
+  int32_t index() const { return index_; }
+
+  //! Set the index of the object in its global container
+  //! \param[in] index  Index to assign
+  void set_index(int32_t index) { index_ = index; }
+
+protected:
+  //! Assign a unique ID and keep an ID-to-index map consistent
+  //!
+  //! The object's index must be set before calling this function. If the
+  //! requested ID is C_NONE, the next ID after the largest one in the map is
+  //! assigned. On error, the object and the map are left unchanged.
+  //!
+  //! \param[in] map   Map from ID to index in the global container
+  //! \param[in] id    Requested ID, or C_NONE to assign one automatically
+  //! \param[in] name  Plural name of the object type, used in error messages
+  void assign_unique_id(
+    std::unordered_map<int32_t, int32_t>& map, int32_t id, const char* name);
+
 private:
-  int32_t id_ {C_NONE}; //!< Unique ID
+  int32_t id_ {C_NONE};    //!< Unique ID
+  int32_t index_ {C_NONE}; //!< Index in the global container
 };
 
 } // namespace openmc

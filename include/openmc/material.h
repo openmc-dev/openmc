@@ -222,8 +222,6 @@ private:
 
   //----------------------------------------------------------------------------
   // Private data members
-  int64_t index_;
-
   bool depletable_ {false}; //!< Is the material depletable?
   bool fissionable_ {
     false}; //!< Does this material contain fissionable nuclides

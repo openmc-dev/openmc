@@ -131,16 +131,11 @@ public:
   //! \return Number of bins
   int n_bins() const { return n_bins_; }
 
-  int64_t index() const { return index_; }
-
   //----------------------------------------------------------------------------
   // Data members
 
 protected:
   int n_bins_;
-
-private:
-  int64_t index_;
 };
 
 //==============================================================================

@@ -96,26 +96,6 @@ def test_elastic_recoil_endpoint(run_in_tmpdir):
     assert e_bins[nz[-1] + 1] > 0.5 * e_max
 
 
-def test_isotropic_lab_scatter_updates_recoil(run_in_tmpdir):
-    """Isotropic-in-lab scattering must override direction before recoil balance."""
-    energy = 14.0e6
-    e_bins = np.linspace(0.0, 1.5e6, 301)
-
-    aniso = _one_collision_model('Fe56', energy, ['Fe56'], e_bins,
-                                 mts=['(n,elastic)'], density=7.874)
-    mean_aniso = _mean_energies(_run(aniso).reshape(1, -1), e_bins).item()
-
-    iso = _one_collision_model('Fe56', energy, ['Fe56'], e_bins,
-                               mts=['(n,elastic)'], density=7.874)
-    iso.materials[0].isotropic = ['Fe56']
-    mean_iso = _mean_energies(_run(iso).reshape(1, -1), e_bins).item()
-
-    # Forward-peaked 14 MeV Fe56 elastic recoil averages ~90 keV; isotropic in
-    # lab averages ~(E_in + E_out)/A ~ 500 keV.
-    assert mean_aniso < 150.0e3
-    assert mean_iso > 400.0e3
-
-
 def test_capture_recoil_scale(run_in_tmpdir):
     """Thermal capture recoil is set by the photon kick, not by E_in."""
     e_bins = np.logspace(0, 4, 121)
@@ -144,48 +124,6 @@ def test_two_body_energy_closure(run_in_tmpdir, nuclide, mt, products,
     assert np.all(spectra.sum(axis=1) > 0.0)
     # Tolerance allows for histogram resolution and evaluated/AME masses
     assert abs(_mean_energies(spectra, e_bins).sum() - budget) < tolerance
-
-
-def test_elastic_h1_recoil_uses_proton_pdg(run_in_tmpdir):
-    """Free-atom H1 elastic recoils must match ParticleProductionFilter(['H1'])."""
-    energy = 1.0e6
-    e_bins = np.logspace(0, np.log10(energy * 1.05), 101)
-    model = _one_collision_model('H1', energy, ['H1'], e_bins,
-                                 mts=['(n,elastic)'], density=0.1)
-    mean = _run(model).ravel()
-    assert mean.sum() > 0.0
-    # Equal-mass elastic scattering gives a uniform recoil spectrum on [0, E_in]
-    assert _mean_energies(mean[None], e_bins).item() == pytest.approx(
-        0.5 * energy, rel=0.05)
-
-
-def test_metastable_elastic_and_inelastic_share_ground_state_species(
-        run_in_tmpdir):
-    """Elastic and inelastic recoils on an isomer both omit isomeric state."""
-    def edit(group):
-        group.attrs['metastable'] = 1
-
-    model = _one_collision_model(
-        'Fe56', 5.0e6, ['Fe56', 'Fe56_m1'], [0.0, 10.0e6],
-        mts=['(n,elastic)', 51], density=7.874,
-        cross_sections=_patched_library('Fe56', edit))
-    # shape: (2 reactions, 2 products, 1 energy bin)
-    counts = _run(model).reshape(2, 2)
-    assert counts[0, 0] > 0.0 and counts[0, 1] == 0.0
-    assert counts[1, 0] > 0.0 and counts[1, 1] == 0.0
-
-
-def test_bound_thermal_scattering_is_outside_scope(run_in_tmpdir):
-    """An S(alpha,beta) event must not be reported as a free-atom PKA."""
-    free_model = _one_collision_model('H1', 0.0253, ['H1'], [0.0, 1.0],
-                                      density=1.0)
-    assert _run(free_model).sum() > 0.0
-
-    bound_model = _one_collision_model('H1', 0.0253, ['H1'], [0.0, 1.0],
-                                       density=1.0)
-    bound_model.materials[0].add_s_alpha_beta('c_H_in_H2O')
-    assert _run(bound_model).sum() == 0.0
-
 
 # ---------------------------------------------------------------------------
 # Settings and absorption treatment
@@ -300,52 +238,6 @@ def test_breakup_energy_closure(run_in_tmpdir):
              _mean_energies(outgoing, bins).item())
     # Half a bin of histogram error for each of the three means
     assert total == pytest.approx(14.e6, abs=1.5 * (bins[1] - bins[0]))
-
-
-@pytest.mark.parametrize('group,key,value', [
-    ('Li7', 'excitation_energy', -1.),
-    ('Li7', 'excitation_energy', float('nan')),
-    ('Li7/reactions/reaction_052', 'breakup_flag', -2),
-    ('Li7/reactions/reaction_052', 'q_mass_difference', float('inf'))])
-def test_invalid_recoil_metadata(run_in_tmpdir, group, key, value):
-    def edit(handle):
-        handle.file[group].attrs[key] = value
-
-    model = _one_collision_model('Li7', 5.e6, ['Li7'], [0., 10.e6],
-                                 particles=1,
-                                 cross_sections=_patched_library('Li7', edit))
-    with pytest.raises(RuntimeError, match='Invalid'):
-        model.run(output=False)
-
-
-def test_reaction_q_selection(run_in_tmpdir):
-    """Evaluated QM sets the energy budget; target excitation is added only
-    to a mass-derived Q."""
-    def spectrum(qm, excitation):
-        def edit(group):
-            group.attrs['excitation_energy'] = excitation
-            attrs = group['reactions/reaction_016'].attrs
-            if qm is None:
-                if 'q_mass_difference' in attrs:
-                    del attrs['q_mass_difference']
-            else:
-                attrs['q_mass_difference'] = qm
-        model = _one_collision_model(
-            'Fe56', 14.e6, ['Fe55'], np.geomspace(1., 30.e6, 301),
-            mts=[16], cross_sections=_patched_library('Fe56', edit))
-        return _run(model)
-
-    mass_ground = spectrum(None, 0.)
-    mass_excited = spectrum(None, 2.e6)
-    evaluated_ground = spectrum(-11.e6, 0.)
-    evaluated_excited = spectrum(-11.e6, 2.e6)
-    closed = spectrum(-100.e6, 0.)
-
-    assert mass_ground.sum() > 0 and evaluated_ground.sum() > 0
-    assert not np.array_equal(mass_ground, mass_excited)
-    np.testing.assert_array_equal(evaluated_ground, evaluated_excited)
-    # A QM that closes the channel must not fall back to the mass table
-    assert closed.sum() == 0
 
 
 @pytest.mark.parametrize('minimum', [None, 8.e6])

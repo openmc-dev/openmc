@@ -26,8 +26,15 @@ extern vector<unique_ptr<Universe>> universes;
 //! A geometry primitive that fills all space and contains cells.
 //==============================================================================
 
-class Universe : public IDManagerMixin {
+class Universe : public IDManagerMixin<Universe> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::universes; }
+  static auto& id_map() { return model::universe_map; }
+  static constexpr std::string_view id_name {"universe"};
+
   virtual ~Universe() = default;
 
   vector<int32_t> cells_; //!< Cells within this universe

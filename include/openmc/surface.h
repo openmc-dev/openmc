@@ -35,8 +35,15 @@ extern vector<unique_ptr<Surface>> surfaces;
 //! A geometry primitive used to define regions of 3D space.
 //==============================================================================
 
-class Surface : public IDManagerMixin {
+class Surface : public IDManagerMixin<Surface> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::surfaces; }
+  static auto& id_map() { return model::surface_map; }
+  static constexpr std::string_view id_name {"surface"};
+
   std::string name_;                 //!< User-defined name
   unique_ptr<BoundaryCondition> bc_; //!< Boundary condition
   bool surf_source_ {false}; //!< Activate source banking for the surface?

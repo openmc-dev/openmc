@@ -163,20 +163,6 @@ DAGUniverse::DAGUniverse(std::shared_ptr<moab::DagMC> dagmc_ptr,
   init_geometry(material_overrides, temperature_overrides, density_overrides);
 }
 
-void DAGUniverse::set_id()
-{
-  // determine the next universe id
-  int32_t next_univ_id = 0;
-  for (const auto& u : model::universes) {
-    if (u->id() > next_univ_id)
-      next_univ_id = u->id();
-  }
-  next_univ_id++;
-
-  // set the universe id
-  IDManagerMixin::set_id(next_univ_id);
-}
-
 void DAGUniverse::initialize()
 {
   MaterialOverrides material_overrides;
@@ -278,26 +264,23 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
 
     // set cell ids using global IDs
     auto c = std::make_unique<DAGCell>(dagmc_instance_, i + 1);
-    c->set_id(adjust_geometry_ids_
-                ? next_cell_id++
-                : dagmc_instance_->id_by_index(3, c->dag_index()));
-    c->universe_ = this->id();
-    c->fill_ = C_NONE; // no fill, single universe
-    if (dagmc_instance_->is_implicit_complement(vol_handle)) {
-      c->name_ = "implicit complement";
-    }
-
-    auto in_map = model::cell_map.find(c->id());
-    if (in_map == model::cell_map.end()) {
-      model::cell_map[c->id()] = model::cells.size();
-    } else {
+    int32_t cell_id = adjust_geometry_ids_
+                        ? next_cell_id++
+                        : dagmc_instance_->id_by_index(3, c->dag_index());
+    if (model::cell_map.count(cell_id)) {
       warning(fmt::format("DAGMC Cell IDs: {}", dagmc_ids_for_dim(3)));
       fatal_error(fmt::format(
         "DAGMC Universe {} contains a cell with ID {}, which "
         "already exists elsewhere in the geometry. Setting auto_geom_ids "
         "to True when initiating the DAGMC Universe may "
         "resolve this issue",
-        this->id(), c->id()));
+        this->id(), cell_id));
+    }
+    c->set_id(cell_id);
+    c->universe_ = this->id();
+    c->fill_ = C_NONE; // no fill, single universe
+    if (dagmc_instance_->is_implicit_complement(vol_handle)) {
+      c->name_ = "implicit complement";
     }
 
     // --- Materials ---
@@ -432,8 +415,16 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
 
     // set cell ids using global IDs
     auto s = std::make_unique<DAGSurface>(dagmc_instance_, i + 1);
-    s->set_id(adjust_geometry_ids_ ? next_surf_id++
-                                   : dagmc_instance_->id_by_index(2, i + 1));
+    int32_t surf_id = adjust_geometry_ids_
+                        ? next_surf_id++
+                        : dagmc_instance_->id_by_index(2, i + 1);
+    if (model::surface_map.count(surf_id)) {
+      warning(fmt::format("DAGMC Surface IDs: {}", dagmc_ids_for_dim(2)));
+      fatal_error(fmt::format("Surface ID {} exists in both Universe {} "
+                              "and the CSG geometry.",
+        surf_id, this->id()));
+    }
+    s->set_id(surf_id);
 
     // set surface source attribute if needed
     if (contains(settings::source_write_surf_id, s->id()) ||
@@ -471,18 +462,6 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
     if (graveyard && parent_vols.find(graveyard) != parent_vols.end()) {
       // set graveyard surface BC's to vacuum
       s->bc_ = make_unique<VacuumBC>();
-    }
-
-    // add to global array and map
-
-    auto in_map = model::surface_map.find(s->id());
-    if (in_map == model::surface_map.end()) {
-      model::surface_map[s->id()] = model::surfaces.size();
-    } else {
-      warning(fmt::format("DAGMC Surface IDs: {}", dagmc_ids_for_dim(2)));
-      fatal_error(fmt::format("Surface ID {} exists in both Universe {} "
-                              "and the CSG geometry.",
-        s->id(), this->id()));
     }
 
     model::surfaces.emplace_back(std::move(s));
@@ -579,7 +558,7 @@ bool DAGUniverse::find_cell(GeometryState& p) const
 void DAGUniverse::to_hdf5(hid_t universes_group) const
 {
   // Create a group for this universe.
-  auto group = create_id_group(universes_group, "universe");
+  auto group = create_id_group(universes_group);
 
   // Write the geometry representation type.
   write_string(group, "geom_type", "dagmc", false);
@@ -977,8 +956,6 @@ void read_dagmc_universes(pugi::xml_node node)
 {
   for (pugi::xml_node dag_node : node.children("dagmc_universe")) {
     model::universes.push_back(std::make_unique<DAGUniverse>(dag_node));
-    model::universe_map[model::universes.back()->id()] =
-      model::universes.size() - 1;
   }
 }
 

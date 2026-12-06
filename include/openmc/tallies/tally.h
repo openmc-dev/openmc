@@ -17,23 +17,45 @@
 
 namespace openmc {
 
+class Tally;
+
+namespace model {
+extern std::unordered_map<int32_t, int32_t> tally_map;
+extern vector<unique_ptr<Tally>> tallies;
+extern vector<int> active_tallies;
+extern vector<int> active_analog_tallies;
+extern vector<int> active_tracklength_tallies;
+extern vector<int> active_timed_tracklength_tallies;
+extern vector<int> active_collision_tallies;
+extern vector<int> active_meshsurf_tallies;
+extern vector<int> active_surface_tallies;
+extern vector<int> active_pulse_height_tallies;
+extern vector<int32_t> pulse_height_cells;
+extern vector<double> time_grid;
+
+} // namespace model
+
 //==============================================================================
 //! A user-specified flux-weighted (or current) measurement.
 //==============================================================================
 
-class Tally : public IDManagerMixin {
+class Tally : public IDManagerMixin<Tally> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::tallies; }
+  static auto& id_map() { return model::tally_map; }
+  static constexpr std::string_view id_name {"tally"};
+
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
   explicit Tally(int32_t id);
   explicit Tally(pugi::xml_node node);
-  ~Tally();
   static Tally* create(int32_t id = -1);
 
   //----------------------------------------------------------------------------
   // Accessors
-
-  void set_id(int32_t id) override;
 
   void set_active(bool active) { active_ = active; }
 
@@ -195,22 +217,6 @@ private:
 //==============================================================================
 // Global variable declarations
 //==============================================================================
-
-namespace model {
-extern std::unordered_map<int32_t, int32_t> tally_map;
-extern vector<unique_ptr<Tally>> tallies;
-extern vector<int> active_tallies;
-extern vector<int> active_analog_tallies;
-extern vector<int> active_tracklength_tallies;
-extern vector<int> active_timed_tracklength_tallies;
-extern vector<int> active_collision_tallies;
-extern vector<int> active_meshsurf_tallies;
-extern vector<int> active_surface_tallies;
-extern vector<int> active_pulse_height_tallies;
-extern vector<int32_t> pulse_height_cells;
-extern vector<double> time_grid;
-
-} // namespace model
 
 namespace simulation {
 //! Global tallies (such as k-effective estimators)

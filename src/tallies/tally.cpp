@@ -83,21 +83,13 @@ double global_tally_leakage;
 
 Tally::Tally(int32_t id)
 {
-  set_index(model::tallies.size());
   this->set_id(id);
   this->set_filters({});
 }
 
 Tally::Tally(pugi::xml_node node)
 {
-  set_index(model::tallies.size());
-
-  // Copy and set tally id
-  if (!check_for_node(node, "id")) {
-    throw std::runtime_error {"Must specify id for tally in tally XML file."};
-  }
-  int32_t id = std::stoi(get_node_value(node, "id"));
-  this->set_id(id);
+  read_id(node);
 
   if (check_for_node(node, "name"))
     name_ = get_node_value(node, "name");
@@ -395,20 +387,10 @@ Tally::Tally(pugi::xml_node node)
 #endif
 }
 
-Tally::~Tally()
-{
-  model::tally_map.erase(id());
-}
-
 Tally* Tally::create(int32_t id)
 {
   model::tallies.push_back(make_unique<Tally>(id));
   return model::tallies.back().get();
-}
-
-void Tally::set_id(int32_t id)
-{
-  assign_unique_id(model::tally_map, id, "tallies");
 }
 
 std::vector<FilterType> Tally::filter_types() const

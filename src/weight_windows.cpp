@@ -50,14 +50,11 @@ openmc::vector<unique_ptr<WeightWindowsGenerator>> weight_windows_generators;
 
 WeightWindows::WeightWindows(int32_t id)
 {
-  set_index(variance_reduction::weight_windows.size());
   set_id(id);
 }
 
 WeightWindows::WeightWindows(pugi::xml_node node)
 {
-  set_index(variance_reduction::weight_windows.size());
-
   // Make sure required elements are present
   const vector<std::string> required_elems {
     "id", "particle_type", "lower_ww_bounds", "upper_ww_bounds"};
@@ -67,9 +64,7 @@ WeightWindows::WeightWindows(pugi::xml_node node)
     }
   }
 
-  // Get weight windows ID
-  int32_t id = std::stoi(get_node_value(node, "id"));
-  this->set_id(id);
+  read_id(node);
 
   // Get the particle type
   auto particle_type_str = std::string(get_node_value(node, "particle_type"));
@@ -120,18 +115,10 @@ WeightWindows::WeightWindows(pugi::xml_node node)
     get_node_array<double>(node, "upper_ww_bounds"));
 }
 
-WeightWindows::~WeightWindows()
-{
-  variance_reduction::ww_map.erase(id());
-}
-
 WeightWindows* WeightWindows::create(int32_t id)
 {
   variance_reduction::weight_windows.push_back(make_unique<WeightWindows>());
-  auto wws = variance_reduction::weight_windows.back().get();
-  variance_reduction::ww_map[wws->id()] =
-    variance_reduction::weight_windows.size() - 1;
-  return wws;
+  return variance_reduction::weight_windows.back().get();
 }
 
 WeightWindows* WeightWindows::from_hdf5(
@@ -203,11 +190,6 @@ void WeightWindows::allocate_ww_bounds()
   upper_ww_ = tensor::Tensor<double>(
     {static_cast<size_t>(shape[0]), static_cast<size_t>(shape[1])});
   upper_ww_.fill(-1);
-}
-
-void WeightWindows::set_id(int32_t id)
-{
-  assign_unique_id(variance_reduction::ww_map, id, "weight windows");
 }
 
 void WeightWindows::set_energy_bounds(span<const double> bounds)

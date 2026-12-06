@@ -376,25 +376,6 @@ ImageData Plot::create_image() const
   return data;
 }
 
-void PlottableInterface::set_id(pugi::xml_node plot_node)
-{
-  int id {C_NONE};
-  if (check_for_node(plot_node, "id")) {
-    id = std::stoi(get_node_value(plot_node, "id"));
-  }
-
-  try {
-    set_id(id);
-  } catch (const std::runtime_error& e) {
-    fatal_error(e.what());
-  }
-}
-
-void PlottableInterface::set_id(int32_t id)
-{
-  assign_unique_id(model::plot_map, id, "plots");
-}
-
 // Checks if png or ppm is already present
 bool file_extension_present(
   const std::string& filename, const std::string& extension)
@@ -827,9 +808,12 @@ void PlottableInterface::set_overlap_color(pugi::xml_node plot_node)
 
 PlottableInterface::PlottableInterface(pugi::xml_node plot_node)
 {
-  // Plots are appended to model::plots immediately after construction
-  set_index(model::plots.size());
-  set_id(plot_node);
+  // Plot IDs are optional; one is assigned automatically if not given
+  if (check_for_node(plot_node, "id")) {
+    read_id(plot_node);
+  } else {
+    set_id();
+  }
   set_bg_color(plot_node);
   set_universe(plot_node);
   set_color_by(plot_node);
@@ -2149,7 +2133,6 @@ extern "C" int openmc_solidraytrace_plot_create(int32_t* index)
 
   try {
     auto new_plot = std::make_unique<SolidRayTracePlot>();
-    new_plot->set_index(model::plots.size());
     new_plot->set_id();
     int32_t new_plot_id = new_plot->id();
 #ifdef USE_LIBPNG

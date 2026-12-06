@@ -366,18 +366,13 @@ const std::unique_ptr<Mesh>& Mesh::create(T dataset)
     fatal_error(fmt::format("Invalid mesh type: {}", mesh_type));
   }
 
-  // Record position in vector and map ID to it
-  auto& mesh = model::meshes.back();
-  mesh->set_index(model::meshes.size() - 1);
-  model::mesh_map[mesh->id()] = mesh->index();
-
   return model::meshes.back();
 }
 
 Mesh::Mesh(pugi::xml_node node)
 {
   // Read mesh id
-  IDManagerMixin::set_id(std::stoi(get_node_value(node, "id")));
+  read_id(node);
   if (check_for_node(node, "name"))
     name_ = get_node_value(node, "name");
 }
@@ -387,17 +382,12 @@ Mesh::Mesh(hid_t group)
   // Read mesh ID
   int32_t id;
   read_attribute(group, "id", id);
-  IDManagerMixin::set_id(id);
+  set_id(id);
 
   // Read mesh name
   if (object_exists(group, "name")) {
     read_dataset(group, "name", name_);
   }
-}
-
-void Mesh::set_id(int32_t id)
-{
-  assign_unique_id(model::mesh_map, id, "meshes");
 }
 
 vector<double> Mesh::volumes() const
@@ -812,7 +802,7 @@ void Mesh::material_volumes(int nx, int ny, int nz, int table_size,
 void Mesh::to_hdf5(hid_t group) const
 {
   // Create group for mesh
-  hid_t mesh_group = create_id_group(group, "mesh");
+  hid_t mesh_group = create_id_group(group);
 
   // Write mesh type
   write_dataset(mesh_group, "type", this->get_mesh_type());
@@ -2657,7 +2647,6 @@ extern "C" int openmc_extend_meshes(
     } else {
       throw std::runtime_error {"Unknown mesh type: " + std::string(type)};
     }
-    model::meshes.back()->set_index(model::meshes.size() - 1);
   }
   if (index_end)
     *index_end = model::meshes.size() - 1;
@@ -2698,7 +2687,6 @@ extern "C" int openmc_add_unstructured_mesh(const char filename[],
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
-  model::meshes.back()->set_index(model::meshes.size() - 1);
   model::meshes.back()->set_id(id);
   *index = model::meshes.back()->index();
 

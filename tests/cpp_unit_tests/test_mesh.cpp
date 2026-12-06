@@ -83,6 +83,8 @@ TEST_CASE("Test mesh hdf5 roundtrip - regular")
 
   hid_t group = open_group(file_id2, "mesh 1");
 
+  // The original mesh still holds ID 1; release it so mesh2 can register
+  model::mesh_map.clear();
   auto mesh2 = RegularMesh(group);
 
   file_close(file_id2);
@@ -127,6 +129,8 @@ TEST_CASE("Test mesh hdf5 roundtrip - rectilinear")
 
   hid_t group = open_group(file_id2, "mesh 1");
 
+  // The original mesh still holds ID 1; release it so mesh2 can register
+  model::mesh_map.clear();
   auto mesh2 = RectilinearMesh(group);
 
   file_close(file_id2);
@@ -170,6 +174,8 @@ TEST_CASE("Test mesh hdf5 roundtrip - cylindrical")
 
   hid_t group = open_group(file_id2, "mesh 1");
 
+  // The original mesh still holds ID 1; release it so mesh2 can register
+  model::mesh_map.clear();
   auto mesh2 = CylindricalMesh(group);
 
   file_close(file_id2);
@@ -213,6 +219,8 @@ TEST_CASE("Test mesh hdf5 roundtrip - spherical")
 
   hid_t group = open_group(file_id2, "mesh 1");
 
+  // The original mesh still holds ID 1; release it so mesh2 can register
+  model::mesh_map.clear();
   auto mesh2 = SphericalMesh(group);
 
   file_close(file_id2);

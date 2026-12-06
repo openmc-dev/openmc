@@ -9,8 +9,6 @@
 
 #include <fmt/core.h>
 
-template class openmc::vector<openmc::TallyDerivative>;
-
 namespace openmc {
 
 //==============================================================================
@@ -28,12 +26,7 @@ vector<TallyDerivative> tally_derivs;
 
 TallyDerivative::TallyDerivative(pugi::xml_node node)
 {
-  if (check_for_node(node, "id")) {
-    set_id(std::stoi(get_node_value(node, "id")));
-  } else {
-    fatal_error("Must specify an ID for <derivative> elements in the tally "
-                "XML file");
-  }
+  read_id(node);
 
   if (id() <= 0)
     fatal_error("<derivative> IDs must be an integer greater than zero");
@@ -77,18 +70,6 @@ void read_tally_derivatives(pugi::xml_node node)
   // Populate the derivatives array.
   for (auto deriv_node : node.children("derivative"))
     model::tally_derivs.emplace_back(deriv_node);
-
-  // Fill the derivative map.
-  for (auto i = 0; i < model::tally_derivs.size(); ++i) {
-    auto id = model::tally_derivs[i].id();
-    auto search = model::tally_deriv_map.find(id);
-    if (search == model::tally_deriv_map.end()) {
-      model::tally_deriv_map[id] = i;
-    } else {
-      fatal_error("Two or more derivatives use the same unique ID: " +
-                  std::to_string(id));
-    }
-  }
 
   // Make sure derivatives were not requested for an MG run.
   if (!settings::run_CE && !model::tally_derivs.empty())

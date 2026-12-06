@@ -70,15 +70,7 @@ extern "C" size_t tally_filters_size()
 // Filter implementation
 //==============================================================================
 
-Filter::Filter()
-{
-  set_index(model::tally_filters.size());
-}
-
-Filter::~Filter()
-{
-  model::filter_map.erase(id());
-}
+Filter::Filter() {}
 
 Filter* Filter::create(pugi::xml_node node)
 {
@@ -174,11 +166,6 @@ Filter* Filter::create(const std::string& type, int32_t id)
     throw std::runtime_error {fmt::format("Unknown filter type: {}", type)};
   }
   return nullptr;
-}
-
-void Filter::set_id(int32_t id)
-{
-  assign_unique_id(model::filter_map, id, "filters");
 }
 
 //==============================================================================

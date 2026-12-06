@@ -15,10 +15,23 @@
 
 namespace openmc {
 
+struct TallyDerivative;
+
+namespace model {
+extern std::unordered_map<int32_t, int32_t> tally_deriv_map;
+extern vector<TallyDerivative> tally_derivs;
+} // namespace model
+
 // Different independent variables
 enum class DerivativeVariable { DENSITY, NUCLIDE_DENSITY, TEMPERATURE };
 
-struct TallyDerivative : public IDManagerMixin {
+struct TallyDerivative : public IDManagerMixin<TallyDerivative> {
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::tally_derivs; }
+  static auto& id_map() { return model::tally_deriv_map; }
+  static constexpr std::string_view id_name {"derivative"};
 
   DerivativeVariable variable; //!< Independent variable (like temperature)
   int diff_material;           //!< Material this derivative is applied to
@@ -61,14 +74,5 @@ void score_track_derivative(Particle& p, double distance);
 //==============================================================================
 // Global variables
 //==============================================================================
-
-namespace openmc {
-
-namespace model {
-extern std::unordered_map<int32_t, int32_t> tally_deriv_map;
-extern vector<TallyDerivative> tally_derivs;
-} // namespace model
-
-} // namespace openmc
 
 #endif // OPENMC_TALLIES_DERIVATIVE_H

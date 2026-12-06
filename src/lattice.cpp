@@ -130,7 +130,7 @@ int32_t Lattice::fill_offset_table(int32_t target_univ_id, int map,
 void Lattice::to_hdf5(hid_t lattices_group) const
 {
   // Make a group for the lattice.
-  hid_t lat_group = create_id_group(lattices_group, "lattice");
+  hid_t lat_group = create_id_group(lattices_group);
 
   // Write the name and outer universe.
   if (!name_.empty()) {
@@ -1204,18 +1204,6 @@ void read_lattices(pugi::xml_node node)
   }
   for (pugi::xml_node lat_node : node.children("hex_lattice")) {
     model::lattices.push_back(make_unique<HexLattice>(lat_node));
-  }
-
-  // Fill the lattice map.
-  for (int i_lat = 0; i_lat < model::lattices.size(); i_lat++) {
-    int id = model::lattices[i_lat]->id();
-    auto in_map = model::lattice_map.find(id);
-    if (in_map == model::lattice_map.end()) {
-      model::lattice_map[id] = i_lat;
-    } else {
-      fatal_error(
-        fmt::format("Two or more lattices use the same unique ID: {}", id));
-    }
   }
 }
 

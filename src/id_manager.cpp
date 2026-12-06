@@ -6,51 +6,21 @@
 #include <fmt/core.h>
 
 #include "openmc/error.h"
-#include "openmc/hdf5_interface.h"
 
 namespace openmc {
+namespace detail {
 
-//==============================================================================
-// IDManagerMixin implementation
-//==============================================================================
-
-hid_t IDManagerMixin::create_id_group(
-  hid_t parent, const std::string& name) const
+void assign_unique_id(IDMap& map, int32_t& current_id, int32_t index,
+  int32_t id, std::string_view name)
 {
-  return create_group(parent, fmt::format("{} {}", name, id_));
-}
-
-hid_t IDManagerMixin::open_id_group(hid_t parent, const std::string& name) const
-{
-  return open_group(parent, fmt::format("{} {}", name, id_));
-}
-
-void IDManagerMixin::read_id(pugi::xml_node node)
-{
-  if (check_for_node(node, "id")) {
-    this->set_id(std::stoi(get_node_value(node, "id")));
-  } else {
-    fatal_error(fmt::format("Must specify id for <{}> element.", node.name()));
-  }
-}
-
-void IDManagerMixin::assign_unique_id(
-  std::unordered_map<int32_t, int32_t>& map, int32_t id, const char* name)
-{
-  if (index_ == C_NONE) {
-    throw std::runtime_error {fmt::format(
-      "Cannot assign an ID to one of the {} before its index is set.", name)};
-  }
-
   if (id < 0 && id != C_NONE) {
-    throw std::runtime_error {
-      fmt::format("Invalid ID for one of the {}: {}", name, id)};
+    throw std::runtime_error {fmt::format("Invalid {} ID: {}", name, id)};
   }
 
   // Make sure no other object has the requested ID
-  if (id != C_NONE && id != id_ && map.find(id) != map.end()) {
+  if (id != C_NONE && id != current_id && map.find(id) != map.end()) {
     throw std::runtime_error {
-      fmt::format("Two {} have the same ID: {}", name, id)};
+      fmt::format("Another {} already uses ID {}", name, id)};
   }
 
   // If no ID is specified, auto-assign the next ID in the sequence
@@ -63,16 +33,50 @@ void IDManagerMixin::assign_unique_id(
   }
 
   // Clear the existing map entry if it belongs to this object
-  if (id_ != C_NONE) {
-    auto it = map.find(id_);
-    if (it != map.end() && it->second == index_) {
+  if (current_id != C_NONE) {
+    auto it = map.find(current_id);
+    if (it != map.end() && it->second == index) {
       map.erase(it);
     }
   }
 
-  // Update ID and entry in the map
-  id_ = id;
-  map[id] = index_;
+  current_id = id;
+  map[id] = index;
 }
 
+void read_xml_id(pugi::xml_node node, IDMap& map, int32_t& current_id,
+  int32_t index, std::string_view name)
+{
+  if (!check_for_node(node, "id")) {
+    fatal_error(fmt::format("Must specify id for <{}> element.", node.name()));
+  }
+  try {
+    assign_unique_id(
+      map, current_id, index, std::stoi(get_node_value(node, "id")), name);
+  } catch (const std::runtime_error& e) {
+    fatal_error(e.what());
+  }
+}
+
+void unregister_id(IDMap& map, int32_t id, int32_t index)
+{
+  if (id == C_NONE)
+    return;
+  auto it = map.find(id);
+  if (it != map.end() && it->second == index) {
+    map.erase(it);
+  }
+}
+
+hid_t create_id_group(hid_t parent, std::string_view name, int32_t id)
+{
+  return create_group(parent, fmt::format("{} {}", name, id));
+}
+
+hid_t open_id_group(hid_t parent, std::string_view name, int32_t id)
+{
+  return open_group(parent, fmt::format("{} {}", name, id));
+}
+
+} // namespace detail
 } // namespace openmc

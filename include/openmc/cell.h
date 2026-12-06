@@ -183,8 +183,15 @@ vector<double> parse_cell_density_xml(pugi::xml_node node, int32_t cell_id);
 
 //==============================================================================
 
-class Cell : public IDManagerMixin {
+class Cell : public IDManagerMixin<Cell> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::cells; }
+  static auto& id_map() { return model::cell_map; }
+  static constexpr std::string_view id_name {"cell"};
+
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
 

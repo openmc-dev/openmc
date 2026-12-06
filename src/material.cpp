@@ -47,8 +47,6 @@ vector<unique_ptr<Material>> materials;
 
 Material::Material(pugi::xml_node node)
 {
-  set_index(model::materials.size());
-
   read_id(node);
 
   if (check_for_node(node, "name")) {
@@ -349,11 +347,6 @@ Material::Material(pugi::xml_node node)
   }
 }
 
-Material::~Material()
-{
-  model::material_map.erase(id());
-}
-
 Material& Material::clone()
 {
   std::unique_ptr<Material> mat = std::make_unique<Material>();
@@ -377,7 +370,6 @@ Material& Material::clone()
   if (ttb_)
     mat->ttb_ = std::make_unique<Bremsstrahlung>(*ttb_);
 
-  mat->set_index(model::materials.size());
   mat->set_id(C_NONE);
   model::materials.push_back(std::move(mat));
   return *model::materials.back();
@@ -931,11 +923,6 @@ void Material::calculate_photon_xs(Particle& p) const
   }
 }
 
-void Material::set_id(int32_t id)
-{
-  assign_unique_id(model::material_map, id, "materials");
-}
-
 void Material::set_density(double density, const std::string& units)
 {
   if (!settings::run_CE) {
@@ -1055,7 +1042,7 @@ double Material::temperature() const
 
 void Material::to_hdf5(hid_t group) const
 {
-  hid_t material_group = create_id_group(group, "material");
+  hid_t material_group = create_id_group(group);
 
   write_attribute(material_group, "depletable", static_cast<int>(depletable()));
   if (volume_ > 0.0) {
@@ -1113,7 +1100,7 @@ void Material::to_hdf5(hid_t group) const
 
 void Material::export_properties_hdf5(hid_t group) const
 {
-  hid_t material_group = create_id_group(group, "material");
+  hid_t material_group = create_id_group(group);
   write_attribute(material_group, "atom_density", density_);
   write_attribute(material_group, "mass_density", density_gpcc_);
   close_group(material_group);
@@ -1121,7 +1108,7 @@ void Material::export_properties_hdf5(hid_t group) const
 
 void Material::import_properties_hdf5(hid_t group)
 {
-  hid_t material_group = open_id_group(group, "material");
+  hid_t material_group = open_id_group(group);
   double density;
   read_attribute(material_group, "atom_density", density);
   this->set_density(density, "atom/b-cm");
@@ -1578,7 +1565,6 @@ extern "C" int openmc_extend_materials(
     *index_end = model::materials.size() + n - 1;
   for (int32_t i = 0; i < n; i++) {
     model::materials.push_back(make_unique<Material>());
-    model::materials.back()->set_index(model::materials.size() - 1);
   }
   return 0;
 }

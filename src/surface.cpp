@@ -62,14 +62,10 @@ Surface::Surface() {} // empty constructor
 
 Surface::Surface(pugi::xml_node surf_node)
 {
-  if (check_for_node(surf_node, "id")) {
-    set_id(std::stoi(get_node_value(surf_node, "id")));
-    if (contains(settings::source_write_surf_id, id()) ||
-        settings::source_write_surf_id.empty()) {
-      surf_source_ = true;
-    }
-  } else {
-    fatal_error("Must specify id of surface in geometry XML file.");
+  read_id(surf_node);
+  if (contains(settings::source_write_surf_id, id()) ||
+      settings::source_write_surf_id.empty()) {
+    surf_source_ = true;
   }
 
   if (check_for_node(surf_node, "name")) {
@@ -164,7 +160,7 @@ Direction Surface::diffuse_reflect(
 
 void Surface::to_hdf5(hid_t group_id) const
 {
-  hid_t surf_group = create_id_group(group_id, "surface");
+  hid_t surf_group = create_id_group(group_id);
 
   if (geom_type() == GeometryType::DAG) {
     write_string(surf_group, "geom_type", "dagmc", false);
@@ -1334,18 +1330,6 @@ void read_surfaces(pugi::xml_node node,
           }
         }
       }
-    }
-  }
-
-  // Fill the surface map
-  for (int i_surf = 0; i_surf < model::surfaces.size(); i_surf++) {
-    int id = model::surfaces[i_surf]->id();
-    auto in_map = model::surface_map.find(id);
-    if (in_map == model::surface_map.end()) {
-      model::surface_map[id] = i_surf;
-    } else {
-      fatal_error(
-        fmt::format("Two or more surfaces use the same unique ID: {}", id));
     }
   }
 }

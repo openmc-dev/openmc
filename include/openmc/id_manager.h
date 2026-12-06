@@ -5,7 +5,7 @@
 #define OPENMC_ID_MANAGER_H
 
 #include <cstdint>
-#include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "openmc/constants.h"
@@ -14,66 +14,99 @@
 
 namespace openmc {
 
+namespace detail {
+
+using IDMap = std::unordered_map<int32_t, int32_t>;
+
+//! Assign a unique ID to an object and keep its ID-to-index map consistent.
+//! If the requested ID is C_NONE, the next ID after the largest one in the map
+//! is assigned. Throws std::runtime_error on an invalid or duplicate ID, in
+//! which case the object and the map are left unchanged.
+void assign_unique_id(IDMap& map, int32_t& current_id, int32_t index,
+  int32_t id, std::string_view name);
+
+//! Read the "id" of an XML node and assign it as with assign_unique_id(),
+//! calling fatal_error if the ID is missing, invalid, or already in use
+void read_xml_id(pugi::xml_node node, IDMap& map, int32_t& current_id,
+  int32_t index, std::string_view name);
+
+//! Remove an object's entry from its ID-to-index map if the entry refers to it
+void unregister_id(IDMap& map, int32_t id, int32_t index);
+
+hid_t create_id_group(hid_t parent, std::string_view name, int32_t id);
+hid_t open_id_group(hid_t parent, std::string_view name, int32_t id);
+
+} // namespace detail
+
 //==============================================================================
-//! Mixin that gives a model object a unique, user-facing integer ID and records
-//! the object's position in its global container.
+//! Mixin that gives a model object a unique, user-facing integer ID and
+//! registers it in a global ID-to-index map.
 //!
-//! This is the C++ counterpart of the Python IDManagerMixin. Classes that keep
-//! a global ID-to-index map provide their own set_id() that calls
-//! assign_unique_id() with that map.
+//! This is the C++ counterpart of the Python IDManagerMixin. A class opts in
+//! with `class Cell : public IDManagerMixin<Cell>` and provides:
+//!
+//!   static auto& id_registry();       // global container of the objects
+//!   static detail::IDMap& id_map();   // global map from ID to index
+//!   static constexpr std::string_view id_name {"cell"};
+//!
+//! An object's index is taken to be the size of its registry when the object
+//! is constructed, so objects must be appended to their registry immediately
+//! after construction. An object removes its map entry when destroyed. Objects
+//! can be moved but not copied, so that each ID has a single owner.
 //==============================================================================
 
+template<typename Derived>
 class IDManagerMixin {
 public:
   //! Get the unique ID of the object
-  //! \return Unique ID
   int32_t id() const { return id_; }
 
-  //! Assign the ID of the object
-  //! The base implementation does not update any ID-to-index map.
-  //! \param[in] id  ID to assign
-  virtual void set_id(int32_t id) { id_ = id; }
+  //! Assign a unique ID and register the object in its ID-to-index map
+  //! \param[in] id  ID to assign, or C_NONE to assign one automatically
+  void set_id(int32_t id = C_NONE)
+  {
+    detail::assign_unique_id(
+      Derived::id_map(), id_, index_, id, Derived::id_name);
+  }
 
-  //! Get the index of the object in its global container
-  //! \return Index, or C_NONE if it has not been set
+  //! Get the index of the object in its registry
   int32_t index() const { return index_; }
 
-  //! Set the index of the object in its global container
-  //! \param[in] index  Index to assign
-  void set_index(int32_t index) { index_ = index; }
+  //! Read the ID from an XML node and register the object, calling
+  //! fatal_error if the ID is missing or already in use
+  void read_id(pugi::xml_node node)
+  {
+    detail::read_xml_id(node, Derived::id_map(), id_, index_, Derived::id_name);
+  }
 
-  //! Create an HDF5 group for the object named "<name> <id>"
-  //! \param[in] parent  Parent group
-  //! \param[in] name    Object type name, e.g. "cell"
-  //! \return Handle of the new group
-  hid_t create_id_group(hid_t parent, const std::string& name) const;
+  //! Create an HDF5 group for the object named "<id_name> <id>"
+  hid_t create_id_group(hid_t parent) const
+  {
+    return detail::create_id_group(parent, Derived::id_name, id_);
+  }
 
-  //! Open an existing HDF5 group for the object named "<name> <id>"
-  //! \param[in] parent  Parent group
-  //! \param[in] name    Object type name, e.g. "cell"
-  //! \return Handle of the opened group
-  hid_t open_id_group(hid_t parent, const std::string& name) const;
-
-  //! Read the ID from an XML node using the object's set_id() implementation
-  //! \param[in] node  XML node containing the ID
-  void read_id(pugi::xml_node node);
+  //! Open an existing HDF5 group for the object named "<id_name> <id>"
+  hid_t open_id_group(hid_t parent) const
+  {
+    return detail::open_id_group(parent, Derived::id_name, id_);
+  }
 
 protected:
-  //! Assign a unique ID and keep an ID-to-index map consistent
-  //!
-  //! The object's index must be set before calling this function. If the
-  //! requested ID is C_NONE, the next ID after the largest one in the map is
-  //! assigned. On error, the object and the map are left unchanged.
-  //!
-  //! \param[in] map   Map from ID to index in the global container
-  //! \param[in] id    Requested ID, or C_NONE to assign one automatically
-  //! \param[in] name  Plural name of the object type, used in error messages
-  void assign_unique_id(
-    std::unordered_map<int32_t, int32_t>& map, int32_t id, const char* name);
+  IDManagerMixin()
+    : index_ {static_cast<int32_t>(Derived::id_registry().size())}
+  {}
+  IDManagerMixin(const IDManagerMixin&) = delete;
+  IDManagerMixin& operator=(const IDManagerMixin&) = delete;
+  IDManagerMixin(IDManagerMixin&& other) noexcept
+    : id_ {other.id_}, index_ {other.index_}
+  {
+    other.id_ = C_NONE;
+  }
+  ~IDManagerMixin() { detail::unregister_id(Derived::id_map(), id_, index_); }
 
 private:
-  int32_t id_ {C_NONE};    //!< Unique ID
-  int32_t index_ {C_NONE}; //!< Index in the global container
+  int32_t id_ {C_NONE}; //!< Unique ID
+  int32_t index_;       //!< Index in the registry
 };
 
 } // namespace openmc

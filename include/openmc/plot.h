@@ -97,15 +97,20 @@ const RGBColor BLACK {0, 0, 0};
  */
 
 typedef tensor::Tensor<RGBColor> ImageData;
-class PlottableInterface : public IDManagerMixin {
+class PlottableInterface : public IDManagerMixin<PlottableInterface> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::plots; }
+  static auto& id_map() { return model::plot_map; }
+  static constexpr std::string_view id_name {"plot"};
+
   PlottableInterface() = default;
 
   void set_default_colors();
 
 private:
-  void set_id(pugi::xml_node plot_node);
-
   void set_bg_color(pugi::xml_node plot_node);
   void set_universe(pugi::xml_node plot_node);
   void set_color_by(pugi::xml_node plot_node);
@@ -134,7 +139,6 @@ public:
 
   const std::string& path_plot() const { return path_plot_; }
   std::string& path_plot() { return path_plot_; }
-  void set_id(int32_t id = C_NONE) override;
   int level() const { return level_; }
   PlotColorBy color_by() const { return color_by_; }
 

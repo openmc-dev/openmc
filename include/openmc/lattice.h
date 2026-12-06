@@ -44,8 +44,15 @@ extern vector<unique_ptr<Lattice>> lattices;
 class LatticeIter;
 class ReverseLatticeIter;
 
-class Lattice : public IDManagerMixin {
+class Lattice : public IDManagerMixin<Lattice> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::lattices; }
+  static auto& id_map() { return model::lattice_map; }
+  static constexpr std::string_view id_name {"lattice"};
+
   std::string name_; //!< User-defined name
   LatticeType type_;
   vector<int32_t> universes_;         //!< Universes filling each lattice tile

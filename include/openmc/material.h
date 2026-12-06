@@ -37,8 +37,15 @@ extern vector<unique_ptr<Material>> materials;
 //! A substance with constituent nuclides and thermal scattering data
 //==============================================================================
 
-class Material : public IDManagerMixin {
+class Material : public IDManagerMixin<Material> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::materials; }
+  static auto& id_map() { return model::material_map; }
+  static constexpr std::string_view id_name {"material"};
+
   //----------------------------------------------------------------------------
   // Types
   struct ThermalTable {
@@ -51,7 +58,6 @@ public:
   // Constructors, destructors, factory functions
   Material() {};
   explicit Material(pugi::xml_node material_node);
-  ~Material();
 
   //----------------------------------------------------------------------------
   // Methods
@@ -152,11 +158,6 @@ public:
   {
     return {atom_density_.data(), atom_density_.size()};
   }
-
-  //! Assign a unique ID to the material
-  //! \param[in] Unique ID to assign. A value of -1 indicates that an ID
-  //!   should be automatically assigned.
-  void set_id(int32_t id) override;
 
   //! Get whether material is fissionable
   //! \return Whether material is fissionable

@@ -73,13 +73,19 @@ struct WeightWindow {
 //! Weight window settings
 //==============================================================================
 
-class WeightWindows : public IDManagerMixin {
+class WeightWindows : public IDManagerMixin<WeightWindows> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return variance_reduction::weight_windows; }
+  static auto& id_map() { return variance_reduction::ww_map; }
+  static constexpr std::string_view id_name {"weight windows"};
+
   //----------------------------------------------------------------------------
   // Constructors
   WeightWindows(int32_t id = -1);
   WeightWindows(pugi::xml_node node);
-  ~WeightWindows();
   static WeightWindows* create(int32_t id = -1);
   static WeightWindows* from_hdf5(
     hid_t wws_group, const std::string& group_name);
@@ -96,9 +102,6 @@ private:
   void check_tally_update_compatibility(const Tally* tally);
 
 public:
-  //! Set the weight window ID
-  void set_id(int32_t id = -1) override;
-
   void set_energy_bounds(span<const double> bounds);
 
   void set_mesh(const std::unique_ptr<Mesh>& mesh);

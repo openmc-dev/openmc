@@ -151,8 +151,15 @@ struct MeshCrossing {
   int next_bin {C_NONE};   //!< Bin entered after the crossing
 };
 
-class Mesh : public IDManagerMixin {
+class Mesh : public IDManagerMixin<Mesh> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::meshes; }
+  static auto& id_map() { return model::mesh_map; }
+  static constexpr std::string_view id_name {"mesh"};
+
   // Constructors and destructor
   Mesh() = default;
   Mesh(pugi::xml_node node);
@@ -228,9 +235,6 @@ public:
   const std::string& name() const { return name_; }
 
   void set_name(const std::string& name) { name_ = name; }
-
-  //! Set the mesh ID
-  void set_id(int32_t id = -1) override;
 
   //! Write the mesh data to an HDF5 group
   void to_hdf5(hid_t group) const;

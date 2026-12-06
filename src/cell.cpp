@@ -221,7 +221,7 @@ void Cell::set_density(double density, int32_t instance, bool set_contained)
 void Cell::export_properties_hdf5(hid_t group) const
 {
   // Create a group for this cell.
-  auto cell_group = create_id_group(group, "cell");
+  auto cell_group = create_id_group(group);
 
   // Write temperature in [K] for one or more cell instances
   vector<double> temps;
@@ -243,7 +243,7 @@ void Cell::export_properties_hdf5(hid_t group) const
 
 void Cell::import_properties_hdf5(hid_t group)
 {
-  auto cell_group = open_id_group(group, "cell");
+  auto cell_group = open_id_group(group);
 
   // Read temperatures from file
   vector<double> temps;
@@ -290,7 +290,7 @@ void Cell::to_hdf5(hid_t cell_group) const
 {
 
   // Create a group for this cell.
-  auto group = create_id_group(cell_group, "cell");
+  auto group = create_id_group(cell_group);
 
   if (!name_.empty()) {
     write_string(group, "name", name_, false);
@@ -1212,18 +1212,6 @@ void read_cells(pugi::xml_node node)
     model::cells.push_back(make_unique<CSGCell>(cell_node));
   }
 
-  // Fill the cell map.
-  for (int i = 0; i < model::cells.size(); i++) {
-    int32_t id = model::cells[i]->id();
-    auto search = model::cell_map.find(id);
-    if (search == model::cell_map.end()) {
-      model::cell_map[id] = i;
-    } else {
-      fatal_error(
-        fmt::format("Two or more cells use the same unique ID: {}", id));
-    }
-  }
-
   read_dagmc_universes(node);
 
   populate_universes();
@@ -1252,7 +1240,6 @@ void populate_universes()
       model::universes.push_back(make_unique<Universe>());
       model::universes.back()->set_id(uid);
       model::universes.back()->cells_.push_back(index_cell);
-      model::universe_map[uid] = model::universes.size() - 1;
     } else {
 #ifdef OPENMC_DAGMC_ENABLED
       // Skip implicit complement cells for now
@@ -1811,7 +1798,6 @@ extern "C" int openmc_cell_set_id(int32_t index, int32_t id)
 {
   if (index >= 0 && index < model::cells.size()) {
     model::cells[index]->set_id(id);
-    model::cell_map[id] = index;
     return 0;
   } else {
     set_errmsg("Index in cells array is out of bounds.");

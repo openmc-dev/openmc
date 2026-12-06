@@ -32,11 +32,7 @@ vector<unique_ptr<Lattice>> lattices;
 
 Lattice::Lattice(pugi::xml_node lat_node)
 {
-  if (check_for_node(lat_node, "id")) {
-    set_id(std::stoi(get_node_value(lat_node, "id")));
-  } else {
-    fatal_error("Must specify id of lattice in geometry XML file.");
-  }
+  read_id(lat_node);
 
   if (check_for_node(lat_node, "name")) {
     name_ = get_node_value(lat_node, "name");

@@ -97,7 +97,7 @@ private:
 
 public:
   //! Set the weight window ID
-  void set_id(int32_t id = -1);
+  void set_id(int32_t id = -1) override;
 
   void set_energy_bounds(span<const double> bounds);
 

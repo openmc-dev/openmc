@@ -8,9 +8,9 @@
 #include <string>
 #include <unordered_map>
 
-#include "hdf5.h"
-
 #include "openmc/constants.h"
+#include "openmc/hdf5_interface.h"
+#include "openmc/xml_interface.h"
 
 namespace openmc {
 
@@ -29,9 +29,10 @@ public:
   //! \return Unique ID
   int32_t id() const { return id_; }
 
-  //! Assign the ID of the object without updating any ID-to-index map
+  //! Assign the ID of the object
+  //! The base implementation does not update any ID-to-index map.
   //! \param[in] id  ID to assign
-  void set_id(int32_t id) { id_ = id; }
+  virtual void set_id(int32_t id) { id_ = id; }
 
   //! Get the index of the object in its global container
   //! \return Index, or C_NONE if it has not been set
@@ -52,6 +53,10 @@ public:
   //! \param[in] name    Object type name, e.g. "cell"
   //! \return Handle of the opened group
   hid_t open_id_group(hid_t parent, const std::string& name) const;
+
+  //! Read the ID from an XML node using the object's set_id() implementation
+  //! \param[in] node  XML node containing the ID
+  void read_id(pugi::xml_node node);
 
 protected:
   //! Assign a unique ID and keep an ID-to-index map consistent

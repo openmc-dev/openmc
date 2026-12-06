@@ -134,7 +134,7 @@ public:
 
   const std::string& path_plot() const { return path_plot_; }
   std::string& path_plot() { return path_plot_; }
-  void set_id(int32_t id = C_NONE);
+  void set_id(int32_t id = C_NONE) override;
   int level() const { return level_; }
   PlotColorBy color_by() const { return color_by_; }
 

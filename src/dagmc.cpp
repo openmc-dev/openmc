@@ -39,11 +39,7 @@ DAGUniverse::DAGUniverse(pugi::xml_node node)
   TemperatureOverrides temperature_overrides;
   DensityOverrides density_overrides;
 
-  if (check_for_node(node, "id")) {
-    IDManagerMixin::set_id(std::stoi(get_node_value(node, "id")));
-  } else {
-    fatal_error("Must specify the id of the DAGMC universe");
-  }
+  read_id(node);
 
   if (check_for_node(node, "filename")) {
     filename_ = get_node_value(node, "filename");

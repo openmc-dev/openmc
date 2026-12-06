@@ -49,11 +49,7 @@ Material::Material(pugi::xml_node node)
 {
   set_index(model::materials.size());
 
-  if (check_for_node(node, "id")) {
-    this->set_id(std::stoi(get_node_value(node, "id")));
-  } else {
-    fatal_error("Must specify id of material in materials XML file.");
-  }
+  read_id(node);
 
   if (check_for_node(node, "name")) {
     name_ = get_node_value(node, "name");

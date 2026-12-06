@@ -230,7 +230,7 @@ public:
   void set_name(const std::string& name) { name_ = name; }
 
   //! Set the mesh ID
-  void set_id(int32_t id = -1);
+  void set_id(int32_t id = -1) override;
 
   //! Write the mesh data to an HDF5 group
   void to_hdf5(hid_t group) const;

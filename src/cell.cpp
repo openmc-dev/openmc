@@ -410,11 +410,7 @@ vector<double> parse_cell_density_xml(pugi::xml_node node, int32_t cell_id)
 
 CSGCell::CSGCell(pugi::xml_node cell_node)
 {
-  if (check_for_node(cell_node, "id")) {
-    set_id(std::stoi(get_node_value(cell_node, "id")));
-  } else {
-    fatal_error("Must specify id of cell in geometry XML file.");
-  }
+  read_id(cell_node);
 
   if (check_for_node(cell_node, "name")) {
     name_ = get_node_value(cell_node, "name");

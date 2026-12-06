@@ -5,6 +5,7 @@
 
 #include <fmt/core.h>
 
+#include "openmc/error.h"
 #include "openmc/hdf5_interface.h"
 
 namespace openmc {
@@ -22,6 +23,15 @@ hid_t IDManagerMixin::create_id_group(
 hid_t IDManagerMixin::open_id_group(hid_t parent, const std::string& name) const
 {
   return open_group(parent, fmt::format("{} {}", name, id_));
+}
+
+void IDManagerMixin::read_id(pugi::xml_node node)
+{
+  if (check_for_node(node, "id")) {
+    this->set_id(std::stoi(get_node_value(node, "id")));
+  } else {
+    fatal_error(fmt::format("Must specify id for <{}> element.", node.name()));
+  }
 }
 
 void IDManagerMixin::assign_unique_id(

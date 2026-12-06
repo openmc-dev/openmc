@@ -33,7 +33,7 @@ public:
   //----------------------------------------------------------------------------
   // Accessors
 
-  void set_id(int32_t id);
+  void set_id(int32_t id) override;
 
   void set_active(bool active) { active_ = active; }
 

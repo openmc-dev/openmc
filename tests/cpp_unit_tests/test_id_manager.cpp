@@ -21,8 +21,8 @@ using namespace openmc;
 
 struct Widget;
 
-vector<unique_ptr<Widget>> widgets;
 std::unordered_map<int32_t, int32_t> widget_map;
+vector<unique_ptr<Widget>> widgets;
 
 struct Widget : public IDManagerMixin<Widget> {
   static auto& id_registry() { return widgets; }

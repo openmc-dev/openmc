@@ -975,11 +975,10 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
   // State 1: the system that remains after the transported neutron is emitted
   double budget = E_in + q;
   EmissionState state;
-  state.momentum = neutron_momentum(E_in, u_in);
-  state.momentum -= neutron_momentum(E_out, u_out);
-  state.za = {nuc.Z_, nuc.A_ + 1};
-  state.za -= NEUTRON_NUMBERS;
-  state.energy_emitted += E_out;
+  state.momentum =
+    neutron_momentum(E_in, u_in) - neutron_momentum(E_out, u_out);
+  state.za = {nuc.Z_, nuc.A_}; // compound nucleus less the neutron
+  state.energy_emitted = E_out;
 
   // With one neutron and no ions, the residual is the exact momentum
   // complement of the transported neutron, which must not be altered, so the

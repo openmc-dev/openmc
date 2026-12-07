@@ -69,6 +69,11 @@ public:
       ++id;
     }
 
+    if (id > std::numeric_limits<int32_t>::max()) {
+      throw std::runtime_error {
+        fmt::format("ID {} exceeds maximum allowed value for {} ID type.", id, Derived::id_name)};
+    }
+
     unregister_id();
     id_ = id;
     map[id] = index_;

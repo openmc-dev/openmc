@@ -9,6 +9,7 @@
 
 #include "openmc/constants.h"
 #include "openmc/hdf5_interface.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h"
 #include "openmc/particle.h"
 #include "openmc/tallies/filter_match.h"
@@ -52,17 +53,32 @@ enum class FilterType {
   ZERNIKE_RADIAL
 };
 
+class Filter;
+
+namespace model {
+extern "C" int32_t n_filters;
+extern std::unordered_map<int32_t, int32_t> filter_map;
+extern vector<unique_ptr<Filter>> tally_filters;
+} // namespace model
+
 //==============================================================================
 //! Modifies tally score events.
 //==============================================================================
 
-class Filter {
+class Filter : public IDManagerMixin<Filter> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::tally_filters; }
+  static auto& id_map() { return model::filter_map; }
+  static constexpr std::string_view id_name {"filter"};
+
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
 
   Filter();
-  virtual ~Filter();
+  virtual ~Filter() = default;
 
   //! Create a new tally filter
   //
@@ -121,41 +137,20 @@ public:
   //----------------------------------------------------------------------------
   // Accessors
 
-  //! Get unique ID of filter
-  //! \return Unique ID
-  int32_t id() const { return id_; }
-
-  //! Assign a unique ID to the filter
-  //! \param[in]  Unique ID to assign. A value of -1 indicates that an ID should
-  //!   be automatically assigned
-  void set_id(int32_t id);
-
   //! Get number of bins
   //! \return Number of bins
   int n_bins() const { return n_bins_; }
-
-  int64_t index() const { return index_; }
 
   //----------------------------------------------------------------------------
   // Data members
 
 protected:
   int n_bins_;
-
-private:
-  int32_t id_ {C_NONE};
-  int64_t index_;
 };
 
 //==============================================================================
 // Global variables
 //==============================================================================
-
-namespace model {
-extern "C" int32_t n_filters;
-extern std::unordered_map<int, int> filter_map;
-extern vector<unique_ptr<Filter>> tally_filters;
-} // namespace model
 
 //==============================================================================
 // Non-member functions

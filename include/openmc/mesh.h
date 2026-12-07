@@ -13,6 +13,7 @@
 
 #include "openmc/bounding_box.h"
 #include "openmc/error.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/particle.h"
 #include "openmc/position.h"
@@ -150,8 +151,15 @@ struct MeshCrossing {
   int next_bin {C_NONE};   //!< Bin entered after the crossing
 };
 
-class Mesh {
+class Mesh : public IDManagerMixin<Mesh> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::meshes; }
+  static auto& id_map() { return model::mesh_map; }
+  static constexpr std::string_view id_name {"mesh"};
+
   // Constructors and destructor
   Mesh() = default;
   Mesh(pugi::xml_node node);
@@ -224,14 +232,9 @@ public:
   //! Get the number of mesh cell surfaces.
   virtual int n_surface_bins() const = 0;
 
-  int32_t id() const { return id_; }
-
   const std::string& name() const { return name_; }
 
   void set_name(const std::string& name) { name_ = name; }
-
-  //! Set the mesh ID
-  void set_id(int32_t id = -1);
 
   //! Write the mesh data to an HDF5 group
   void to_hdf5(hid_t group) const;
@@ -319,7 +322,6 @@ public:
   // Data members
   tensor::Tensor<double> lower_left_;  //!< Lower-left coordinates of mesh
   tensor::Tensor<double> upper_right_; //!< Upper-right coordinates of mesh
-  int id_ {-1};                        //!< Mesh ID
   std::string name_;                   //!< User-specified name
   int n_dimension_ {-1};               //!< Number of dimensions
 };

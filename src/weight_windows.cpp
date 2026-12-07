@@ -50,7 +50,6 @@ openmc::vector<unique_ptr<WeightWindowsGenerator>> weight_windows_generators;
 
 WeightWindows::WeightWindows(int32_t id)
 {
-  index_ = variance_reduction::weight_windows.size();
   set_id(id);
 }
 
@@ -65,9 +64,7 @@ WeightWindows::WeightWindows(pugi::xml_node node)
     }
   }
 
-  // Get weight windows ID
-  int32_t id = std::stoi(get_node_value(node, "id"));
-  this->set_id(id);
+  read_id(node);
 
   // Get the particle type
   auto particle_type_str = std::string(get_node_value(node, "particle_type"));
@@ -118,18 +115,10 @@ WeightWindows::WeightWindows(pugi::xml_node node)
     get_node_array<double>(node, "upper_ww_bounds"));
 }
 
-WeightWindows::~WeightWindows()
-{
-  variance_reduction::ww_map.erase(id());
-}
-
 WeightWindows* WeightWindows::create(int32_t id)
 {
   variance_reduction::weight_windows.push_back(make_unique<WeightWindows>());
-  auto wws = variance_reduction::weight_windows.back().get();
-  variance_reduction::ww_map[wws->id()] =
-    variance_reduction::weight_windows.size() - 1;
-  return wws;
+  return variance_reduction::weight_windows.back().get();
 }
 
 WeightWindows* WeightWindows::from_hdf5(
@@ -203,36 +192,6 @@ void WeightWindows::allocate_ww_bounds()
   upper_ww_.fill(-1);
 }
 
-void WeightWindows::set_id(int32_t id)
-{
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in mesh map in case one was already assigned
-  if (id_ != C_NONE) {
-    variance_reduction::ww_map.erase(id_);
-    id_ = C_NONE;
-  }
-
-  // Ensure no other mesh has the same ID
-  if (variance_reduction::ww_map.find(id) != variance_reduction::ww_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two weight windows have the same ID: {}", id)};
-  }
-
-  // If no ID is specified, auto-assign the next ID in the sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& m : variance_reduction::weight_windows) {
-      id = std::max(id, m->id_);
-    }
-    ++id;
-  }
-
-  // Update ID and entry in the mesh map
-  id_ = id;
-  variance_reduction::ww_map[id] = index_;
-}
-
 void WeightWindows::set_energy_bounds(span<const double> bounds)
 {
   energy_bounds_.clear();
@@ -271,7 +230,7 @@ void WeightWindows::set_mesh(const std::unique_ptr<Mesh>& mesh)
 
 void WeightWindows::set_mesh(const Mesh* mesh)
 {
-  set_mesh(model::mesh_map[mesh->id_]);
+  set_mesh(model::mesh_map[mesh->id()]);
 }
 
 std::pair<bool, WeightWindow> WeightWindows::get_weight_window(
@@ -344,7 +303,7 @@ void WeightWindows::check_bounds(const T& bounds) const
       fmt::format("In weight window domain {} the number of spatial "
                   "energy/spatial bins ({}) does not match the number "
                   "of weight bins ({})",
-        id_, dims, bounds.size());
+        id(), dims, bounds.size());
     fatal_error(err_msg);
   }
 }
@@ -710,7 +669,7 @@ void WeightWindows::check_tally_update_compatibility(const Tally* tally)
     int32_t ww_mesh_id = model::meshes[this->mesh_idx_]->id();
     fatal_error(fmt::format("Mesh filter {} uses a different mesh ({}) than "
                             "weight window {} mesh ({})",
-      mesh_filter->id(), mesh_filter_id, id_, ww_mesh_id));
+      mesh_filter->id(), mesh_filter_id, id(), ww_mesh_id));
   }
 
   // if an energy filter exists, make sure the energy grid matches that of this
@@ -723,7 +682,7 @@ void WeightWindows::check_tally_update_compatibility(const Tally* tally)
       fatal_error(
         fmt::format("Energy filter {} does not have the same number of energy "
                     "bounds ({}) as weight window object {} ({})",
-          energy_filter->id(), filter_e_bounds.size(), id_,
+          energy_filter->id(), filter_e_bounds.size(), id(),
           energy_bounds().size()));
     }
 
@@ -731,7 +690,7 @@ void WeightWindows::check_tally_update_compatibility(const Tally* tally)
       if (filter_e_bounds.count(e) == 0) {
         fatal_error(fmt::format(
           "Energy bounds of filter {} and weight windows {} do not match",
-          energy_filter->id(), id_));
+          energy_filter->id(), id()));
       }
     }
   }

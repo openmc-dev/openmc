@@ -11,6 +11,7 @@
 
 #include "openmc/bremsstrahlung.h"
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/ncrystal_interface.h"
 #include "openmc/particle.h"
@@ -36,8 +37,15 @@ extern vector<unique_ptr<Material>> materials;
 //! A substance with constituent nuclides and thermal scattering data
 //==============================================================================
 
-class Material {
+class Material : public IDManagerMixin<Material> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::materials; }
+  static auto& id_map() { return model::material_map; }
+  static constexpr std::string_view id_name {"material"};
+
   //----------------------------------------------------------------------------
   // Types
   struct ThermalTable {
@@ -50,7 +58,6 @@ public:
   // Constructors, destructors, factory functions
   Material() {};
   explicit Material(pugi::xml_node material_node);
-  ~Material();
 
   //----------------------------------------------------------------------------
   // Methods
@@ -152,15 +159,6 @@ public:
     return {atom_density_.data(), atom_density_.size()};
   }
 
-  //! Get ID of material
-  //! \return ID of material
-  int32_t id() const { return id_; }
-
-  //! Assign a unique ID to the material
-  //! \param[in] Unique ID to assign. A value of -1 indicates that an ID
-  //!   should be automatically assigned.
-  void set_id(int32_t id);
-
   //! Get whether material is fissionable
   //! \return Whether material is fissionable
   bool fissionable() const { return fissionable_; }
@@ -184,7 +182,6 @@ public:
 
   //----------------------------------------------------------------------------
   // Data
-  int32_t id_ {C_NONE};                 //!< Unique ID
   std::string name_;                    //!< Name of material
   vector<int> nuclide_;                 //!< Indices in nuclides vector
   vector<int> element_;                 //!< Indices in elements vector
@@ -226,8 +223,6 @@ private:
 
   //----------------------------------------------------------------------------
   // Private data members
-  int64_t index_;
-
   bool depletable_ {false}; //!< Is the material depletable?
   bool fissionable_ {
     false}; //!< Does this material contain fissionable nuclides

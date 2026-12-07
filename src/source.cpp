@@ -286,8 +286,8 @@ bool Source::satisfies_spatial_constraints(Position r) const
       for (int i = 0; i < geom_state.n_coord(); i++) {
         auto id =
           (domain_type_ == DomainType::CELL)
-            ? model::cells[geom_state.coord(i).cell()].get()->id_
-            : model::universes[geom_state.coord(i).universe()].get()->id_;
+            ? model::cells[geom_state.coord(i).cell()].get()->id()
+            : model::universes[geom_state.coord(i).universe()].get()->id();
         if ((accepted = contains(domain_ids_, id)))
           break;
       }

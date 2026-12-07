@@ -21,7 +21,7 @@ vector<unique_ptr<Universe>> universes;
 void Universe::to_hdf5(hid_t universes_group) const
 {
   // Create a group for this universe.
-  auto group = create_group(universes_group, fmt::format("universe {}", id_));
+  auto group = create_id_group(universes_group);
 
   // Write the geometry representation type.
   write_string(group, "geom_type", "csg", false);
@@ -30,7 +30,7 @@ void Universe::to_hdf5(hid_t universes_group) const
   if (cells_.size() > 0) {
     vector<int32_t> cell_ids;
     for (auto i_cell : cells_)
-      cell_ids.push_back(model::cells[i_cell]->id_);
+      cell_ids.push_back(model::cells[i_cell]->id());
     write_dataset(group, "cells", cell_ids);
   }
 

@@ -9,8 +9,6 @@
 
 #include <fmt/core.h>
 
-template class openmc::vector<openmc::TallyDerivative>;
-
 namespace openmc {
 
 //==============================================================================
@@ -18,7 +16,7 @@ namespace openmc {
 //==============================================================================
 
 namespace model {
-std::unordered_map<int, int> tally_deriv_map;
+std::unordered_map<int32_t, int32_t> tally_deriv_map;
 vector<TallyDerivative> tally_derivs;
 } // namespace model
 
@@ -28,14 +26,9 @@ vector<TallyDerivative> tally_derivs;
 
 TallyDerivative::TallyDerivative(pugi::xml_node node)
 {
-  if (check_for_node(node, "id")) {
-    id = std::stoi(get_node_value(node, "id"));
-  } else {
-    fatal_error("Must specify an ID for <derivative> elements in the tally "
-                "XML file");
-  }
+  read_id(node);
 
-  if (id <= 0)
+  if (id() <= 0)
     fatal_error("<derivative> IDs must be an integer greater than zero");
 
   std::string variable_str = get_node_value(node, "variable");
@@ -56,13 +49,13 @@ TallyDerivative::TallyDerivative(pugi::xml_node node)
     if (!found) {
       fatal_error(fmt::format("Could not find the nuclide \"{}\" specified in "
                               "derivative {} in any material.",
-        nuclide_name, id));
+        nuclide_name, id()));
     }
   } else if (variable_str == "temperature") {
     variable = DerivativeVariable::TEMPERATURE;
   } else {
     fatal_error(fmt::format(
-      "Unrecognized variable \"{}\" on derivative {}", variable_str, id));
+      "Unrecognized variable \"{}\" on derivative {}", variable_str, id()));
   }
 
   diff_material = std::stoi(get_node_value(node, "material"));
@@ -77,18 +70,6 @@ void read_tally_derivatives(pugi::xml_node node)
   // Populate the derivatives array.
   for (auto deriv_node : node.children("derivative"))
     model::tally_derivs.emplace_back(deriv_node);
-
-  // Fill the derivative map.
-  for (auto i = 0; i < model::tally_derivs.size(); ++i) {
-    auto id = model::tally_derivs[i].id;
-    auto search = model::tally_deriv_map.find(id);
-    if (search == model::tally_deriv_map.end()) {
-      model::tally_deriv_map[id] = i;
-    } else {
-      fatal_error("Two or more derivatives use the same unique ID: " +
-                  std::to_string(id));
-    }
-  }
 
   // Make sure derivatives were not requested for an MG run.
   if (!settings::run_CE && !model::tally_derivs.empty())
@@ -120,7 +101,7 @@ void apply_derivative_to_score(const Particle& p, int i_tally, int i_nuclide,
     return;
   }
   const Material& material {*model::materials[p.material()]};
-  if (material.id_ != deriv.diff_material) {
+  if (material.id() != deriv.diff_material) {
     score *= flux_deriv;
     return;
   }
@@ -152,7 +133,7 @@ void apply_derivative_to_score(const Particle& p, int i_tally, int i_nuclide,
 
       default:
         fatal_error("Tally derivative not defined for a score on tally " +
-                    std::to_string(tally.id_));
+                    std::to_string(tally.id()));
       }
       break;
 
@@ -201,7 +182,7 @@ void apply_derivative_to_score(const Particle& p, int i_tally, int i_nuclide,
 
       default:
         fatal_error("Tally derivative not defined for a score on tally " +
-                    std::to_string(tally.id_));
+                    std::to_string(tally.id()));
       }
       break;
 
@@ -272,7 +253,7 @@ void apply_derivative_to_score(const Particle& p, int i_tally, int i_nuclide,
 
       default:
         fatal_error("Tally derivative not defined for a score on tally " +
-                    std::to_string(tally.id_));
+                    std::to_string(tally.id()));
       }
       break;
 
@@ -379,7 +360,7 @@ void apply_derivative_to_score(const Particle& p, int i_tally, int i_nuclide,
 
       default:
         fatal_error("Tally derivative not defined for a score on tally " +
-                    std::to_string(tally.id_));
+                    std::to_string(tally.id()));
       }
     } break;
 
@@ -554,7 +535,7 @@ void score_track_derivative(Particle& p, double distance)
   for (auto idx = 0; idx < model::tally_derivs.size(); idx++) {
     const auto& deriv = model::tally_derivs[idx];
     auto& flux_deriv = p.flux_derivs(idx);
-    if (deriv.diff_material != material.id_)
+    if (deriv.diff_material != material.id())
       continue;
 
     switch (deriv.variable) {
@@ -604,7 +585,7 @@ void score_collision_derivative(Particle& p)
     const auto& deriv = model::tally_derivs[idx];
     auto& flux_deriv = p.flux_derivs(idx);
 
-    if (deriv.diff_material != material.id_)
+    if (deriv.diff_material != material.id())
       continue;
 
     switch (deriv.variable) {
@@ -628,7 +609,8 @@ void score_collision_derivative(Particle& p)
       if (material.nuclide_[i] != deriv.diff_nuclide) {
         fatal_error(fmt::format(
           "Could not find nuclide {} in material {} for tally derivative {}",
-          data::nuclides[deriv.diff_nuclide]->name_, material.id_, deriv.id));
+          data::nuclides[deriv.diff_nuclide]->name_, material.id(),
+          deriv.id()));
       }
       // phi is proportional to Sigma_s
       // (1 / phi) * (d_phi / d_N) = (d_Sigma_s / d_N) / Sigma_s

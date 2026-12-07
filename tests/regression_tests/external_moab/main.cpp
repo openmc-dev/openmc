@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
 
   // Auto-assign mesh ID
   model::meshes.back()->set_id(C_NONE);
-  int mesh_id = model::meshes.back()->id_;
+  int mesh_id = model::meshes.back()->id();
 
   // Check we now have 2 meshes and id was correctly set
   if (model::meshes.size() != 2)

@@ -1079,7 +1079,8 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
 
       // Any other cross section has to be calculated on-the-fly
       if (score_bin < 2)
-        fatal_error("Invalid score type on tally " + std::to_string(tally.id_));
+        fatal_error(
+          "Invalid score type on tally " + std::to_string(tally.id()));
       score = 0.;
       if (i_nuclide >= 0) {
         score = get_nuclide_xs(p, i_nuclide, score_bin) * atom_density * flux;

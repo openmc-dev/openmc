@@ -8,6 +8,7 @@
 #include <pugixml.hpp>
 
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h"
 #include "openmc/mesh.h"
 #include "openmc/particle_type.h"
@@ -72,13 +73,19 @@ struct WeightWindow {
 //! Weight window settings
 //==============================================================================
 
-class WeightWindows {
+class WeightWindows : public IDManagerMixin<WeightWindows> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return variance_reduction::weight_windows; }
+  static auto& id_map() { return variance_reduction::ww_map; }
+  static constexpr std::string_view id_name {"weight windows"};
+
   //----------------------------------------------------------------------------
   // Constructors
   WeightWindows(int32_t id = -1);
   WeightWindows(pugi::xml_node node);
-  ~WeightWindows();
   static WeightWindows* create(int32_t id = -1);
   static WeightWindows* from_hdf5(
     hid_t wws_group, const std::string& group_name);
@@ -95,9 +102,6 @@ private:
   void check_tally_update_compatibility(const Tally* tally);
 
 public:
-  //! Set the weight window ID
-  void set_id(int32_t id = -1);
-
   void set_energy_bounds(span<const double> bounds);
 
   void set_mesh(const std::unique_ptr<Mesh>& mesh);
@@ -166,11 +170,6 @@ public:
 
   //----------------------------------------------------------------------------
   // Accessors
-  int32_t id() const { return id_; }
-  int32_t& id() { return id_; }
-
-  int32_t index() const { return index_; }
-
   vector<double>& energy_bounds() { return energy_bounds_; }
 
   const std::unique_ptr<Mesh>& mesh() const { return model::meshes[mesh_idx_]; }
@@ -186,8 +185,6 @@ public:
 private:
   //----------------------------------------------------------------------------
   // Data members
-  int32_t id_;                   //!< Unique ID
-  int64_t index_;                //!< Index into weight windows vector
   ParticleType particle_type_;   //!< Particle type to apply weight windows to
   vector<double> energy_bounds_; //!< Energy boundaries [eV]
   tensor::Tensor<double> lower_ww_; //!< Lower weight window bounds (shape:

@@ -39,11 +39,7 @@ DAGUniverse::DAGUniverse(pugi::xml_node node)
   TemperatureOverrides temperature_overrides;
   DensityOverrides density_overrides;
 
-  if (check_for_node(node, "id")) {
-    id_ = std::stoi(get_node_value(node, "id"));
-  } else {
-    fatal_error("Must specify the id of the DAGMC universe");
-  }
+  read_id(node);
 
   if (check_for_node(node, "filename")) {
     filename_ = get_node_value(node, "filename");
@@ -167,20 +163,6 @@ DAGUniverse::DAGUniverse(std::shared_ptr<moab::DagMC> dagmc_ptr,
   init_geometry(material_overrides, temperature_overrides, density_overrides);
 }
 
-void DAGUniverse::set_id()
-{
-  // determine the next universe id
-  int32_t next_univ_id = 0;
-  for (const auto& u : model::universes) {
-    if (u->id_ > next_univ_id)
-      next_univ_id = u->id_;
-  }
-  next_univ_id++;
-
-  // set the universe id
-  id_ = next_univ_id;
-}
-
 void DAGUniverse::initialize()
 {
   MaterialOverrides material_overrides;
@@ -268,8 +250,8 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
   // determine the next cell id
   int32_t next_cell_id = 0;
   for (const auto& c : model::cells) {
-    if (c->id_ > next_cell_id)
-      next_cell_id = c->id_;
+    if (c->id() > next_cell_id)
+      next_cell_id = c->id();
   }
   cell_idx_offset_ = model::cells.size();
   next_cell_id++;
@@ -282,26 +264,23 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
 
     // set cell ids using global IDs
     auto c = std::make_unique<DAGCell>(dagmc_instance_, i + 1);
-    c->id_ = adjust_geometry_ids_
-               ? next_cell_id++
-               : dagmc_instance_->id_by_index(3, c->dag_index());
-    c->universe_ = this->id_;
-    c->fill_ = C_NONE; // no fill, single universe
-    if (dagmc_instance_->is_implicit_complement(vol_handle)) {
-      c->name_ = "implicit complement";
-    }
-
-    auto in_map = model::cell_map.find(c->id_);
-    if (in_map == model::cell_map.end()) {
-      model::cell_map[c->id_] = model::cells.size();
-    } else {
+    int32_t cell_id = adjust_geometry_ids_
+                        ? next_cell_id++
+                        : dagmc_instance_->id_by_index(3, c->dag_index());
+    if (model::cell_map.count(cell_id)) {
       warning(fmt::format("DAGMC Cell IDs: {}", dagmc_ids_for_dim(3)));
       fatal_error(fmt::format(
         "DAGMC Universe {} contains a cell with ID {}, which "
         "already exists elsewhere in the geometry. Setting auto_geom_ids "
         "to True when initiating the DAGMC Universe may "
         "resolve this issue",
-        this->id_, c->id_));
+        this->id(), cell_id));
+    }
+    c->set_id(cell_id);
+    c->universe_ = this->id();
+    c->fill_ = C_NONE; // no fill, single universe
+    if (dagmc_instance_->is_implicit_complement(vol_handle)) {
+      c->name_ = "implicit complement";
     }
 
     // --- Materials ---
@@ -310,7 +289,8 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
     std::string mat_str = dmd_ptr->get_volume_property("material", vol_handle);
 
     if (mat_str.empty()) {
-      fatal_error(fmt::format("Volume {} has no material assignment.", c->id_));
+      fatal_error(
+        fmt::format("Volume {} has no material assignment.", c->id()));
     }
 
     to_lower(mat_str);
@@ -318,7 +298,7 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
     if (mat_str == "graveyard") {
       graveyard = vol_handle;
     }
-    if (material_overrides.count(c->id_)) {
+    if (material_overrides.count(c->id())) {
       override_assign_material(c, material_overrides);
     } else if (mat_str == "void" || mat_str == "vacuum" ||
                mat_str == "graveyard") {
@@ -329,15 +309,15 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
       legacy_assign_material(mat_str, c);
     }
 
-    if (temperature_overrides.count(c->id_)) {
+    if (temperature_overrides.count(c->id())) {
       if (c->material_.empty() || c->material_[0] == MATERIAL_VOID) {
         fatal_error(fmt::format("DAGMC cell {} was specified with a "
                                 "temperature but no non-void material.",
-          c->id_));
+          c->id()));
       }
 
       c->sqrtkT_.clear();
-      const auto& temp_overrides = temperature_overrides.at(c->id_);
+      const auto& temp_overrides = temperature_overrides.at(c->id());
       c->sqrtkT_.reserve(temp_overrides.size());
       for (auto T : temp_overrides) {
         c->sqrtkT_.push_back(std::sqrt(K_BOLTZMANN * T));
@@ -353,23 +333,23 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
         }
         auto msg = fmt::format("Overriding DAGMC cell {} property "
                                "'temperature [K]' with value(s): {}",
-          c->id_, override_values.str());
+          c->id(), override_values.str());
         write_message(msg, 10);
       }
     }
 
-    if (density_overrides.count(c->id_)) {
+    if (density_overrides.count(c->id())) {
       if (c->material_.empty() || c->material_[0] == MATERIAL_VOID) {
         fatal_error(fmt::format("DAGMC cell {} was specified with a density "
                                 "but no non-void material.",
-          c->id_));
+          c->id()));
       }
       // density_mult_ holds the true density until materials are finalized,
       // at which point it is converted to a proper multiplier (same as CSG).
-      c->density_mult_ = density_overrides.at(c->id_);
+      c->density_mult_ = density_overrides.at(c->id());
 
       if (settings::verbosity >= 10) {
-        const auto& dens = density_overrides.at(c->id_);
+        const auto& dens = density_overrides.at(c->id());
         std::stringstream override_values;
         for (size_t i = 0; i < dens.size(); ++i) {
           if (i > 0)
@@ -378,7 +358,7 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
         }
         write_message(fmt::format("Overriding DAGMC cell {} property "
                                   "'density [g/cm³]' with value(s): {}",
-                        c->id_, override_values.str()),
+                        c->id(), override_values.str()),
           10);
       }
     }
@@ -422,8 +402,8 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
   // determine the next surface id
   int32_t next_surf_id = 0;
   for (const auto& s : model::surfaces) {
-    if (s->id_ > next_surf_id)
-      next_surf_id = s->id_;
+    if (s->id() > next_surf_id)
+      next_surf_id = s->id();
   }
   surf_idx_offset_ = model::surfaces.size();
   next_surf_id++;
@@ -435,11 +415,19 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
 
     // set cell ids using global IDs
     auto s = std::make_unique<DAGSurface>(dagmc_instance_, i + 1);
-    s->id_ = adjust_geometry_ids_ ? next_surf_id++
-                                  : dagmc_instance_->id_by_index(2, i + 1);
+    int32_t surf_id = adjust_geometry_ids_
+                        ? next_surf_id++
+                        : dagmc_instance_->id_by_index(2, i + 1);
+    if (model::surface_map.count(surf_id)) {
+      warning(fmt::format("DAGMC Surface IDs: {}", dagmc_ids_for_dim(2)));
+      fatal_error(fmt::format("Surface ID {} exists in both Universe {} "
+                              "and the CSG geometry.",
+        surf_id, this->id()));
+    }
+    s->set_id(surf_id);
 
     // set surface source attribute if needed
-    if (contains(settings::source_write_surf_id, s->id_) ||
+    if (contains(settings::source_write_surf_id, s->id()) ||
         settings::source_write_surf_id.empty()) {
       s->surf_source_ = true;
     }
@@ -461,7 +449,7 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
     } else {
       fatal_error(fmt::format("Unknown boundary condition \"{}\" specified "
                               "on surface {}",
-        bc_value, s->id_));
+        bc_value, s->id()));
     }
 
     // graveyard check
@@ -474,18 +462,6 @@ void DAGUniverse::init_geometry(const MaterialOverrides& material_overrides,
     if (graveyard && parent_vols.find(graveyard) != parent_vols.end()) {
       // set graveyard surface BC's to vacuum
       s->bc_ = make_unique<VacuumBC>();
-    }
-
-    // add to global array and map
-
-    auto in_map = model::surface_map.find(s->id_);
-    if (in_map == model::surface_map.end()) {
-      model::surface_map[s->id_] = model::surfaces.size();
-    } else {
-      warning(fmt::format("DAGMC Surface IDs: {}", dagmc_ids_for_dim(2)));
-      fatal_error(fmt::format("Surface ID {} exists in both Universe {} "
-                              "and the CSG geometry.",
-        s->id_, this->id_));
     }
 
     model::surfaces.emplace_back(std::move(s));
@@ -572,7 +548,7 @@ bool DAGUniverse::find_cell(GeometryState& p) const
   // if the particle isn't in any of the other DagMC
   // cells, place it in the implicit complement
   bool found = Universe::find_cell(p);
-  if (!found && model::universe_map[this->id_] != model::root_universe) {
+  if (!found && model::universe_map[this->id()] != model::root_universe) {
     p.lowest_coord().cell() = implicit_complement_idx();
     found = true;
   }
@@ -582,7 +558,7 @@ bool DAGUniverse::find_cell(GeometryState& p) const
 void DAGUniverse::to_hdf5(hid_t universes_group) const
 {
   // Create a group for this universe.
-  auto group = create_group(universes_group, fmt::format("universe {}", id_));
+  auto group = create_id_group(universes_group);
 
   // Write the geometry representation type.
   write_string(group, "geom_type", "dagmc", false);
@@ -663,7 +639,7 @@ void DAGUniverse::legacy_assign_material(
       // assign the material with that name
       if (!mat_found_by_name) {
         mat_found_by_name = true;
-        c->material_.push_back(m->id_);
+        c->material_.push_back(m->id());
         // report error if more than one material is found
       } else {
         fatal_error(fmt::format(
@@ -691,7 +667,7 @@ void DAGUniverse::legacy_assign_material(
     if (!found_by_id)
       fatal_error(
         fmt::format("Material with name/ID '{}' not found for volume (cell) {}",
-          mat_string, c->id_));
+          mat_string, c->id()));
   }
 
   if (settings::verbosity >= 10) {
@@ -701,7 +677,7 @@ void DAGUniverse::legacy_assign_material(
     if (mat_found_by_name) {
       msg << " using material name: " << m->name_;
     } else {
-      msg << " using material id: " << m->id_;
+      msg << " using material id: " << m->id();
     }
     write_message(msg.str(), 10);
   }
@@ -726,7 +702,7 @@ void DAGUniverse::read_uwuw_materials()
   if (adjust_material_ids_) {
     int32_t next_material_id = 0;
     for (const auto& m : model::materials) {
-      next_material_id = std::max(m->id_, next_material_id);
+      next_material_id = std::max(m->id(), next_material_id);
     }
     next_material_id++;
 
@@ -781,9 +757,9 @@ void DAGUniverse::override_assign_material(std::unique_ptr<DAGCell>& c,
   // assignment else if UWUW is used, get the material assignment from the DAGMC
   // metadata
   // Notify User that an override is being applied on a DAGMCCell
-  write_message(fmt::format("Applying override for DAGMCCell {}", c->id_), 8);
+  write_message(fmt::format("Applying override for DAGMCCell {}", c->id()), 8);
 
-  const auto& mat_overrides = material_overrides.at(c->id_);
+  const auto& mat_overrides = material_overrides.at(c->id());
   if (settings::verbosity >= 10) {
     std::stringstream override_values;
     for (size_t i = 0; i < mat_overrides.size(); ++i) {
@@ -798,7 +774,7 @@ void DAGUniverse::override_assign_material(std::unique_ptr<DAGCell>& c,
     }
     auto msg = fmt::format("Overriding DAGMC cell {} property 'material' "
                            "with value(s): {}",
-      c->id_, override_values.str());
+      c->id(), override_values.str());
     write_message(msg, 10);
   }
 
@@ -808,7 +784,7 @@ void DAGUniverse::override_assign_material(std::unique_ptr<DAGCell>& c,
     if (mat_id != MATERIAL_VOID &&
         model::material_map.find(mat_id) == model::material_map.end()) {
       fatal_error(fmt::format(
-        "Material with ID '{}' not found for DAGMC cell {}", mat_id, c->id_));
+        "Material with ID '{}' not found for DAGMC cell {}", mat_id, c->id()));
     }
     c->material_.push_back(mat_id);
   }
@@ -856,7 +832,7 @@ std::pair<double, int32_t> DAGCell::distance(
     surf_idx =
       dag_univ->surf_idx_offset_ + dagmc_ptr_->index_by_handle(hit_surf);
   } else if (!dagmc_ptr_->is_implicit_complement(vol) ||
-             is_root_universe(dag_univ->id_)) {
+             is_root_universe(dag_univ->id())) {
     // Surface boundary conditions are ignored for projection plotting, meaning
     // that the particle may move through the graveyard (bounding) volume and
     // into the implicit complement on the other side where no intersection
@@ -877,7 +853,7 @@ std::pair<double, int32_t> DAGCell::distance(
         ? "-1 (VOID)"
         : std::to_string(model::materials[p->material()]->id());
     p->mark_as_lost(fmt::format(
-      "No intersection found with DAGMC cell {}, filled with material {}", id_,
+      "No intersection found with DAGMC cell {}, filled with material {}", id(),
       material_id));
   }
 
@@ -980,8 +956,6 @@ void read_dagmc_universes(pugi::xml_node node)
 {
   for (pugi::xml_node dag_node : node.children("dagmc_universe")) {
     model::universes.push_back(std::make_unique<DAGUniverse>(dag_node));
-    model::universe_map[model::universes.back()->id_] =
-      model::universes.size() - 1;
   }
 }
 
@@ -1032,10 +1006,10 @@ extern "C" int openmc_dagmc_universe_get_cell_ids(
   for (const auto& cell_index : univ->cells_) {
     const auto& cell = model::cells[cell_index];
     if (cell->geom_type() == GeometryType::CSG) {
-      set_errmsg(fmt::format("Cell {} is not a DAGMC Cell", cell->id_));
+      set_errmsg(fmt::format("Cell {} is not a DAGMC Cell", cell->id()));
       return OPENMC_E_INVALID_TYPE;
     }
-    dag_cell_ids.push_back(cell->id_);
+    dag_cell_ids.push_back(cell->id());
   }
   std::copy(dag_cell_ids.begin(), dag_cell_ids.end(), ids);
   *n = dag_cell_ids.size();

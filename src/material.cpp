@@ -47,13 +47,7 @@ vector<unique_ptr<Material>> materials;
 
 Material::Material(pugi::xml_node node)
 {
-  index_ = model::materials.size(); // Avoids warning about narrowing
-
-  if (check_for_node(node, "id")) {
-    this->set_id(std::stoi(get_node_value(node, "id")));
-  } else {
-    fatal_error("Must specify id of material in materials XML file.");
-  }
+  read_id(node);
 
   if (check_for_node(node, "name")) {
     name_ = get_node_value(node, "name");
@@ -87,7 +81,7 @@ Material::Material(pugi::xml_node node)
       double val = std::stod(get_node_value(density_node, "value"));
       if (val <= 0.0) {
         fatal_error("Need to specify a positive density on material " +
-                    std::to_string(id_) + ".");
+                    std::to_string(id()) + ".");
       }
 
       if (units == "g/cc" || units == "g/cm3") {
@@ -100,17 +94,17 @@ Material::Material(pugi::xml_node node)
         density_ = 1.0e-24 * val;
       } else {
         fatal_error("Unknown units '" + units + "' specified on material " +
-                    std::to_string(id_) + ".");
+                    std::to_string(id()) + ".");
       }
     }
   } else {
     fatal_error("Must specify <density> element in material " +
-                std::to_string(id_) + ".");
+                std::to_string(id()) + ".");
   }
 
   if (node.child("element")) {
     fatal_error(
-      "Unable to add an element to material " + std::to_string(id_) +
+      "Unable to add an element to material " + std::to_string(id()) +
       " since the element option has been removed from the xml input. "
       "Elements can only be added via the Python API, which will expand "
       "elements into their natural nuclides.");
@@ -123,7 +117,7 @@ Material::Material(pugi::xml_node node)
   if (!check_for_node(node, "nuclide") &&
       !check_for_node(node, "macroscopic")) {
     fatal_error("No macroscopic data or nuclides specified on material " +
-                std::to_string(id_));
+                std::to_string(id()));
   }
 
   // Create list of macroscopic x/s based on those specified, just treat
@@ -140,14 +134,14 @@ Material::Material(pugi::xml_node node)
     fatal_error("Macroscopic can not be used in continuous-energy mode.");
   } else if (num_macros > 1) {
     fatal_error("Only one macroscopic object permitted per material, " +
-                std::to_string(id_));
+                std::to_string(id()));
   } else if (num_macros == 1) {
     pugi::xml_node node_nuc = *node_macros.begin();
 
     // Check for empty name on nuclide
     if (!check_for_node(node_nuc, "name")) {
       fatal_error("No name specified on macroscopic data in material " +
-                  std::to_string(id_));
+                  std::to_string(id()));
     }
 
     // store nuclide name
@@ -166,7 +160,7 @@ Material::Material(pugi::xml_node node)
       // Check for empty name on nuclide
       if (!check_for_node(node_nuc, "name")) {
         fatal_error(
-          "No name specified on nuclide in material " + std::to_string(id_));
+          "No name specified on nuclide in material " + std::to_string(id()));
       }
 
       // store nuclide name
@@ -289,8 +283,8 @@ Material::Material(pugi::xml_node node)
   // Check to make sure either all atom percents or all weight percents are
   // given
   if (!((atom_density_ >= 0.0).all() || (atom_density_ <= 0.0).all())) {
-    fatal_error(
-      "Cannot mix atom and weight percents in material " + std::to_string(id_));
+    fatal_error("Cannot mix atom and weight percents in material " +
+                std::to_string(id()));
   }
 
   // Determine density if it is a sum value
@@ -353,11 +347,6 @@ Material::Material(pugi::xml_node node)
   }
 }
 
-Material::~Material()
-{
-  model::material_map.erase(id_);
-}
-
 Material& Material::clone()
 {
   std::unique_ptr<Material> mat = std::make_unique<Material>();
@@ -381,7 +370,6 @@ Material& Material::clone()
   if (ttb_)
     mat->ttb_ = std::make_unique<Bremsstrahlung>(*ttb_);
 
-  mat->index_ = model::materials.size();
   mat->set_id(C_NONE);
   model::materials.push_back(std::move(mat));
   return *model::materials.back();
@@ -493,7 +481,7 @@ void Material::init_thermal()
       fatal_error("Thermal scattering table " +
                   data::thermal_scatt[table.index_table]->name_ +
                   " did not match any nuclide on material " +
-                  std::to_string(id_));
+                  std::to_string(id()));
     }
   }
 
@@ -504,7 +492,7 @@ void Material::init_thermal()
         int index = nuclide_[tables[j].index_nuclide];
         auto name = data::nuclides[index]->name_;
         fatal_error(
-          name + " in material " + std::to_string(id_) +
+          name + " in material " + std::to_string(id()) +
           " was found "
           "in multiple thermal scattering tables. Each nuclide can appear in "
           "only one table per material.");
@@ -935,36 +923,6 @@ void Material::calculate_photon_xs(Particle& p) const
   }
 }
 
-void Material::set_id(int32_t id)
-{
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in material map if an ID was already assigned before
-  if (id_ != C_NONE) {
-    model::material_map.erase(id_);
-    id_ = C_NONE;
-  }
-
-  // Make sure no other material has same ID
-  if (model::material_map.find(id) != model::material_map.end()) {
-    throw std::runtime_error {
-      "Two materials have the same ID: " + std::to_string(id)};
-  }
-
-  // If no ID specified, auto-assign next ID in sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& m : model::materials) {
-      id = std::max(id, m->id_);
-    }
-    ++id;
-  }
-
-  // Update ID and entry in material map
-  id_ = id;
-  model::material_map[id] = index_;
-}
-
 void Material::set_density(double density, const std::string& units)
 {
   if (!settings::run_CE) {
@@ -1071,7 +1029,7 @@ double Material::volume() const
 {
   if (volume_ < 0.0) {
     throw std::runtime_error {
-      "Volume for material with ID=" + std::to_string(id_) + " not set."};
+      "Volume for material with ID=" + std::to_string(id()) + " not set."};
   }
   return volume_;
 }
@@ -1084,7 +1042,7 @@ double Material::temperature() const
 
 void Material::to_hdf5(hid_t group) const
 {
-  hid_t material_group = create_group(group, "material " + std::to_string(id_));
+  hid_t material_group = create_id_group(group);
 
   write_attribute(material_group, "depletable", static_cast<int>(depletable()));
   if (volume_ > 0.0) {
@@ -1142,7 +1100,7 @@ void Material::to_hdf5(hid_t group) const
 
 void Material::export_properties_hdf5(hid_t group) const
 {
-  hid_t material_group = create_group(group, "material " + std::to_string(id_));
+  hid_t material_group = create_id_group(group);
   write_attribute(material_group, "atom_density", density_);
   write_attribute(material_group, "mass_density", density_gpcc_);
   close_group(material_group);
@@ -1150,7 +1108,7 @@ void Material::export_properties_hdf5(hid_t group) const
 
 void Material::import_properties_hdf5(hid_t group)
 {
-  hid_t material_group = open_group(group, "material " + std::to_string(id_));
+  hid_t material_group = open_id_group(group);
   double density;
   read_attribute(material_group, "atom_density", density);
   this->set_density(density, "atom/b-cm");

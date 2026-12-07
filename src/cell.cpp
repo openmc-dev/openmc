@@ -50,11 +50,11 @@ void Cell::set_rotation(const vector<double>& rot)
   if (fill_ == C_NONE) {
     fatal_error(fmt::format("Cannot apply a rotation to cell {}"
                             " because it is not filled with another universe",
-      id_));
+      id()));
   }
 
   if (rot.size() != 3 && rot.size() != 9) {
-    fatal_error(fmt::format("Non-3D rotation vector applied to cell {}", id_));
+    fatal_error(fmt::format("Non-3D rotation vector applied to cell {}", id()));
   }
 
   // Compute and store the inverse rotation matrix for the angles given.
@@ -162,7 +162,7 @@ void Cell::set_temperature(double T, int32_t instance, bool set_contained)
       throw std::runtime_error {
         fmt::format("Attempted to set the temperature of cell {} "
                     "which is not filled by a material.",
-          id_)};
+          id())};
     }
 
     auto contained_cells = this->get_contained_cells(instance);
@@ -183,7 +183,7 @@ void Cell::set_density(double density, int32_t instance, bool set_contained)
     fatal_error(
       fmt::format("Attempted to set the density multiplier of cell {} "
                   "which is not filled by a material.",
-        id_));
+        id()));
   }
 
   if (type_ == Fill::MATERIAL) {
@@ -221,7 +221,7 @@ void Cell::set_density(double density, int32_t instance, bool set_contained)
 void Cell::export_properties_hdf5(hid_t group) const
 {
   // Create a group for this cell.
-  auto cell_group = create_group(group, fmt::format("cell {}", id_));
+  auto cell_group = create_id_group(group);
 
   // Write temperature in [K] for one or more cell instances
   vector<double> temps;
@@ -243,7 +243,7 @@ void Cell::export_properties_hdf5(hid_t group) const
 
 void Cell::import_properties_hdf5(hid_t group)
 {
-  auto cell_group = open_group(group, fmt::format("cell {}", id_));
+  auto cell_group = open_id_group(group);
 
   // Read temperatures from file
   vector<double> temps;
@@ -254,7 +254,7 @@ void Cell::import_properties_hdf5(hid_t group)
   if (n_temps > 1 && n_temps != n_instances()) {
     fatal_error(fmt::format(
       "Number of temperatures for cell {} doesn't match number of instances",
-      id_));
+      id()));
   }
 
   // Modify temperatures for the cell
@@ -274,7 +274,7 @@ void Cell::import_properties_hdf5(hid_t group)
     if (n_density > 1 && n_density != n_instances()) {
       fatal_error(fmt::format("Number of densities for cell {} "
                               "doesn't match number of instances",
-        id_));
+        id()));
     }
 
     // Set densities.
@@ -290,13 +290,13 @@ void Cell::to_hdf5(hid_t cell_group) const
 {
 
   // Create a group for this cell.
-  auto group = create_group(cell_group, fmt::format("cell {}", id_));
+  auto group = create_id_group(cell_group);
 
   if (!name_.empty()) {
     write_string(group, "name", name_, false);
   }
 
-  write_dataset(group, "universe", model::universes[universe_]->id_);
+  write_dataset(group, "universe", model::universes[universe_]->id());
 
   to_hdf5_inner(group);
 
@@ -306,7 +306,7 @@ void Cell::to_hdf5(hid_t cell_group) const
     std::vector<int32_t> mat_ids;
     for (auto i_mat : material_) {
       if (i_mat != MATERIAL_VOID) {
-        mat_ids.push_back(model::materials[i_mat]->id_);
+        mat_ids.push_back(model::materials[i_mat]->id());
       } else {
         mat_ids.push_back(MATERIAL_VOID);
       }
@@ -326,7 +326,7 @@ void Cell::to_hdf5(hid_t cell_group) const
 
   } else if (type_ == Fill::UNIVERSE) {
     write_dataset(group, "fill_type", "universe");
-    write_dataset(group, "fill", model::universes[fill_]->id_);
+    write_dataset(group, "fill", model::universes[fill_]->id());
     if (translation_ != Position(0, 0, 0)) {
       write_dataset(group, "translation", translation_);
     }
@@ -341,7 +341,7 @@ void Cell::to_hdf5(hid_t cell_group) const
 
   } else if (type_ == Fill::LATTICE) {
     write_dataset(group, "fill_type", "lattice");
-    write_dataset(group, "lattice", model::lattices[fill_]->id_);
+    write_dataset(group, "lattice", model::lattices[fill_]->id());
   }
 
   close_group(group);
@@ -410,11 +410,7 @@ vector<double> parse_cell_density_xml(pugi::xml_node node, int32_t cell_id)
 
 CSGCell::CSGCell(pugi::xml_node cell_node)
 {
-  if (check_for_node(cell_node, "id")) {
-    id_ = std::stoi(get_node_value(cell_node, "id"));
-  } else {
-    fatal_error("Must specify id of cell in geometry XML file.");
-  }
+  read_id(cell_node);
 
   if (check_for_node(cell_node, "name")) {
     name_ = get_node_value(cell_node, "name");
@@ -431,12 +427,12 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
   bool material_present = check_for_node(cell_node, "material");
   if (!(fill_present || material_present)) {
     fatal_error(
-      fmt::format("Neither material nor fill was specified for cell {}", id_));
+      fmt::format("Neither material nor fill was specified for cell {}", id()));
   }
   if (fill_present && material_present) {
     fatal_error(fmt::format("Cell {} has both a material and a fill specified; "
                             "only one can be specified per cell",
-      id_));
+      id()));
   }
 
   if (fill_present) {
@@ -444,7 +440,7 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
     if (fill_ == universe_) {
       fatal_error(fmt::format("Cell {} is filled with the same universe that "
                               "it is contained in.",
-        id_));
+        id()));
     }
   } else {
     fill_ = C_NONE;
@@ -454,12 +450,12 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
   // universe), more than one material (distribmats), and some materials may
   // be "void".
   if (material_present) {
-    material_ = parse_cell_material_xml(cell_node, id_);
+    material_ = parse_cell_material_xml(cell_node, id());
   }
 
   // Read the temperature element which may be distributed like materials.
   if (check_for_node(cell_node, "temperature")) {
-    sqrtkT_ = parse_cell_temperature_xml(cell_node, id_);
+    sqrtkT_ = parse_cell_temperature_xml(cell_node, id());
     sqrtkT_.shrink_to_fit();
 
     // Make sure this is a material-filled cell.
@@ -467,7 +463,7 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
       fatal_error(fmt::format(
         "Cell {} was specified with a temperature but no material. Temperature"
         "specification is only valid for cells filled with a material.",
-        id_));
+        id()));
     }
 
     // Convert to sqrt(k*T).
@@ -482,7 +478,7 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
   // Note: calculating the actual density multiplier is deferred until materials
   // are finalized. density_mult_ contains the true density in the meantime.
   if (check_for_node(cell_node, "density")) {
-    density_mult_ = parse_cell_density_xml(cell_node, id_);
+    density_mult_ = parse_cell_density_xml(cell_node, id());
     density_mult_.shrink_to_fit();
 
     // Make sure this is a material-filled cell.
@@ -490,7 +486,7 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
       fatal_error(fmt::format(
         "Cell {} was specified with a density but no material. Density"
         "specification is only valid for cells filled with a material.",
-        id_));
+        id()));
     }
 
     // Make sure this is a non-void material.
@@ -500,7 +496,7 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
           "Cell {} was specified with a density, but contains a void "
           "material. Density specification is only valid for cells "
           "filled with a non-void material.",
-          id_));
+          id()));
       }
     }
   }
@@ -513,7 +509,7 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
 
   // Get a tokenized representation of the region specification and apply De
   // Morgans law
-  Region region(region_spec, id_);
+  Region region(region_spec, id());
   region_ = region;
 
   // Read the translation vector.
@@ -521,13 +517,13 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
     if (fill_ == C_NONE) {
       fatal_error(fmt::format("Cannot apply a translation to cell {}"
                               " because it is not filled with another universe",
-        id_));
+        id()));
     }
 
     auto xyz {get_node_array<double>(cell_node, "translation")};
     if (xyz.size() != 3) {
       fatal_error(
-        fmt::format("Non-3D translation vector applied to cell {}", id_));
+        fmt::format("Non-3D translation vector applied to cell {}", id()));
     }
     translation_ = xyz;
   }
@@ -944,7 +940,7 @@ std::string Region::str() const
         region_spec << " |";
       } else {
         // Note the off-by-one indexing
-        auto surf_id = model::surfaces[abs(token) - 1]->id_;
+        auto surf_id = model::surfaces[abs(token) - 1]->id();
         region_spec << " " << ((token > 0) ? surf_id : -surf_id);
       }
     }
@@ -1216,18 +1212,6 @@ void read_cells(pugi::xml_node node)
     model::cells.push_back(make_unique<CSGCell>(cell_node));
   }
 
-  // Fill the cell map.
-  for (int i = 0; i < model::cells.size(); i++) {
-    int32_t id = model::cells[i]->id_;
-    auto search = model::cell_map.find(id);
-    if (search == model::cell_map.end()) {
-      model::cell_map[id] = i;
-    } else {
-      fatal_error(
-        fmt::format("Two or more cells use the same unique ID: {}", id));
-    }
-  }
-
   read_dagmc_universes(node);
 
   populate_universes();
@@ -1254,9 +1238,8 @@ void populate_universes()
     auto it = model::universe_map.find(uid);
     if (it == model::universe_map.end()) {
       model::universes.push_back(make_unique<Universe>());
-      model::universes.back()->id_ = uid;
+      model::universes.back()->set_id(uid);
       model::universes.back()->cells_.push_back(index_cell);
-      model::universe_map[uid] = model::universes.size() - 1;
     } else {
 #ifdef OPENMC_DAGMC_ENABLED
       // Skip implicit complement cells for now
@@ -1406,7 +1389,7 @@ extern "C" int openmc_cell_get_density(
     if (model::cells[index]->type_ != Fill::MATERIAL) {
       fatal_error(
         fmt::format("Cell {}, instance {} is not filled with a material.",
-          model::cells[index]->id_, instance_index));
+          model::cells[index]->id(), instance_index));
     }
 
     int32_t mat_index = model::cells[index]->material(instance_index);
@@ -1598,7 +1581,7 @@ vector<ParentCell> Cell::find_parent_cells(
     const auto& cell = model::cells[coord.cell()];
     // if the cell at this level matches the current cell, stop adding to the
     // stack
-    if (coord.cell() == model::cell_map[this->id_]) {
+    if (coord.cell() == model::cell_map[this->id()]) {
       cell_found = true;
       break;
     }
@@ -1645,13 +1628,13 @@ vector<ParentCell> Cell::exhaustive_find_parent_cells(int32_t instance) const
       if (cell->type_ == Fill::UNIVERSE) {
         // if this is in the set of cells previously visited for this universe,
         // move on
-        if (stack.visited(univ_idx, {model::cell_map[cell->id_], C_NONE}))
+        if (stack.visited(univ_idx, {model::cell_map[cell->id()], C_NONE}))
           continue;
 
         // if this cell contains the universe we're searching for, add it to the
         // stack
         if (cell->fill_ == univ_idx) {
-          stack.push(univ_idx, {model::cell_map[cell->id_], C_NONE});
+          stack.push(univ_idx, {model::cell_map[cell->id()], C_NONE});
           univ_idx = cell->universe_;
         }
       } else if (cell->type_ == Fill::LATTICE) {
@@ -1672,11 +1655,11 @@ vector<ParentCell> Cell::exhaustive_find_parent_cells(int32_t instance) const
           // move iterator forward one to avoid finding the same entry
           lat_it++;
           if (stack.visited(
-                univ_idx, {model::cell_map[cell->id_], lattice_idx}))
+                univ_idx, {model::cell_map[cell->id()], lattice_idx}))
             continue;
 
           // add this cell and lattice index to the stack and exit loop
-          stack.push(univ_idx, {model::cell_map[cell->id_], lattice_idx});
+          stack.push(univ_idx, {model::cell_map[cell->id()], lattice_idx});
           univ_idx = cell->universe_;
           break;
         }
@@ -1695,7 +1678,7 @@ vector<ParentCell> Cell::exhaustive_find_parent_cells(int32_t instance) const
     if (univ_idx == this->universe_) {
       fatal_error(
         fmt::format("Could not find the parent cells for cell {}, instance {}.",
-          this->id_, instance));
+          this->id(), instance));
     }
 
     // if we don't find a suitable update, adjust the stack and continue
@@ -1758,11 +1741,11 @@ void Cell::get_contained_cells_inner(
       }
     }
     // add entry to contained cells
-    contained_cells[model::cell_map[id_]].push_back(instance);
+    contained_cells[model::cell_map[id()]].push_back(instance);
     // filled with universe, add the containing cell to the parent cells
     // and recurse
   } else if (type_ == Fill::UNIVERSE) {
-    parent_cells.push_back({model::cell_map[id_], -1});
+    parent_cells.push_back({model::cell_map[id()], -1});
     auto& univ = model::universes[fill_];
     for (auto cell_index : univ->cells_) {
       auto& cell = model::cells[cell_index];
@@ -1775,7 +1758,7 @@ void Cell::get_contained_cells_inner(
     auto& lattice = model::lattices[fill_];
     for (auto i = lattice->begin(); i != lattice->end(); ++i) {
       auto& univ = model::universes[*i];
-      parent_cells.push_back({model::cell_map[id_], i.indx_});
+      parent_cells.push_back({model::cell_map[id()], i.indx_});
       for (auto cell_index : univ->cells_) {
         auto& cell = model::cells[cell_index];
         cell->get_contained_cells_inner(contained_cells, parent_cells);
@@ -1802,7 +1785,7 @@ extern "C" int openmc_get_cell_index(int32_t id, int32_t* index)
 extern "C" int openmc_cell_get_id(int32_t index, int32_t* id)
 {
   if (index >= 0 && index < model::cells.size()) {
-    *id = model::cells[index]->id_;
+    *id = model::cells[index]->id();
     return 0;
   } else {
     set_errmsg("Index in cells array is out of bounds.");
@@ -1814,9 +1797,13 @@ extern "C" int openmc_cell_get_id(int32_t index, int32_t* id)
 extern "C" int openmc_cell_set_id(int32_t index, int32_t id)
 {
   if (index >= 0 && index < model::cells.size()) {
-    model::cells[index]->id_ = id;
-    model::cell_map[id] = index;
-    return 0;
+    try {
+      model::cells[index]->set_id(id);
+      return 0;
+    } catch (std::exception& e) {
+      set_errmsg(e.what());
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
   } else {
     set_errmsg("Index in cells array is out of bounds.");
     return OPENMC_E_OUT_OF_BOUNDS;

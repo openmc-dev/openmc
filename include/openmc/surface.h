@@ -12,6 +12,7 @@
 #include "openmc/boundary_condition.h"
 #include "openmc/bounding_box.h"
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/particle.h"
 #include "openmc/position.h"
@@ -26,7 +27,7 @@ namespace openmc {
 class Surface;
 
 namespace model {
-extern std::unordered_map<int, int> surface_map;
+extern std::unordered_map<int32_t, int32_t> surface_map;
 extern vector<unique_ptr<Surface>> surfaces;
 } // namespace model
 
@@ -34,9 +35,15 @@ extern vector<unique_ptr<Surface>> surfaces;
 //! A geometry primitive used to define regions of 3D space.
 //==============================================================================
 
-class Surface {
+class Surface : public IDManagerMixin<Surface> {
 public:
-  int id_;                           //!< Unique ID
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::surfaces; }
+  static auto& id_map() { return model::surface_map; }
+  static constexpr std::string_view id_name {"surface"};
+
   std::string name_;                 //!< User-defined name
   unique_ptr<BoundaryCondition> bc_; //!< Boundary condition
   bool surf_source_ {false}; //!< Activate source banking for the surface?

@@ -55,16 +55,16 @@ int check_cell_overlap(GeometryState& p, bool error)
           if (error) {
             fatal_error(
               fmt::format("Overlapping cells detected: {}, {} on universe {}",
-                c.id_, model::cells[p.coord(j).cell()]->id_, univ.id_));
+                c.id(), model::cells[p.coord(j).cell()]->id(), univ.id()));
           }
 
           // With no fatal error (plotter is calling), now adds overlaps and
           // ensures order does not matter when making overlap key
-          int cell_a = model::cells[index_cell]->id_;
-          int cell_b = model::cells[p.coord(j).cell()]->id_;
+          int cell_a = model::cells[index_cell]->id();
+          int cell_b = model::cells[p.coord(j).cell()]->id();
           int a = std::min(cell_a, cell_b);
           int b = std::max(cell_a, cell_b);
-          OverlapKey key {univ.id_, a, b};
+          OverlapKey key {univ.id(), a, b};
 #pragma omp critical(overlap_key_update)
           {
             auto it = model::overlap_key_index.find(key);
@@ -182,7 +182,8 @@ bool find_cell_inner(
 
     // Announce the cell that the particle is entering.
     if (found && verbose) {
-      auto msg = fmt::format("    Entering cell {}", model::cells[i_cell]->id_);
+      auto msg =
+        fmt::format("    Entering cell {}", model::cells[i_cell]->id());
       write_message(msg, 1);
     }
 
@@ -264,7 +265,7 @@ bool find_cell_inner(
         } else {
           p.mark_as_lost(fmt::format(
             "Particle {} left lattice {}, but it has no outer definition.",
-            p.id(), lat.id_));
+            p.id(), lat.id()));
         }
       }
     }
@@ -373,7 +374,7 @@ void cross_lattice(GeometryState& p, const BoundaryInfo& boundary, bool verbose)
   if (verbose) {
     write_message(
       fmt::format("    Crossing lattice {}. Current position ({},{},{}). r={}",
-        lat.id_, coord.lattice_index()[0], coord.lattice_index()[1],
+        lat.id(), coord.lattice_index()[0], coord.lattice_index()[1],
         coord.lattice_index()[2], p.r()),
       1);
   }
@@ -401,7 +402,7 @@ void cross_lattice(GeometryState& p, const BoundaryInfo& boundary, bool verbose)
     if (!found) {
       p.mark_as_lost(fmt::format("Particle {} could not be located after "
                                  "crossing a boundary of lattice {}",
-        p.id(), lat.id_));
+        p.id(), lat.id()));
     }
 
   } else {
@@ -417,7 +418,7 @@ void cross_lattice(GeometryState& p, const BoundaryInfo& boundary, bool verbose)
       if (!found) {
         p.mark_as_lost(fmt::format("Particle {} could not be located after "
                                    "crossing a boundary of lattice {}",
-          p.id(), lat.id_));
+          p.id(), lat.id()));
       }
     }
   }

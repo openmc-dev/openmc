@@ -18,7 +18,7 @@ void MaterialFromFilter::get_all_bins(
 std::string MaterialFromFilter::text_label(int bin) const
 {
   return "Material from " +
-         std::to_string(model::materials[materials_[bin]]->id_);
+         std::to_string(model::materials[materials_[bin]]->id());
 }
 
 } // namespace openmc

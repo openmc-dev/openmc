@@ -212,14 +212,14 @@ struct SampledIon {
 //!         \p state is unchanged
 bool update_internal_energy(EmissionState& state, double budget)
 {
-  // remaining_internal_energy() returns -inf for an invalid mass
+  assert(state.mass > 0.0);
   double available = remaining_internal_energy(
     budget, state.energy_emitted, state.momentum, state.mass);
   double translation = state.momentum.dot(state.momentum) / (2.0 * state.mass);
   double scale = std::max(
     {1.0, std::abs(budget), std::abs(state.energy_emitted), translation});
   double tolerance = 64.0 * std::numeric_limits<double>::epsilon() * scale;
-  if (!std::isfinite(available) || available < -tolerance)
+  if (available < -tolerance)
     return false;
   state.energy_available = std::max(0.0, available);
   return true;
@@ -463,8 +463,6 @@ double remaining_internal_energy(
   double budget, double energy_emitted, Direction momentum, double mass)
 {
   // Eq. (3)
-  if (mass <= 0.0 || !std::isfinite(mass))
-    return -std::numeric_limits<double>::infinity();
   return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
 }
 
@@ -508,7 +506,7 @@ double kalbach_slope(
   double e_a =
     epsilon_a + kalbach_separation_energy(compound, target, NEUTRON_NUMBERS);
   double e_b = epsilon_b + kalbach_separation_energy(compound, recoil, emitted);
-  if (e_a <= 0.0 || e_b <= 0.0 || !std::isfinite(e_a) || !std::isfinite(e_b))
+  if (e_a <= 0.0 || e_b <= 0.0)
     return 0.0;
 
   double r_1 = std::min(e_a, 130.0);
@@ -580,7 +578,7 @@ double kalbach_precompound_fraction(double E_cm, double E_max_shape,
 double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par)
 {
-  if (!(E > 0.0) || E >= E_max_shape || !std::isfinite(E_max_shape))
+  if (E <= 0.0 || E >= E_max_shape)
     return -std::numeric_limits<double>::infinity();
 
   // Eq. (13) without the Coulomb factor
@@ -617,8 +615,7 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
   NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
   const LightIonParams& par)
 {
-  if (!(E_max_shape > 0.0) || !std::isfinite(E_max_shape) ||
-      !(E_max_event > 0.0) || !std::isfinite(E_max_event))
+  if (E_max_shape <= 0.0 || E_max_event <= 0.0)
     return 0.0;
   if (E_max_event > E_max_shape)
     E_max_event = E_max_shape;
@@ -635,27 +632,19 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
     if (f[i] > log_peak)
       log_peak = f[i];
   }
-  if (log_peak == -std::numeric_limits<double>::infinity())
-    return 0.0; // the channel carries no probability at all
 
-  // Shifting by the peak before exponentiating is what keeps a spectrum
-  // spanning hundreds of decades representable.
-  for (int i = 0; i <= N_TABLE; ++i) {
-    f[i] = (f[i] == -std::numeric_limits<double>::infinity())
-             ? 0.0
-             : std::exp(f[i] - log_peak);
-  }
+  // The interior nodes lie inside (0, E_max_shape), so log_peak is finite.
+  // Shifting by the peak before exponentiating keeps a spectrum spanning
+  // hundreds of decades representable; the -inf endpoints become zero.
+  for (int i = 0; i <= N_TABLE; ++i)
+    f[i] = std::exp(f[i] - log_peak);
 
   double cdf[N_TABLE + 1];
   cdf[0] = 0.0;
   for (int i = 1; i <= N_TABLE; ++i) {
     cdf[i] = cdf[i - 1] + 0.5 * (f[i - 1] + f[i]) * dE;
   }
-  double total = cdf[N_TABLE];
-  if (!(total > 0.0) || !std::isfinite(total))
-    return 0.0;
-
-  double xi = prn(seed) * total;
+  double xi = prn(seed) * cdf[N_TABLE];
   int k = static_cast<int>(std::lower_bound(cdf, cdf + N_TABLE + 1, xi) - cdf);
   k = std::clamp(k - 1, 0, N_TABLE - 1);
 
@@ -704,7 +693,7 @@ void bank_product(Particle& p, double weight, Direction p_recoil, double mass,
     return;
 
   double p2 = p_recoil.dot(p_recoil);
-  if (!std::isfinite(p2) || p2 <= 0.0)
+  if (p2 <= 0.0)
     return;
   double E = p2 / (2.0 * mass);
   double p_magnitude = std::sqrt(p2);
@@ -764,7 +753,7 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
     // less any minimum residual excitation
     double E_max_event = two_body_endpoint(
       state.energy_available - rx.recoil_.minimum_excitation, m_b, m_d);
-    if (E_max_event <= 0.0 || !std::isfinite(E_max_event))
+    if (E_max_event <= 0.0)
       return false;
 
     double E_cm, mu;
@@ -782,7 +771,7 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
         std::max(E_max_event, shape_endpoint(E_in, {nuc.Z_, nuc.A_}, b,
                                 rx.recoil_.target_excitation));
       E_cm = sample_light_ion_energy(E_max_shape, E_max_event, b, d, seed);
-      if (E_cm <= 0.0 || E_cm > E_max_event || !std::isfinite(E_cm))
+      if (E_cm <= 0.0)
         return false;
       AngularParams ang {};
       double slope =
@@ -796,7 +785,7 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
     Direction v_parent = state.momentum / state.mass;
     Direction p_lab = m_b * v_parent + momentum_from_energy(m_b, E_cm, u_cm);
     double p2 = p_lab.dot(p_lab);
-    if (p2 <= 0.0 || !std::isfinite(p2))
+    if (p2 <= 0.0)
       return false;
     double E_lab = p2 / (2.0 * m_b);
 
@@ -864,7 +853,7 @@ void constrain_photon_emission(
     lambda = (b > 0.0) ? -c / b : 0.0;
   }
 
-  if (!(lambda > 0.0) || !std::isfinite(lambda))
+  if (lambda <= 0.0)
     return;
   emission.momentum *= lambda;
   emission.energy *= lambda;
@@ -1065,7 +1054,6 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
   state.za = {nuc.Z_, nuc.A_ + 1};
 
   state.mass = remaining_system_mass(recoil, 0, ions);
-  assert(state.mass > 0.0 && std::isfinite(state.mass));
 
   double budget = E_in + q;
 

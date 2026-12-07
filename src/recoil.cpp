@@ -722,7 +722,7 @@ void bank_product(Particle& p, double weight, Direction p_recoil, double mass,
 //! \param[out] n_sampled Number of constructed ions
 //! \return false if an ion cannot be emitted within the energy budget, in
 //!         which case the caller discards the event
-bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
+bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
   double E_in, Direction u_in, ProductList& ions, EmissionState& state,
   SampledIon* sampled, int& n_sampled)
 {
@@ -897,13 +897,13 @@ PhotonEmission sample_photon_emission(
   return emission;
 }
 
-//! Construct any light ions, then bank the products of an event
+//! Bank the final state of an event, after constructing any light ions
 //!
 //! Either every product of the exit channel is banked or none is. The
 //! residual's identity assumes that a particular set of particles left, so
 //! banking it without one of them would give it a mass, charge, and momentum
 //! inconsistent with its identity.
-void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
+void bank_final_state(Particle& p, const Nuclide& nuc, const Reaction& rx,
   double weight, double E_in, Direction u_in, ProductList& ions,
   EmissionState& state, ParticleType recoil, double budget)
 {
@@ -913,7 +913,7 @@ void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
   if (ions.size > 0 &&
       settings::recoil.light_ion_model == RecoilLightIonModel::statistical) {
     // If the exit channel cannot be completed, bank nothing
-    if (!emit_light_ions(
+    if (!construct_light_ions(
           p, nuc, rx, E_in, u_in, ions, state, sampled, n_sampled))
       return;
   }
@@ -964,8 +964,8 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
   // Residual breakup (Sec. 2.2.2) uses the general construction below. The
   // transported neutron is the first emitted particle, so the ion pair is
-  // state 1, and emit_light_ions() treats the breakup as a two-body emission.
-  // It is constructed only for a single emitted neutron and with the
+  // state 1, and construct_light_ions() treats the breakup as a two-body
+  // emission. It is constructed only for a single emitted neutron and with the
   // statistical light-ion model.
   if (rx.recoil_.two_body_breakup &&
       (yield != 1.0 ||
@@ -1033,7 +1033,7 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
     }
   }
 
-  finish_event(p, nuc, rx, wgt, E_in, u_in, ions, state, recoil, budget);
+  bank_final_state(p, nuc, rx, wgt, E_in, u_in, ions, state, recoil, budget);
 }
 
 void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
@@ -1070,7 +1070,7 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
     return;
   }
 
-  finish_event(p, nuc, rx, weight, E_in, u_in, ions, state, recoil, budget);
+  bank_final_state(p, nuc, rx, weight, E_in, u_in, ions, state, recoil, budget);
 }
 
 } // namespace recoil

@@ -118,10 +118,15 @@ struct ChargedProducts {
   }
 };
 
-//! Fill \p out with the emitted particles of a channel, light ions and all
+//! Write the nuclear numbers of every particle emitted by a channel into \p out
 //!
-//! The complement of ChargedProducts, which keeps only the charged ones. A mass
-//! budget needs every particle that leaves.
+//! Unlike ChargedProducts, which keeps only the charged ions, this includes
+//! the neutrons, since a mass-difference Q value needs every emitted particle.
+//!
+//! \param[in]  e         Exit channel
+//! \param[out] out       Array that receives one entry per emitted particle
+//! \param[in]  capacity  Length of \p out
+//! \return Number of entries written, or -1 if they do not fit in \p out
 int all_products(const ExitChannel& e, NuclearNumbers* out, int capacity)
 {
   const NuclearNumbers kinds[6] = {

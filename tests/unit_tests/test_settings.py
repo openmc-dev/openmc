@@ -265,6 +265,21 @@ def test_execution_control_xml():
     assert restored.execution_control['stop_file'] == 'openmc.stop'
 
 
+def test_execution_control_xml_comments(tmp_path):
+    path = tmp_path / 'settings.xml'
+    path.write_text('''<settings>
+      <run_mode>fixed source</run_mode>
+      <batches>6</batches>
+      <particles>1000</particles>
+      <execution_control>
+        <!-- Walltime limit -->
+        <max_walltime>60</max_walltime>
+      </execution_control>
+    </settings>''')
+    settings = openmc.Settings.from_xml(path)
+    assert settings.execution_control == {'max_walltime': 60.0}
+
+
 @pytest.mark.parametrize('options', [
     {'unknown': 1},
     {'max_walltime': -1},

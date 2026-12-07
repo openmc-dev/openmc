@@ -2834,7 +2834,7 @@ class Settings:
                           'checkpoint_interval': float, 'keep_statepoints': int}
             settings.execution_control = {
                 child.tag: converters.get(child.tag, str)(child.text or '')
-                for child in control}
+                for child in control if isinstance(child.tag, str)}
         settings._sourcepoint_from_xml_element(elem)
         settings._surf_source_read_from_xml_element(elem)
         settings._surf_source_write_from_xml_element(elem)

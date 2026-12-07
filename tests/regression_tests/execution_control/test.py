@@ -112,3 +112,40 @@ def test_tally_trigger(tmp_path, threshold, batch):
         results.append(stats(folder, batch))
     for x, y in zip(*results):
         np.testing.assert_allclose(x, y, rtol=1e-12, atol=0)
+
+
+def test_execution_control_repeated_simulation(tmp_path, monkeypatch):
+    # This test exercises the in-process library, not the MPI launcher.
+    if config['mpi']:
+        pytest.skip('Repeated library simulation tested without MPI')
+    import openmc.lib
+
+    monkeypatch.chdir(tmp_path)
+    model(6, {'stop_file': 'openmc.stop'}).export_to_xml()
+    stop = tmp_path / 'openmc.stop'
+    stop.touch()
+
+    with openmc.lib.run_in_memory():
+        openmc.lib.simulation_init()
+        try:
+            assert openmc.lib.next_batch() == 3
+            assert openmc.lib.is_statepoint_batch()
+        finally:
+            openmc.lib.simulation_finalize()
+        stats(tmp_path, 1)
+        stop.unlink()
+        (tmp_path / 'statepoint.1.h5').unlink()
+
+        openmc.lib.simulation_init()
+        try:
+            assert openmc.lib.next_batch() == 0
+            assert not openmc.lib.is_statepoint_batch()
+            assert not (tmp_path / 'statepoint.1.h5').exists()
+            for _ in openmc.lib.iter_batches():
+                pass
+        finally:
+            openmc.lib.simulation_finalize()
+
+    assert sorted(p.name for p in tmp_path.glob('statepoint.*.h5')) == [
+        'statepoint.6.h5']
+    stats(tmp_path, 6)

@@ -54,6 +54,7 @@ using ExecutionClock = std::chrono::steady_clock;
 ExecutionClock::time_point execution_start;
 double next_checkpoint {0.0};
 bool external_stop {false};
+bool execution_statepoint {false};
 std::deque<std::filesystem::path> completed_statepoints;
 
 bool execution_control_enabled()
@@ -66,6 +67,7 @@ bool execution_control_enabled()
 void initialize_execution_control()
 {
   external_stop = false;
+  execution_statepoint = false;
   completed_statepoints.clear();
   if (!execution_control_enabled())
     return;
@@ -82,10 +84,10 @@ void initialize_execution_control()
 }
 
 // Called after batch statistics and native tally triggers have been updated.
-void check_execution_control()
+bool check_execution_control()
 {
   if (!execution_control_enabled())
-    return;
+    return false;
   const auto& c = settings::execution_control;
   bool checkpoint = false;
   if (mpi::master) {
@@ -116,10 +118,8 @@ void check_execution_control()
   MPI_Bcast(&external_stop, 1, MPI_C_BOOL, 0, mpi::intracomm);
   MPI_Bcast(&checkpoint, 1, MPI_C_BOOL, 0, mpi::intracomm);
 #endif
-  if (external_stop || checkpoint || simulation::satisfy_triggers ||
-      simulation::current_batch >= settings::n_max_batches) {
-    settings::statepoint_batch.insert(simulation::current_batch);
-  }
+  return external_stop || checkpoint || simulation::satisfy_triggers ||
+         simulation::current_batch >= settings::n_max_batches;
 }
 
 // Publish only after the collective writer returns. Never prune before publish.
@@ -454,7 +454,8 @@ bool openmc_is_statepoint_batch()
   if (!simulation::initialized)
     return false;
   else
-    return contains(settings::statepoint_batch, simulation::current_batch);
+    return execution_statepoint ||
+           contains(settings::statepoint_batch, simulation::current_batch);
 }
 
 namespace openmc {
@@ -688,10 +689,11 @@ void finalize_batch()
     settings::statepoint_batch.insert(simulation::current_batch);
   }
 
-  check_execution_control();
+  execution_statepoint = check_execution_control();
   // Write out state point if it's been specified for this batch and is not
   // a CMFD run instance
-  if (contains(settings::statepoint_batch, simulation::current_batch) &&
+  if ((execution_statepoint ||
+        contains(settings::statepoint_batch, simulation::current_batch)) &&
       !settings::cmfd_run) {
     if (execution_control_enabled()) {
       write_execution_statepoint();

@@ -1797,8 +1797,13 @@ extern "C" int openmc_cell_get_id(int32_t index, int32_t* id)
 extern "C" int openmc_cell_set_id(int32_t index, int32_t id)
 {
   if (index >= 0 && index < model::cells.size()) {
-    model::cells[index]->set_id(id);
-    return 0;
+    try {
+      model::cells[index]->set_id(id);
+      return 0;
+    } catch (std::exception& e) {
+      set_errmsg(e.what());
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
   } else {
     set_errmsg("Index in cells array is out of bounds.");
     return OPENMC_E_OUT_OF_BOUNDS;

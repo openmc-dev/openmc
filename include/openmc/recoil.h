@@ -87,7 +87,7 @@ constexpr NuclearNumbers operator-(NuclearNumbers lhs, NuclearNumbers rhs)
 //! @{
 //==============================================================================
 
-//! Nuclear rest mass of a nuclide or light ion in [eV]
+//! Nuclear rest mass of a nuclide or light ion in [eV/c^2]
 //!
 //! \return zero when the mass is not tabulated. Mass-derived Q values require
 //!         tabulated masses and must fail when one is unavailable.
@@ -152,8 +152,8 @@ double residual_excitation(double u, double e_cm, double m_b, double m_d);
 //!
 //! \param[in] budget       Total laboratory kinetic-energy budget in [eV]
 //! \param[in] energy_emitted  Kinetic energy assigned to products [eV]
-//! \param[in] momentum     Momentum of the remaining system in [eV]
-//! \param[in] mass         Rest mass of the remaining system in [eV]
+//! \param[in] momentum     Momentum of the remaining system in [eV/c]
+//! \param[in] mass         Rest mass of the remaining system in [eV/c^2]
 double remaining_internal_energy(
   double budget, double energy_emitted, Direction momentum, double mass);
 
@@ -225,7 +225,7 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
 //! transport.
 void initialize_reaction(const Nuclide& nuc, Reaction& rx);
 
-//! Nuclear rest mass of a particle in [eV]
+//! Nuclear rest mass of a particle in [eV/c^2]
 //!
 //! Returns zero for photons and the free-particle mass for electrons. Nuclear
 //! identities use \ref nuclear_mass_ev and fall back to \f$A\f$ atomic mass

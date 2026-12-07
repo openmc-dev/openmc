@@ -61,8 +61,8 @@ constexpr NuclearNumbers NEUTRON_NUMBERS {0, 1};
 constexpr int MAX_BUDGET_TRIES = 1000;
 
 //==============================================================================
-// Momentum helpers. Masses and energies are in eV and momenta in eV with c = 1,
-// so that p = sqrt(2 m E) for a massive particle and p = E for a photon.
+// Momentum helpers. Energies are in eV, masses in eV/c^2, and momenta in eV/c,
+// so that p = sqrt(2 m E) for a massive particle and p = E/c for a photon.
 //==============================================================================
 
 Direction momentum_from_energy(double mass, double E, Direction u)
@@ -198,8 +198,8 @@ double kalbach_separation_energy(
 //! particle removes its momentum and its share of the internal energy, so the
 //! sum of the modeled kinetic energies can never exceed the budget.
 struct EmissionState {
-  Direction momentum {};         //!< lab momentum of undecayed system [eV]
-  double mass {0.0};             //!< mass of undecayed system [eV]
+  Direction momentum {};         //!< lab momentum of undecayed system [eV/c]
+  double mass {0.0};             //!< mass of undecayed system [eV/c^2]
   double energy_available {0.0}; //!< rest-frame kinetic energy [eV]
   double energy_emitted {0.0};   //!< lab kinetic energy given to products [eV]
   NuclearNumbers za {};          //!< identity of undecayed system
@@ -798,8 +798,8 @@ struct PhotonEmission {
 //! separately. See the recoil methods documentation for the full rationale.
 //!
 //! \param[in,out] emission    Total photon momentum and energy, scaled in place
-//! \param[in] p_in        Momentum carried into the reaction in [eV]
-//! \param[in] mass        Mass of the recoiling compound nucleus in [eV]
+//! \param[in] p_in        Momentum carried into the reaction in [eV/c]
+//! \param[in] mass        Mass of the recoiling compound nucleus in [eV/c^2]
 //! \param[in] budget      Energy available to the exit channel in [eV]
 void constrain_photon_emission(
   PhotonEmission& emission, Direction p_in, double mass, double budget)

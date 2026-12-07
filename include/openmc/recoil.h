@@ -18,22 +18,26 @@ namespace openmc {
 //! Recoil (primary knock-on atom) production
 //!
 //! When \ref settings::recoil_production is enabled, each continuous-energy
-//! neutron collision creates secondary particles describing the recoil nucleus
-//! and, optionally, the light ions that the reaction emits. These particles
-//! are scored by ParticleProductionFilter and are not transported.
+//! neutron collision creates secondary particles describing the residual
+//! nucleus and, optionally, the light ions that the reaction emits. These
+//! particles are scored by ParticleProductionFilter and are not transported.
 //!
-//! Every model here is built on the same nonrelativistic momentum balance,
+//! The residual momentum follows from momentum conservation once every other
+//! emitted particle is known (Eqs. 1 and 2),
 //!
-//! \f[ \mathbf{p}_R = \mathbf{p}_{n,\text{in}} + \mathbf{p}_{T,\text{in}}
-//!                  - \sum_i \mathbf{p}_i, \qquad
-//!     E_R = \frac{|\mathbf{p}_R|^2}{2 M_R}, \f]
+//! \f[ \mathbf{p}_R = \mathbf{p}_\text{in} - \sum_i \mathbf{p}_i, \qquad
+//!     E_R = \frac{|\mathbf{p}_R|^2}{2 M_R}. \f]
 //!
-//! where the sum runs over every emitted particle. Products that OpenMC
-//! samples from evaluated data (the outgoing neutron, capture photons) are used
-//! exactly as sampled; products for which the library carries no distribution
-//! (light charged particles, additional neutrons of a multiplicity > 1 channel)
-//! are modeled subject to the event's remaining energy budget so that
-//! \f$\sum_i E_i + E_R \le E_\text{in} + Q\f$ holds by construction.
+//! The transported neutron is used exactly as sampled. Additional neutrons and
+//! capture photons are sampled from evaluated distributions, and light ions,
+//! which have no distribution in the processed data, are constructed. All are
+//! subject to the event energy budget, which keeps the internal energy
+//! \f$U_i\f$ of Eq. (3) nonnegative.
+//!
+//! Equation, section, and table numbers in recoil.h and recoil.cpp refer to
+//! P. K. Romano and E. E. Peterson, "Direct nuclear recoil and light-ion
+//! production in OpenMC," arXiv:XXXX.XXXXX (2026). See also the recoil section
+//! of the theory and methods documentation.
 //==============================================================================
 
 namespace recoil {
@@ -72,11 +76,11 @@ constexpr NuclearNumbers operator-(NuclearNumbers lhs, NuclearNumbers rhs)
 }
 
 //==============================================================================
-//! \name Kinematic contract
+//! \name Shared kinematic relations
 //!
-//! Every energy budget, endpoint and excitation in this file comes from these
-//! shared expressions, so that all reaction families agree about what "the
-//! energy available to this channel" means.
+//! Every energy budget, endpoint, and internal energy in the recoil models
+//! comes from these expressions, so that all reaction types use the same
+//! definition of the energy available to a channel (Sec. 2.1).
 //!
 //! Masses are **nuclear**, obtained from the atomic mass as
 //! \f$M_\text{nuc}(Z,A) = M_\text{atom}(Z,A) - Z m_e\f$ with the five light
@@ -102,70 +106,97 @@ double nuclear_mass_ev(NuclearNumbers za);
 //! identically, so working in excesses of order 1e7 eV recovers five digits.
 double mass_excess_ev(NuclearNumbers za);
 
-//! Ground-state mass budget of an exit channel in [eV]
+//! Mass-derived Q value of an exit channel in [eV]
 //!
-//! \f[ Q_M = \left[M_T + m_n - M_D - \sum_j m_j\right] c^2 \f]
+//! \f[ Q = \left[M_T + m_n - M_R - \sum_j m_j\right] c^2 , \f]
 //!
-//! where the daughter \f$D\f$ is whatever the emitted particles leave behind.
-//! This is the rest-mass energy release, which is what an event budget needs.
-//! It is *not* what ENDF MF=3 \c QI holds for a continuum, level-range or
-//! summation channel, where \c QI is a threshold-setting value that can lie
-//! below \f$Q_M\f$.
+//! where the residual \f$R\f$ is what remains after the emitted particles
+//! \f$j\f$ leave. This is the ground-state rest-mass energy release, which
+//! OpenMC uses when the evaluated mass-difference Q value \f$Q_M\f$ is absent
+//! (Sec. 2.1.1). It differs from the ENDF reaction Q value \f$Q_I\f$ of a
+//! continuum or summed reaction, which sets the reaction threshold and can lie
+//! below the mass-derived value.
 //!
-//! \param[in] target     Charge and mass number of the target
+//! \param[in] target   Charge and mass number of the target
 //! \param[in] emitted  Charge and mass number of each emitted particle
-//! \return Ground-state mass difference, or no value if a required mass is
-//!         missing or the channel leaves an impossible daughter
+//! \return Mass-derived Q value, or no value if a required mass is missing or
+//!         the channel leaves an impossible residual
 std::optional<double> mass_difference_q(
   NuclearNumbers target, span<const NuclearNumbers> emitted);
 
-//! Energy available in the final system's rest frame in [eV]
+//! Initial internal energy \f$U_0\f$ in [eV] (Eq. 4)
 //!
-//! \f[ U_0 = E_\text{in} + Q
-//!       - \frac{|\mathbf p_n|^2}{2M_\text{final}} \f]
+//! \f[ U_0 = E_\text{in} + Q - \frac{|\mathbf p_\text{in}|^2}{2M_0} \f]
 //!
-//! \f$M_\text{final}\f$ is the additive ground-state nuclear mass of all final
-//! products. Q and excitation are energy releases; their \f$1/c^2\f$
-//! contributions to inertia are neglected in this nonrelativistic model.
+//! \f$M_0\f$ is the sum of the ground-state nuclear masses of all final
+//! products; the rest-mass difference between the initial and final particles
+//! enters through \f$Q\f$.
+//!
+//! \param[in] E_in     Incident neutron energy in [eV]
+//! \param[in] m_final  Mass \f$M_0\f$ in [eV/c^2]
+//! \param[in] q        Q value in [eV]
 double final_state_internal_energy(double E_in, double m_final, double q);
 
-//! Largest center-of-mass energy ion \p m_b can take from internal energy \p u
+//! Largest center-of-mass energy of an ion emitted from internal energy \p u
 //!
-//! \f[ E_{b,\max} = u\,\frac{M_D}{m_b + M_D} \f]
+//! \f[ E_{\max}^\text{cm} = U_i\,\frac{M_{i+1}}{m_{i+1} + M_{i+1}} \f]
+//!
+//! from Eq. (6), where the emitting state \f$i\f$ splits into the ion
+//! \f$i+1\f$ and the remaining state \f$i+1\f$.
+//!
+//! \param[in] u    Internal energy \f$U_i\f$ of the emitting state in [eV]
+//! \param[in] m_b  Mass \f$m_{i+1}\f$ of the emitted ion in [eV/c^2]
+//! \param[in] m_d  Mass \f$M_{i+1}\f$ of the remaining state in [eV/c^2]
 double two_body_endpoint(double u, double m_b, double m_d);
 
-//! Internal energy left in the daughter after a two-body emission in [eV]
+//! Internal energy \f$U_{i+1}\f$ left after a two-body emission in [eV]
 //!
-//! \f[ E_x = u - E_b^\text{cm}\left(1 + \frac{m_b}{M_D}\right) \f]
+//! \f[ U_{i+1} = U_i - E_{i+1}^\text{cm}
+//!               \left(1 + \frac{m_{i+1}}{M_{i+1}}\right) \f]
 //!
-//! Negative only if \p e_cm exceeded two_body_endpoint(), which every caller
-//! should assert rather than clamp.
-double residual_excitation(double u, double e_cm, double m_b, double m_d);
+//! from Eq. (7). The result is negative only if \p e_cm exceeds
+//! two_body_endpoint(), apart from roundoff.
+//!
+//! \param[in] u     Internal energy \f$U_i\f$ of the emitting state in [eV]
+//! \param[in] e_cm  Center-of-mass energy of the emitted ion in [eV]
+//! \param[in] m_b   Mass \f$m_{i+1}\f$ of the emitted ion in [eV/c^2]
+//! \param[in] m_d   Mass \f$M_{i+1}\f$ of the remaining state in [eV/c^2]
+double internal_energy_after_emission(
+  double u, double e_cm, double m_b, double m_d);
 
-//! Internal energy left in a system with laboratory momentum \p momentum
+//! Internal energy \f$U_i\f$ of the system that remains in [eV] (Eq. 3)
 //!
-//! \f[ U = B - K_\text{emitted} - \frac{|\mathbf{P}|^2}{2M} \f]
+//! \f[ U_i = E_\text{in} + Q - \sum_{j=1}^{i} E_j
+//!           - \frac{|\mathbf P_i|^2}{2M_i} \f]
 //!
-//! The translational term is the minimum kinetic energy the remaining mass
-//! must retain. A negative result therefore identifies an impossible partial
-//! or completed event.
+//! The last term is the kinetic energy of the remaining system's
+//! center-of-mass motion, which it must retain. A negative result therefore
+//! identifies an impossible partial or completed event.
 //!
-//! \param[in] budget       Total laboratory kinetic-energy budget in [eV]
-//! \param[in] energy_emitted  Kinetic energy assigned to products [eV]
-//! \param[in] momentum     Momentum of the remaining system in [eV/c]
-//! \param[in] mass         Rest mass of the remaining system in [eV/c^2]
+//! \param[in] budget          Laboratory energy budget \f$E_\text{in} + Q\f$
+//!                            in [eV]
+//! \param[in] energy_emitted  Laboratory kinetic energy \f$\sum_j E_j\f$ of the
+//!                            emitted products in [eV]
+//! \param[in] momentum        Momentum \f$\mathbf P_i\f$ of the remaining
+//!                            system in [eV/c]
+//! \param[in] mass            Mass \f$M_i\f$ of the remaining system in
+//!                            [eV/c^2]
 double remaining_internal_energy(
   double budget, double energy_emitted, Direction momentum, double mass);
 
-//! Endpoint of the channel that emits \p ion alone from \p target, in [eV]
+//! Shape endpoint \f$E_{\max}^\text{shape}\f$ of a light-ion spectrum in [eV]
 //!
-//! Sets the shape of the modeled spectrum: the \f$(1-E/E_\text{max})^\nu\f$
-//! factor is the level density of the daughter that ion would leave if nothing
-//! else were emitted. Built from masses and the entrance CM energy, never from
-//! an evaluated Q, because the MT one would reach for is often a level range.
+//! The largest center-of-mass energy \p ion could have if it were the only
+//! particle emitted from \p target and the daughter were left in its ground
+//! state: Eq. (6) for that single-ion channel, with a Q value from ground-state
+//! masses plus the target excitation (Sec. 2.3.1). It depends only on the
+//! incident energy, the target, and the ion species.
 //!
-//! \return zero if a required mass is missing
-//! \param[in] target_excitation Target excitation above ground [eV]
+//! \param[in] E_in               Incident neutron energy in [eV]
+//! \param[in] target             Charge and mass number of the target
+//! \param[in] ion                Charge and mass number of the emitted ion
+//! \param[in] target_excitation  Target excitation \f$E_T^*\f$ in [eV]
+//! \return Shape endpoint, or zero if a required mass is missing
 double shape_endpoint(double E_in, NuclearNumbers target, NuclearNumbers ion,
   double target_excitation = 0.0);
 
@@ -173,10 +204,11 @@ double shape_endpoint(double E_in, NuclearNumbers target, NuclearNumbers ion,
 
 //! Recoil products following an elastic scattering event
 //!
-//! The recoil secondary particle contains the neutron momentum transfer and
-//! its associated target-rest-frame kinetic energy. It is not the target's
-//! final laboratory kinetic energy or its signed laboratory kinetic-energy
-//! change.
+//! The recoiling target receives the momentum transfer
+//! \f$\mathbf q = \mathbf p_\text{in} - \mathbf p_\text{out}\f$ and the energy
+//! \f$|\mathbf q|^2/2M_T\f$ of Eq. (10), which is the final energy of a target
+//! initially at rest. When target motion was sampled, this differs from the
+//! moving target's final laboratory energy (Sec. 2.2.1).
 //!
 //! \param[in,out] p        Colliding neutron, after the outgoing state is set
 //! \param[in] nuc          Target nuclide
@@ -191,8 +223,9 @@ void from_elastic(Particle& p, const Nuclide& nuc, double E_in, Direction u_in,
 //!
 //! The sampled outgoing neutron is used exactly as transported. Additional
 //! neutrons required by the reaction multiplicity are sampled independently
-//! from the same evaluated distribution, and light charged particles in the
-//! exit channel are modeled, both within the event's energy budget.
+//! from the same evaluated distribution (Sec. 2.2.4), light ions are
+//! constructed, and a residual that breaks up is treated as a two-body decay
+//! (Sec. 2.2.2), all within the event's energy budget.
 //!
 //! \param[in,out] p    Colliding neutron, after the outgoing state is set
 //! \param[in] nuc      Target nuclide
@@ -209,6 +242,9 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
 //! Recoil products following a disappearance (absorption) reaction
 //!
+//! Radiative capture uses sampled photons scaled to close the energy balance
+//! (Sec. 2.2.5); other absorption reactions construct their light ions.
+//!
 //! \param[in,out] p    Colliding neutron
 //! \param[in] nuc      Target nuclide
 //! \param[in] rx       Reaction that was sampled
@@ -220,7 +256,7 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
 //! Initialize the data needed to produce recoil products for one reaction
 //!
-//! This validates the exit channel and chooses its energy-release value while
+//! This validates the exit channel and selects its Q value (Sec. 2.1.1) while
 //! nuclear data are loaded so those operations are not repeated during
 //! transport.
 void initialize_reaction(const Nuclide& nuc, Reaction& rx);
@@ -235,36 +271,37 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx);
 //! directly and fail if it returns zero.
 double particle_mass_ev(ParticleType type);
 
-//! Fitted constants of the light-ion spectrum
+//! Fitted coefficients of the light-ion energy distribution (Table 1)
 struct LightIonParams {
-  double r0 {1.4316396961335198}; //!< effective barrier radius in [fm]
-  double g {0.45709435780153407}; //!< scales the WKB barrier exponent
-  double nu {
-    1.12661746211371}; //!< endpoint exponent of the level-density factor
+  double r0 {1.4316396961335198}; //!< radius coefficient [fm], Eq. (15)
+  double g {0.45709435780153407}; //!< Coulomb exponent scale, Eq. (16)
+  double nu {1.12661746211371};   //!< remaining-energy exponent, Eq. (13)
 };
 
-//! Center-of-mass kinetic energy of a light ion emitted from an excited system
+//! Sample the center-of-mass energy of an emitted light ion
 //!
-//! Samples the empirical evaporation spectrum described in
-//! \ref light_ion_log_pdf() by inverting a fixed-grid cumulative distribution
-//! constructed in log space.
+//! Evaluates light_ion_log_pdf() on a fixed 64-interval grid over
+//! \f$[0, E_{\max}^\text{event}]\f$, forms the cumulative distribution, and
+//! inverts it (Sec. 2.3.1).
 //!
-//! \param[in] E_max     Endpoint that sets the spectrum shape in [eV], namely
-//!                      the kinematic maximum of the channel that emits this
-//!                      ion alone
-//! \param[in] E_limit   Largest energy this event can afford in [eV]; the
-//!                      spectrum is sampled truncated to [0, E_limit]
-//! \param[in] emitted   Charge and mass number of the emitted ion
-//! \param[in] daughter  Charge and mass number of the daughter nucleus
-//! \param[in] seed      Pseudorandom number seed pointer
-//! \param[in] par       Light-ion spectrum parameters
-double sample_light_ion_energy(double E_max, double E_limit,
+//! \param[in] E_max_shape  Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV];
+//!                         see shape_endpoint()
+//! \param[in] E_max_event  Largest energy \f$E_{\max}^\text{event}\f$ available
+//!                         to the ion in this event in [eV]; the spectrum is
+//!                         truncated at this energy and renormalized
+//! \param[in] emitted      Charge and mass number of the emitted ion
+//! \param[in] daughter     Charge and mass number of the daughter nucleus
+//! \param[in] seed         Pseudorandom number seed pointer
+//! \param[in] par          Light-ion spectrum parameters
+double sample_light_ion_energy(double E_max_shape, double E_max_event,
   NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
   const LightIonParams& par = {});
 
-//! Kalbach-Mann slope parameter \f$a\f$ from the 1988 systematics
+//! Kalbach-Mann slope parameter \f$a_\text{K88}\f$ from the 1988 systematics
 //!
-//! Used by transport and by exact-code-path validation of the angular model.
+//! Computed from the entrance- and exit-channel energies and liquid-drop
+//! separation energies of C. Kalbach, Phys. Rev. C 37, 2350 (1988). OpenMC
+//! multiplies it by the fitted coefficient \f$s_a\f$ (Sec. 2.3.1).
 //!
 //! \param[in] E_in     Incident neutron energy in [eV]
 //! \param[in] E_cm     Emitted particle center-of-mass energy in [eV]
@@ -273,82 +310,76 @@ double sample_light_ion_energy(double E_max, double E_limit,
 double kalbach_slope(
   double E_in, double E_cm, NuclearNumbers emitted, NuclearNumbers target);
 
-//! Sample \f$f(\mu) \propto \cosh(a\mu) + r\sinh(a\mu)\f$ by exact inversion
+//! Sample \f$f(\mu) \propto \cosh(a\mu) + r\sinh(a\mu)\f$ (Eq. 17) exactly
 //!
 //! \param[in] slope  Kalbach slope \f$a\f$
 //! \param[in] r      Pre-equilibrium fraction, in [0, 1]
 //! \param[in] seed   Pseudorandom number seed pointer
 double sample_kalbach_mu(double slope, double r, uint64_t* seed);
 
-//! Natural logarithm of the unnormalized light-ion emission spectrum
+//! Natural logarithm of the unnormalized light-ion energy distribution
 //!
-//! \f[ P(E) \propto E\, T_C(E) \left(1 - E/E_\text{max}\right)^{\nu}, \qquad
-//!     T_C(E) = \left[1 + e^{2\pi g (\eta(E) - \eta(V_C))}\right]^{-1}, \f]
+//! The surrogate of Eq. (13),
 //!
-//! which is evaluated as
+//! \f[ f(E) \propto E\,T_C(E)
+//!     \left(1 - \frac{E}{E_{\max}^\text{shape}}\right)^{\nu} , \f]
 //!
-//! \f[ \ln P(E) = \ln E - \ln\!\left(1 + e^{2\pi g[\eta(E)-\eta(V_C)]}\right)
-//!     + \nu \ln\!\left(1 - E/E_\text{max}\right). \f]
+//! with the Coulomb factor of Eq. (16),
 //!
-//! with the Sommerfeld parameter and Coulomb barrier
+//! \f[ T_C(E) = \left\{1 + \exp\bigl(2\pi g\,[\eta(E) - \eta(V_C)]\bigr)
+//!     \right\}^{-1} , \f]
 //!
-//! \f[ \eta(E) = \frac{Z_b Z_d}{137.036}
-//!                  \sqrt{\frac{m_\mathrm{red} c^2}{2E}}, \qquad
-//!     V_C = \frac{\alpha\hbar c\, Z_b Z_d}
-//!                {r_0 (A_b^{1/3} + A_d^{1/3})}. \f]
+//! the Sommerfeld parameter of Eq. (14), and the barrier of Eq. (15),
 //!
-//! The factor \f$E\,T_C(E)\f$ stands in for the inverse-reaction cross section
-//! of a Weisskopf-Ewing evaporation spectrum and
-//! \f$(1-E/E_\text{max})^{\nu}\f$ for the level density of the recoil, with
-//! \f$\nu = n - 2\f$ for an \f$n\f$-exciton state.
+//! \f[ \eta(E) = \alpha Z_b Z_D \sqrt{\frac{m_\text{red} c^2}{2E}} , \qquad
+//!     V_C = \frac{\alpha\hbar c\, Z_b Z_D}{r_0 (A_b^{1/3} + A_D^{1/3})} . \f]
 //!
-//! The transmission is a WKB Coulomb penetrability normalized so that
-//! \f$T_C = 1/2\f$ at the barrier top. Because \f$\eta \propto E^{-1/2}\f$ the
-//! decay constant itself grows as \f$E\f$ falls, which is the widening of the
-//! barrier at lower energy; a transmission with a fixed diffuseness falls at
-//! one rate everywhere and cannot reproduce it. The effective radius
-//! \f$r_0\f$, the WKB strength \f$g\f$ and the exponent \f$\nu\f$ are
-//! fitted against evaluated ENDF MF=6 charged-particle spectra rather than
-//! derived from an optical model; see the recoil section of the user
-//! documentation.
+//! \f$T_C\f$ is a WKB-inspired empirical factor that equals one half at the
+//! barrier and suppresses emission below it; for a neutral particle,
+//! \f$T_C = 1\f$. The coefficients \f$r_0\f$, \f$g\f$, and \f$\nu\f$ are fitted
+//! to evaluated charged-particle spectra (Sec. 2.3.2).
 //!
-//! \note The logarithm of the transmission is evaluated in an overflow-safe
-//!       form, without an artificial bound on the exponent. This preserves
-//!       relative probabilities far below the barrier even when the direct
-//!       density underflows.
+//! The logarithm is returned because the spectrum far below the barrier spans
+//! hundreds of decades and would underflow. \f$\ln T_C\f$ is evaluated without
+//! overflow and without an artificial bound on the exponent.
 //!
-//! The logarithmic form is used because the sub-barrier spectrum spans
-//! hundreds of decades. It returns \f$-\infty\f$ outside
-//! \f$(0,E_\text{max})\f$.
-double light_ion_log_pdf(double E, double E_max, NuclearNumbers emitted,
+//! \param[in] E            Center-of-mass ion energy in [eV]
+//! \param[in] E_max_shape  Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV]
+//! \param[in] emitted      Charge and mass number of the emitted ion
+//! \param[in] daughter     Charge and mass number of the daughter nucleus
+//! \param[in] par          Light-ion spectrum parameters
+//! \return \f$\ln f(E)\f$ up to an additive constant, or \f$-\infty\f$ outside
+//!         \f$(0, E_{\max}^\text{shape})\f$
+double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par = {});
 
-//! Fitted constants of the light-ion angular distribution
+//! Fitted coefficients of the light-ion angular distribution (Table 1)
 //!
-//! These constants define the logistic pre-equilibrium fraction used for
-//! continuum channels. Named levels are sampled isotropically in the center of
-//! mass. See the recoil methods documentation for the fitting basis and
-//! expected differences from evaluated MF=6 data.
+//! \f$c_0\f$ to \f$c_4\f$ define the pre-equilibrium fraction \f$r\f$ of
+//! Eq. (18), and slope_scale is \f$s_a\f$, which multiplies the Kalbach slope
+//! in Eq. (17). Named levels and other two-body channels are sampled
+//! isotropically instead (Sec. 2.2.3).
 struct AngularParams {
   double c0 {-8.42909};         //!< constant
-  double c1 {4.89255};          //!< coefficient of E/E_max_shape
+  double c1 {4.89255};          //!< coefficient of x = E/E_max_shape
   double c2 {9.85086};          //!< coefficient of log(1 + E_in / 10 MeV)
   double c3 {-7.85305};         //!< coefficient of A_D^(-1/3)
   double c4 {5.69894};          //!< coefficient of the daughter neutron excess
-  double slope_scale {0.99102}; //!< multiplies the Kalbach 1988 slope
+  double slope_scale {0.99102}; //!< s_a, multiplies the Kalbach 1988 slope
 };
 
-//! Pre-equilibrium fraction \f$r\f$ of the Kalbach angular distribution
+//! Pre-equilibrium fraction \f$r\f$ of the Kalbach-Mann distribution (Eq. 18)
 //!
-//! \f[ r = \left[1 + e^{-u}\right]^{-1}, \qquad
-//!     u = c_0 + c_1\frac{E}{E_{\max,\text{shape}}}
-//!         + c_2\ln\!\left(1 + \frac{E_\text{in}}{10\,\text{MeV}}\right)
-//!         + c_3 A_D^{-1/3} + c_4\frac{N_D - Z_D}{A_D}. \f]
+//! \f[ \ln\frac{r}{1-r} = c_0 + c_1 x
+//!       + c_2\ln\!\left(1 + \frac{E_\text{in}}{E_0}\right)
+//!       + c_3 A_D^{-1/3} + c_4\frac{N_D - Z_D}{A_D} , \f]
+//!
+//! where \f$x = E/E_{\max}^\text{shape}\f$ and \f$E_0 = 10\f$ MeV.
 //!
 //! \param[in] E_cm          Emitted ion center-of-mass energy in [eV]
-//! \param[in] E_max_shape   Shape endpoint of the ground-state channel in [eV]
+//! \param[in] E_max_shape   Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV]
 //! \param[in] E_in          Incident neutron energy in [eV]
-//! \param[in] daughter      Charge and mass number of the recoil nucleus
+//! \param[in] daughter      Charge and mass number of the daughter nucleus
 //! \param[in] par           Calibration parameters
 double kalbach_precompound_fraction(double E_cm, double E_max_shape,
   double E_in, NuclearNumbers daughter, const AngularParams& par = {});

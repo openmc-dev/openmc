@@ -104,7 +104,8 @@ TEST_CASE("Two-body endpoints reproduce thermal reaction product energies")
     CHECK(e_max == Approx(c.e_ion).margin(1.0e3));
     CHECK(recoil::shape_endpoint(E_thermal, c.target, c.ion) ==
           Approx(e_max).epsilon(1.0e-12));
-    CHECK(std::abs(recoil::residual_excitation(u, e_max, m_b, m_d)) < 1.0e-6);
+    CHECK(std::abs(recoil::internal_energy_after_emission(u, e_max, m_b, m_d)) <
+          1.0e-6);
   }
 
   // Target excitation raises the endpoint by the ion's share of it

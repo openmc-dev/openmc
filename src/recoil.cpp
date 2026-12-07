@@ -19,7 +19,6 @@
 #include "openmc/random_lcg.h"
 #include "openmc/reaction.h"
 #include "openmc/settings.h"
-#include "openmc/string_utils.h"
 
 namespace openmc {
 namespace recoil {
@@ -27,11 +26,11 @@ namespace recoil {
 namespace {
 
 //==============================================================================
-// Tunable constants of the light-ion emission model
+// Constants
 //
-// The authoritative calibration is stored in the defaults of LightIonParams
-// and AngularParams. Parameterized overloads allow validation to exercise the
-// same formulas as transport.
+// Equation, section, and table numbers in this file refer to the manuscript
+// cited in recoil.h. The fitted coefficients of the light-ion model are the
+// defaults of LightIonParams and AngularParams in recoil.h.
 //==============================================================================
 
 //! Conversion from angstroms to femtometers
@@ -43,16 +42,23 @@ constexpr double ANGSTROM_TO_FM = 1.0e5;
 constexpr double COULOMB_EV_FM =
   PLANCK_C * ANGSTROM_TO_FM / (2.0 * PI * FINE_STRUCTURE);
 
-//! Points in the tabulated cumulative the light-ion sampler inverts
+//! Number of intervals in the cumulative distribution that the light-ion
+//! sampler tabulates and inverts (Sec. 2.3.1)
 //!
-//! Sixty-four intervals put the sampled mean within 0.1% of the analytic one
-//! over the validation cases while keeping the work per sample fixed.
+//! Sixty-four intervals reproduce the finely resolved model distribution within
+//! 0.009 in cumulative probability (Sec. 2.3.2) while keeping the work per
+//! sample fixed.
 constexpr int N_TABLE = 64;
+
+//! Incident-energy scale \f$E_0\f$ of the pre-equilibrium fraction, Eq. (18),
+//! in [eV]
+constexpr double PRECOMPOUND_ENERGY_SCALE = 10.0e6;
 
 //! Nuclear numbers of a neutron
 constexpr NuclearNumbers NEUTRON_NUMBERS {0, 1};
 
-//! Maximum attempts to resample a modeled product inside the energy budget
+//! Maximum attempts to sample an additional neutron within the energy budget
+//! (Sec. 2.2.4)
 //!
 //! Evaluated inclusive neutron spectra can put appreciable probability in the
 //! part of the marginal that is infeasible after another neutron has already
@@ -81,6 +87,8 @@ Direction neutron_momentum(double E, Direction u)
 // Exit-channel bookkeeping
 //==============================================================================
 
+//! Particle type of a nuclide or light ion, using the neutron and proton types
+//! for A = 1
 ParticleType ion_type(NuclearNumbers za)
 {
   if (za.Z == 0 && za.A == 1)
@@ -90,7 +98,7 @@ ParticleType ion_type(NuclearNumbers za)
   return ParticleType {za.Z, za.A, 0};
 }
 
-//! Push the charged ions of an exit channel onto a fixed-capacity list
+//! Light ions emitted in an exit channel, stored in a fixed-capacity list
 struct ChargedProducts {
   static constexpr int MAX = 8;
   NuclearNumbers za[MAX];
@@ -148,29 +156,31 @@ int all_products(const ExitChannel& e, NuclearNumbers* out, int capacity)
 // Kalbach-Mann angular distribution
 //
 // The emitted ion direction uses the same functional form as evaluated MF=6
-// LANG=2 data,
+// LANG=2 data, Eq. (17),
 //
 //     f(mu) = a/(2 sinh a) [cosh(a mu) + r sinh(a mu)],
 //
-// with the slope a from Kalbach's 1988 systematics scaled by AngularParams and
-// the pre-equilibrium fraction r given by the fitted logistic model in
-// kalbach_precompound_fraction().
+// with the slope a = s_a a_K88 from Kalbach's 1988 systematics and the
+// pre-equilibrium fraction r from the fitted logistic model of Eq. (18) in
+// kalbach_precompound_fraction() (Sec. 2.3.1).
 //==============================================================================
 
-//! Kalbach's semi-empirical separation energy in [MeV]
+//! Kalbach's liquid-drop separation energy in [MeV]
 //!
-//! The liquid-drop coefficients and emitted-particle binding correction are
-//! from C. Kalbach, Phys. Rev. C 37, 2350 (1988),
+//! Energy needed to separate \p emitted from \p compound, leaving \p residual.
+//! For the entrance channel, the emitted particle is the neutron and the
+//! residual is the target. The liquid-drop coefficients and emitted-particle
+//! binding correction are from C. Kalbach, Phys. Rev. C 37, 2350 (1988),
 //! https://doi.org/10.1103/PhysRevC.37.2350.
 double kalbach_separation_energy(
-  NuclearNumbers compound, NuclearNumbers daughter, NuclearNumbers emitted)
+  NuclearNumbers compound, NuclearNumbers residual, NuclearNumbers emitted)
 {
   double A_c = compound.A;
   double Z_c = compound.Z;
   double N_c = compound.A - compound.Z;
-  double A_a = daughter.A;
-  double Z_a = daughter.Z;
-  double N_a = daughter.A - daughter.Z;
+  double A_r = residual.A;
+  double Z_r = residual.Z;
+  double N_r = residual.A - residual.Z;
 
   // Binding energy of the emitted particle from the CODATA bare-particle
   // masses in atomic_mass.h, converted to MeV.
@@ -182,42 +192,45 @@ double kalbach_separation_energy(
           AMU_EV / 1.0e6
       : 0.0;
 
-  return 15.68 * (A_c - A_a) -
+  return 15.68 * (A_c - A_r) -
          28.07 *
-           ((N_c - Z_c) * (N_c - Z_c) / A_c - (N_a - Z_a) * (N_a - Z_a) / A_a) -
-         18.56 * (std::pow(A_c, 2.0 / 3.0) - std::pow(A_a, 2.0 / 3.0)) +
+           ((N_c - Z_c) * (N_c - Z_c) / A_c - (N_r - Z_r) * (N_r - Z_r) / A_r) -
+         18.56 * (std::pow(A_c, 2.0 / 3.0) - std::pow(A_r, 2.0 / 3.0)) +
          33.22 * ((N_c - Z_c) * (N_c - Z_c) / std::pow(A_c, 4.0 / 3.0) -
-                   (N_a - Z_a) * (N_a - Z_a) / std::pow(A_a, 4.0 / 3.0)) -
-         0.717 * (Z_c * Z_c / std::cbrt(A_c) - Z_a * Z_a / std::cbrt(A_a)) +
-         1.211 * (Z_c * Z_c / A_c - Z_a * Z_a / A_a) - binding_energy;
+                   (N_r - Z_r) * (N_r - Z_r) / std::pow(A_r, 4.0 / 3.0)) -
+         0.717 * (Z_c * Z_c / std::cbrt(A_c) - Z_r * Z_r / std::cbrt(A_r)) +
+         1.211 * (Z_c * Z_c / A_c - Z_r * Z_r / A_r) - binding_energy;
 }
 
 //==============================================================================
 // Emission bookkeeping for one collision
 //==============================================================================
 
-//! Running state of a reaction's product accounting
+//! State \f$i\f$ of the sequential construction (Sec. 2.1)
 //!
-//! Tracks the laboratory momentum, mass, and remaining internal (excitation
-//! plus kinetic) energy of the system that has not yet decayed. Emitting a
-//! particle removes its momentum and its share of the internal energy, so the
-//! sum of the modeled kinetic energies can never exceed the budget.
+//! The system that remains after the first \f$i\f$ products have been emitted.
+//! Emitting a particle removes its momentum and mass, adds its laboratory
+//! kinetic energy to energy_emitted, and lowers the internal energy, which must
+//! remain nonnegative (Eq. 3).
 struct EmissionState {
-  Direction momentum {};         //!< lab momentum of undecayed system [eV/c]
-  double mass {0.0};             //!< mass of undecayed system [eV/c^2]
-  double energy_available {0.0}; //!< rest-frame kinetic energy [eV]
-  double energy_emitted {0.0};   //!< lab kinetic energy given to products [eV]
-  NuclearNumbers za {};          //!< identity of undecayed system
+  Direction momentum {};         //!< laboratory momentum P_i [eV/c]
+  double mass {0.0};             //!< mass M_i [eV/c^2]
+  double energy_available {0.0}; //!< internal energy U_i [eV]
+  double energy_emitted {0.0};   //!< sum of product lab kinetic energies [eV]
+  NuclearNumbers za {};          //!< charge and mass number of state i
 };
 
-//! Modeled light ion kept until the event can be completed and banked
+//! Light ion held until the event is complete and its products can be banked
 struct SampledIon {
   ParticleType type;
   Direction direction;
   double energy;
 };
 
-//! Update the internal energy and reject a materially impossible state
+//! Recompute \f$U_i\f$ from Eq. (3), rejecting a physically impossible state
+//!
+//! \return false if \f$U_i\f$ is negative beyond roundoff, in which case
+//!         \p state is unchanged
 bool update_internal_energy(EmissionState& state, double budget)
 {
   if (state.mass <= 0.0 || !std::isfinite(state.mass))
@@ -236,17 +249,10 @@ bool update_internal_energy(EmissionState& state, double budget)
   return true;
 }
 
-//! Maximum accepted excess of a level Q over the available mass budget [eV].
-//! This checks QI before mass reconciliation; it is not a level spacing.
-constexpr double Q_LEVEL_TOLERANCE = 0.25e6;
-
 } // namespace
 
 //==============================================================================
-// Kinematic contract
-//
-// Shared expressions for energy budgets, endpoints, and excitations; see
-// recoil.h.
+// Shared kinematic relations; see recoil.h
 //==============================================================================
 
 double nuclear_mass_ev(NuclearNumbers za)
@@ -263,26 +269,23 @@ double mass_excess_ev(NuclearNumbers za)
 std::optional<double> mass_difference_q(
   NuclearNumbers target, span<const NuclearNumbers> emitted)
 {
-  NuclearNumbers daughter {target.Z, target.A + 1};
-  // Mass excesses rather than masses. A W-184 channel differences four numbers
-  // of order 1.7e11 eV to reach one of order 1e6, and a double carries about
-  // sixteen digits, so the direct subtraction returns a Q good to only ten.
-  // The mass numbers cancel identically because A_T + 1 = A_D + sum A_j, so
-  // working in excesses of order 1e7 eV gives the same Q to fifteen.
+  // Work with mass excesses to avoid cancellation; see mass_excess_ev(). The
+  // mass numbers cancel because A_T + 1 = A_R + sum A_j.
+  NuclearNumbers residual {target.Z, target.A + 1};
   double exit_excess = 0.0;
   for (auto product : emitted) {
-    daughter -= product;
+    residual -= product;
     if (nuclear_mass_ev(product) <= 0.0)
       return std::nullopt;
     exit_excess += mass_excess_ev(product);
   }
-  if (!target.is_valid() || !daughter.is_valid())
+  if (!target.is_valid() || !residual.is_valid())
     return std::nullopt;
-  if (nuclear_mass_ev(target) <= 0.0 || nuclear_mass_ev(daughter) <= 0.0)
+  if (nuclear_mass_ev(target) <= 0.0 || nuclear_mass_ev(residual) <= 0.0)
     return std::nullopt;
 
   return mass_excess_ev(target) + mass_excess_ev(NEUTRON_NUMBERS) -
-         mass_excess_ev(daughter) - exit_excess;
+         mass_excess_ev(residual) - exit_excess;
 }
 
 void initialize_reaction(const Nuclide& nuc, Reaction& rx)
@@ -292,9 +295,11 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   if (!emitted)
     return;
 
-  // LR describes decay of the initial residual, not a replacement MT.
-  // ENDF-102, Table 9: these LR values specify one additional light ion.
-  // Retain the processed neutron and decay the residual into two nuclei.
+  // Residual breakup after inelastic scattering (Sec. 2.2.2). The LR flag
+  // describes how the excited residual decays: LR=22, 28, 32, 33, and 34 add a
+  // single alpha, proton, deuteron, triton, or helion to the exit channel
+  // (ENDF-102, Table 9). LR=31 indicates photon emission only, so the residual
+  // stays intact.
   bool breakup = rx.breakup_flag_ > 0 && rx.breakup_flag_ != 31;
   if (breakup) {
     bool single_ion = true;
@@ -339,11 +344,15 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
     residual -= products[i];
   if (!residual.is_valid())
     return;
-  // Both daughter masses enter the breakup boost even when evaluated QM
-  // supplies the energy release independently of the mass table.
+  // The breakup boost needs both daughter masses, even when an evaluated Q_M
+  // supplies the energy release.
   if (breakup && nuclear_mass_ev(residual) <= 0.0)
     return;
 
+  // Select Q (Sec. 2.1.1). Elastic scattering uses zero, and discrete levels
+  // with an intact residual use Q_I. All other reactions use the evaluated Q_M
+  // or, when it is absent, the mass-derived Q plus the target excitation E_T^*.
+  // If neither is available, Q_I is used.
   bool evaluated_q = !std::isnan(rx.q_mass_difference_);
   auto q_available = evaluated_q ? rx.q_mass_difference_
                                  : mass_difference_q(target,
@@ -351,24 +360,25 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
                                        static_cast<std::size_t>(n_products)});
   double excitation =
     std::isnan(nuc.excitation_energy_) ? 0.0 : nuc.excitation_energy_;
-  // Evaluated QM includes the target's excitation (CSEWG 2005/2006
-  // convention). Only the ground-state mass fallback needs that addition.
+  // Evaluated Q_M already includes E_T^* (Brown et al.; Sec. 2.1.1), so only
+  // the mass-derived Q needs it added.
   if (!evaluated_q && q_available)
     *q_available += excitation;
-  // A breakup QI describes formation of the intermediate, not the final
-  // two-daughter budget. Use QM for the complete reaction, or final-product
-  // masses when QM is absent.
+  // For breakup, Q_I describes only the formation of the excited intermediate
+  // nucleus, so the complete reaction needs Q_M or the masses.
   if (breakup && !q_available)
     return;
-  // Elastic scattering leaves the target in the same state, so its initial
-  // and final excitation energies cancel.
   double q = rx.mt_ == ELASTIC ? 0.0 : q_available.value_or(rx.q_reaction_);
   if (is_discrete_level(rx.mt_) && !breakup) {
-    // QI includes the initial and final excitations. With evaluated QM,
-    // only a negative residual excitation is inconsistent. Missing QM
-    // retains the compatibility allowance for external mass-table differences.
-    constexpr double Q_ROUNDING_TOLERANCE = 1.0;
-    double tolerance = evaluated_q ? Q_ROUNDING_TOLERANCE : Q_LEVEL_TOLERANCE;
+    // Q_I includes the target and residual excitations, so it should not
+    // exceed the Q available for a ground-state residual. A small excess is
+    // treated as roundoff with an evaluated Q_M, or as a mass-table difference
+    // with a mass-derived Q, and the available Q is used. A larger excess
+    // disables recoil production for the reaction.
+    constexpr double Q_ROUNDING_TOLERANCE = 1.0;      // [eV]
+    constexpr double Q_MASS_TABLE_TOLERANCE = 0.25e6; // [eV]
+    double tolerance =
+      evaluated_q ? Q_ROUNDING_TOLERANCE : Q_MASS_TABLE_TOLERANCE;
     if (!q_available || rx.q_reaction_ <= *q_available) {
       q = rx.q_reaction_;
     } else if (rx.q_reaction_ <= *q_available + tolerance) {
@@ -393,10 +403,13 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   rx.recoil_.residual = ion_type(residual);
   rx.recoil_.q_value = q;
   rx.recoil_.target_excitation = excitation;
-  // He4 and He6 have no particle-bound excited states. Their intact,
-  // nonradiative single-ion channels must leave a ground-state residual.
-  // TUNL evaluations: Tilley et al., Nucl. Phys. A 541 (1992) 1, Table 4.3;
-  // and Nucl. Phys. A 708 (2002) 3, Table 6.1. Keep this initial set explicit.
+  // Two-body charged-particle channels (Sec. 2.2.3): named discrete levels,
+  // and summed single-ion reactions that leave an intact He4 or He6 residual.
+  // These nuclei have no particle-bound excited states, so the residual is in
+  // its ground state. TUNL evaluations: Tilley et al., Nucl. Phys. A 541
+  // (1992) 1, Table 4.3; and Nucl. Phys. A 708 (2002) 3, Table 6.1. The
+  // breakup_flag_ <= 0 condition also excludes LR=31, which indicates photon
+  // emission.
   bool ground_state_only =
     residual.Z == 2 && (residual.A == 4 || residual.A == 6);
   bool summed_single_ion = rx.mt_ >= N_P && rx.mt_ <= N_A && n_products == 1;
@@ -407,10 +420,10 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
                                   rx.breakup_flag_ <= 0 && no_photons);
   if (rx.mt_ >= 600 && rx.mt_ <= 849 && rx.mt_ % 50 == 49 &&
       !std::isnan(rx.q_mass_difference_)) {
-    // Evaluated QM includes the target excitation, so Ex = QM - QI.
-    // For a continuum component QI sets its threshold, hence the lowest
-    // residual excitation. Keep this restriction separate from total energy
-    // release.
+    // Continuum charged-particle reactions (MT=649, 699, 749, 799, and 849)
+    // leave the residual above the last discrete level, so reserve the minimum
+    // residual excitation E*_R,min = Q_M - Q_I when sampling the ion
+    // (Sec. 2.3.1). Both Q values include E_T^*.
     double minimum = rx.q_mass_difference_ - rx.q_reaction_;
     if (minimum < 0.0) {
       if (mpi::master) {
@@ -427,6 +440,7 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
 
 double final_state_internal_energy(double E_in, double m_final, double q)
 {
+  // Eq. (4), using |p_in|^2 / (2 M_0) = E_in m_n / M_0
   if (m_final <= 0.0)
     return E_in + q;
   return E_in + q - E_in * MASS_NEUTRON_EV / m_final;
@@ -434,13 +448,16 @@ double final_state_internal_energy(double E_in, double m_final, double q)
 
 double two_body_endpoint(double u, double m_b, double m_d)
 {
+  // Eq. (6)
   if (u <= 0.0 || m_b <= 0.0 || m_d <= 0.0)
     return 0.0;
   return u * m_d / (m_b + m_d);
 }
 
-double residual_excitation(double u, double e_cm, double m_b, double m_d)
+double internal_energy_after_emission(
+  double u, double e_cm, double m_b, double m_d)
 {
+  // Eq. (7)
   if (m_d <= 0.0)
     return u;
   return u - e_cm * (1.0 + m_b / m_d);
@@ -449,6 +466,7 @@ double residual_excitation(double u, double e_cm, double m_b, double m_d)
 double remaining_internal_energy(
   double budget, double energy_emitted, Direction momentum, double mass)
 {
+  // Eq. (3)
   if (mass <= 0.0 || !std::isfinite(mass))
     return -std::numeric_limits<double>::infinity();
   return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
@@ -480,6 +498,15 @@ double kalbach_slope(
   if (!recoil.is_valid())
     return 0.0;
 
+  // Kalbach (1988), in MeV. The entrance and exit channel energies are
+  // e_a = eps_a + S_a and e_b = eps_b + S_b, where eps_a and eps_b are the
+  // kinetic energies of relative motion and S_a and S_b are the separation
+  // energies. Then
+  //
+  //   a = 0.04 X_1 + 1.8e-6 X_1^3 + 6.7e-7 m X_3^4,
+  //   X_1 = min(e_a, 130) e_b / e_a,  X_3 = min(e_a, 41) e_b / e_a,
+  //
+  // where m = 2 for an emitted alpha particle and 1 otherwise.
   double epsilon_a = E_in * target.A / (target.A + 1.0) / 1.0e6;
   double epsilon_b = E_cm * (recoil.A + emitted.A) / (recoil.A * 1.0e6);
   double e_a =
@@ -502,6 +529,10 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed)
 {
   if (slope <= 1.0e-8)
     return uniform_distribution(-1.0, 1.0, seed);
+
+  // Eq. (17) is the mixture r e^{a mu} + (1 - r) cosh(a mu), whose components
+  // have the same normalization, 2 sinh(a) / a. Select a component with
+  // probability r and invert its cumulative distribution exactly.
 
   double xi = prn(seed);
   if (prn(seed) < r) {
@@ -542,60 +573,59 @@ double kalbach_precompound_fraction(double E_cm, double E_max_shape,
   x = std::clamp(x, 0.0, 1.0);
   double a_third = std::pow(static_cast<double>(daughter.A), -1.0 / 3.0);
   double excess = (daughter.A - 2.0 * daughter.Z) / daughter.A;
-  double u = par.c0 + par.c1 * x + par.c2 * std::log1p(E_in / 10.0e6) +
-             par.c3 * a_third + par.c4 * excess;
-  u = std::clamp(u, -60.0, 60.0);
-  return 1.0 / (1.0 + std::exp(-u));
+  // Eq. (18)
+  double logit = par.c0 + par.c1 * x +
+                 par.c2 * std::log1p(E_in / PRECOMPOUND_ENERGY_SCALE) +
+                 par.c3 * a_third + par.c4 * excess;
+  logit = std::clamp(logit, -60.0, 60.0);
+  return 1.0 / (1.0 + std::exp(-logit));
 }
 
-double light_ion_log_pdf(double E, double E_max, NuclearNumbers emitted,
+double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par)
 {
-  if (!(E > 0.0) || E >= E_max || !std::isfinite(E_max))
+  if (!(E > 0.0) || E >= E_max_shape || !std::isfinite(E_max_shape))
     return -std::numeric_limits<double>::infinity();
 
-  double log_p = std::log(E) + par.nu * std::log1p(-E / E_max);
+  // Eq. (13) without the Coulomb factor
+  double log_p = std::log(E) + par.nu * std::log1p(-E / E_max_shape);
   if (emitted.Z > 0 && daughter.Z > 0) {
+    // Coulomb barrier, Eq. (15)
     double radius = par.r0 * (std::cbrt(static_cast<double>(emitted.A)) +
                                std::cbrt(static_cast<double>(daughter.A)));
     double barrier = COULOMB_EV_FM * emitted.Z * daughter.Z / radius;
 
-    // Sommerfeld parameter eta = Z_b Z_D alpha sqrt(m_red c^2 / 2E). The
-    // E^-1/2 inside the exponent makes the decay constant itself grow as E
-    // falls, which is the widening of the barrier at lower energy; a
-    // transmission with a fixed diffuseness falls at one rate everywhere and
-    // cannot reproduce it. Normalized so that T = 1/2 at E = V_C.
-    // Use the A-u inertial fallback for an unlisted mass. These masses enter
-    // only through the square root of the reduced mass.
-    double m_b = particle_mass_ev(ion_type(emitted)) / AMU_EV;
-    double m_d = particle_mass_ev(ion_type(daughter)) / AMU_EV;
+    // Sommerfeld parameter, Eq. (14), written as eta(E) = eta_coefficient /
+    // sqrt(E). The A u fallback of particle_mass_ev() suffices for an unlisted
+    // mass, which enters only through the square root of the reduced mass.
+    double m_b = particle_mass_ev(ion_type(emitted));
+    double m_d = particle_mass_ev(ion_type(daughter));
     double m_reduced = m_b * m_d / (m_b + m_d);
     // FINE_STRUCTURE is the *inverse* fine-structure constant in OpenMC
-    double pref = emitted.Z * daughter.Z / FINE_STRUCTURE *
-                  std::sqrt(0.5 * m_reduced * AMU_EV);
-    double arg =
-      par.g * 2.0 * PI *
-      (pref / std::sqrt(E) - pref / std::sqrt(std::max(barrier, 1.0)));
+    double eta_coefficient =
+      emitted.Z * daughter.Z / FINE_STRUCTURE * std::sqrt(0.5 * m_reduced);
+    double arg = par.g * 2.0 * PI *
+                 (eta_coefficient / std::sqrt(E) -
+                   eta_coefficient / std::sqrt(std::max(barrier, 1.0)));
 
-    // log T_C = -log(1 + e^arg), written as max(arg, 0) + log(1 + e^-|arg|)
-    // so that e^arg is never evaluated for a large positive argument. The
-    // exponent diverges as E -> 0 and must not be clamped: an artificial floor
-    // would flatten the sub-barrier spectrum. Log space preserves relative
-    // probabilities even when the density underflows.
+    // ln T_C from Eq. (16) is -ln(1 + e^arg), written as
+    // -[max(arg, 0) + ln(1 + e^-|arg|)] so that e^arg is never evaluated for a
+    // large positive argument. The exponent diverges as E -> 0 and must not be
+    // clamped: an artificial floor would flatten the sub-barrier spectrum.
     log_p -= std::max(arg, 0.0) + std::log1p(std::exp(-std::abs(arg)));
   }
   return log_p;
 }
 
-double sample_light_ion_energy(double E_max, double E_limit,
+double sample_light_ion_energy(double E_max_shape, double E_max_event,
   NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
   const LightIonParams& par)
 {
-  if (!(E_max > 0.0) || !std::isfinite(E_max) || !(E_limit > 0.0) ||
-      !std::isfinite(E_limit))
+  if (!(E_max_shape > 0.0) || !std::isfinite(E_max_shape) ||
+      !(E_max_event > 0.0) || !std::isfinite(E_max_event))
     return 0.0;
-  if (E_limit > E_max)
-    E_limit = E_max;
+  if (E_max_event > E_max_shape)
+    E_max_event = E_max_shape;
 
   // Tabulate the spectrum in log space, then invert its cumulative. The work
   // is exactly N_TABLE evaluations regardless of how peaked the spectrum is.
@@ -603,9 +633,9 @@ double sample_light_ion_energy(double E_max, double E_limit,
   // decreases quadratically with the grid spacing.
   double f[N_TABLE + 1];
   double log_peak = -std::numeric_limits<double>::infinity();
-  const double dE = E_limit / N_TABLE;
+  const double dE = E_max_event / N_TABLE;
   for (int i = 0; i <= N_TABLE; ++i) {
-    f[i] = light_ion_log_pdf(dE * i, E_max, emitted, daughter, par);
+    f[i] = light_ion_log_pdf(dE * i, E_max_shape, emitted, daughter, par);
     if (f[i] > log_peak)
       log_peak = f[i];
   }
@@ -643,12 +673,16 @@ double sample_light_ion_energy(double E_max, double E_limit,
   double denom = f[k] + std::sqrt(disc);
   double d = (denom > 0.0) ? 2.0 * r / denom : 0.0;
 
-  return std::clamp(dE * k + d, 0.0, E_limit);
+  return std::clamp(dE * k + d, 0.0, E_max_event);
 }
 
 namespace {
 
-//! Additive nuclear mass of everything not yet emitted
+//! Mass \f$M_i\f$ of the remaining system (Sec. 2.1)
+//!
+//! The sum of the ground-state nuclear masses of the products it still
+//! contains: the residual, \p n_neutrons neutrons, and, if \p include_ions is
+//! true, the light ions in \p ions.
 double remaining_system_mass(ParticleType recoil, int n_neutrons,
   const ChargedProducts& ions, bool include_ions)
 {
@@ -665,8 +699,9 @@ double remaining_system_mass(ParticleType recoil, int n_neutrons,
   return mass;
 }
 
-//! Create a recoil secondary particle
-void bank_recoil(Particle& p, double weight, Direction p_recoil, double mass,
+//! Create a secondary particle from its laboratory momentum, with energy
+//! \f$|\mathbf p|^2/2m\f$ (Eq. 2)
+void bank_product(Particle& p, double weight, Direction p_recoil, double mass,
   ParticleType type)
 {
   if (weight <= 0.0)
@@ -681,16 +716,27 @@ void bank_recoil(Particle& p, double weight, Direction p_recoil, double mass,
   p.create_secondary(weight, u_recoil, E, type);
 }
 
-//! Emit the light charged particles that the library does not describe
+//! Construct the light ions of an exit channel (Secs. 2.1 and 2.3)
 //!
-//! Each ion is emitted sequentially in the rest frame of the system that has
-//! not yet decayed. Its center-of-mass energy comes from
-//! sample_light_ion_energy(), which evaluates the pure-channel shape truncated
-//! directly to this event's remaining budget. Its direction follows
-//! Kalbach-Mann systematics.
+//! Each ion is emitted in turn from the rest frame of the remaining state. For
+//! a two-body channel, the ion receives \f$E_{\max}^\text{event}\f$ from
+//! Eq. (6) and an isotropic direction (Sec. 2.2.3). Otherwise its energy is
+//! sampled from the surrogate spectrum truncated at
+//! \f$E_{\max}^\text{event}\f$, and its direction from the Kalbach-Mann
+//! distribution of Eq. (17). The ion momentum is boosted to the laboratory
+//! frame with Eq. (8), and \p state is updated with Eq. (7).
 //!
-//! \return false if the exit channel is kinematically impossible, in which case
-//!         the caller keeps the momentum balance it already had
+//! \param[in,out] p      Colliding neutron, which supplies the random numbers
+//! \param[in] nuc        Target nuclide
+//! \param[in] rx         Sampled reaction
+//! \param[in] E_in       Incident neutron energy in [eV]
+//! \param[in] u_in       Incident neutron direction
+//! \param[in,out] ions   Ions to emit, shuffled into a random emission order
+//! \param[in,out] state  Remaining state, updated after each emission
+//! \param[out] sampled   Constructed ions, at most ChargedProducts::MAX
+//! \param[out] n_sampled Number of constructed ions
+//! \return false if an ion cannot be emitted within the energy budget, in
+//!         which case the caller discards the event
 bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
   double E_in, Direction u_in, ChargedProducts& ions, EmissionState& state,
   SampledIon* sampled, int& n_sampled)
@@ -718,17 +764,17 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
     assert(m_d > 0.0);
     assert(d.is_valid());
 
-    // Kinematic endpoints for this event and for the pure channel that emits
-    // this ion alone. The latter sets the spectrum shape. Both use the same
-    // kinematic contract and remove the entrance-channel translational energy.
+    // Event limit E_max^event: Eq. (6) with the internal energy of this event,
+    // less any minimum residual excitation. Shape endpoint E_max^shape: Eq. (6)
+    // for the channel that emits this ion alone (Sec. 2.3.1).
     double E_max_event = two_body_endpoint(
       state.energy_available - rx.recoil_.minimum_excitation, m_b, m_d);
     if (E_max_event <= 0.0 || !std::isfinite(E_max_event))
       return false;
     double E_max_shape =
       shape_endpoint(E_in, {nuc.Z_, nuc.A_}, b, rx.recoil_.target_excitation);
-    // The single-ion channel has the larger Q, so its endpoint normally
-    // dominates; the guard covers a missing mass, which returns zero.
+    // The shape endpoint is normally the larger; raise it to the event limit
+    // when it is smaller, for example because a mass is missing.
     E_max_shape = std::max(E_max_event, E_max_shape);
 
     double E_cm;
@@ -758,7 +804,7 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
     }
     Direction u_cm = rotate_angle(u_in, mu, nullptr, seed);
 
-    // Boost from the rest frame of the decaying system into the laboratory
+    // Galilean boost from the rest frame of state i to the laboratory, Eq. (8)
     Direction v_parent = state.momentum / state.mass;
     Direction p_lab = m_b * v_parent + momentum_from_energy(m_b, E_cm, u_cm);
     double p2 = p_lab.dot(p_lab);
@@ -772,11 +818,10 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
     state.mass = m_d;
     state.za = d;
     state.energy_emitted += E_lab;
-    // The two-body decay took E_cm from the ion and E_cm*m_b/m_d from the
-    // daughter out of the internal energy budget. E_cm was drawn no larger
-    // than the endpoint, so this cannot go negative by more than rounding.
+    // Eq. (7). E_cm does not exceed the endpoint, so a negative result can
+    // only come from roundoff.
     state.energy_available =
-      residual_excitation(state.energy_available, E_cm, m_b, m_d);
+      internal_energy_after_emission(state.energy_available, E_cm, m_b, m_d);
     if (state.energy_available < 0.0)
       state.energy_available = 0.0;
   }
@@ -789,23 +834,25 @@ struct PhotonEmission {
   double energy {0.0};
 };
 
-//! Scale sampled capture-photon energies to satisfy the reaction energy budget
+//! Scale capture-photon energies to close the energy balance (Sec. 2.2.5)
 //!
-//! Processed reaction data contain inclusive photon distributions rather than
-//! an eventwise correlated cascade, so independently sampled photons do not
-//! generally close the event energy balance. Apply one common scale factor so
-//! that the sampled photons and recoil satisfy
+//! Independently sampled photons do not generally conserve energy, so all
+//! photon energies and momenta are multiplied by a common factor
+//! \f$\lambda\f$ that leaves no unassigned energy, the root of Eq. (11),
 //!
-//! \f[ \sum_i E_i + E_R = E_\text{in} + Q, \f]
+//! \f[ E_\text{in} + Q - \lambda S
+//!     - \frac{|\mathbf p_\text{in} - \lambda\mathbf P_\gamma|^2}{2M_R}
+//!     = 0 . \f]
 //!
-//! while preserving the sampled directions and multiplicity. These photons are
-//! used only to determine recoil momentum; transported photons are sampled
-//! separately. See the recoil methods documentation for the full rationale.
+//! The scaling preserves the sampled multiplicity and directions. These
+//! photons determine only the recoil momentum; transported photons are sampled
+//! separately.
 //!
-//! \param[in,out] emission    Total photon momentum and energy, scaled in place
-//! \param[in] p_in        Momentum carried into the reaction in [eV/c]
-//! \param[in] mass        Mass of the recoiling compound nucleus in [eV/c^2]
-//! \param[in] budget      Energy available to the exit channel in [eV]
+//! \param[in,out] emission  Total photon momentum \f$\mathbf P_\gamma\f$ and
+//!                          energy \f$S\f$, scaled in place
+//! \param[in] p_in          Incident neutron momentum in [eV/c]
+//! \param[in] mass          Residual mass \f$M_R\f$ in [eV/c^2]
+//! \param[in] budget        Energy budget \f$E_\text{in} + Q\f$ in [eV]
 void constrain_photon_emission(
   PhotonEmission& emission, Direction p_in, double mass, double budget)
 {
@@ -835,6 +882,14 @@ void constrain_photon_emission(
   emission.energy *= lambda;
 }
 
+//! Sample capture photons for the recoil reconstruction (Sec. 2.2.5)
+//!
+//! Each photon product's yield \f$y\f$ is rounded stochastically to
+//! \f$\lfloor y\rfloor\f$ or \f$\lfloor y\rfloor + 1\f$, and the photon
+//! energies and directions are sampled independently.
+//!
+//! \return Total momentum \f$\mathbf P_\gamma\f$ and energy \f$S\f$ of the
+//!         sampled photons
 PhotonEmission sample_photon_emission(
   const Reaction& rx, double E_in, Direction u_in, uint64_t* seed)
 {
@@ -856,20 +911,24 @@ PhotonEmission sample_photon_emission(
       double mu_gamma;
       product.sample(E_in, E_gamma, mu_gamma, seed);
       Direction u_gamma = rotate_angle(u_in, mu_gamma, nullptr, seed);
-      if (E_gamma > 0.0)
-        emission.momentum += E_gamma * u_gamma;
+      if (E_gamma <= 0.0)
+        continue;
+      emission.momentum += E_gamma * u_gamma;
       emission.energy += E_gamma;
     }
   }
   return emission;
 }
 
-//! Finish an event: model the missing light ions and bank all products
+//! Construct any light ions, then bank the products of an event
 //!
-//! Either every product of the exit channel is accounted for or nothing is
-//! banked. The recoil's identity asserts that a particular set of particles
-//! left; banking it while silently omitting one of them makes the secondary
-//! particle's mass, charge, and momentum disagree with its own label.
+//! Either every product of the exit channel is banked or none is. The
+//! residual's identity assumes that a particular set of particles left, so
+//! banking it without one of them would give it a mass, charge, and momentum
+//! inconsistent with its identity.
+//!
+//! \param[in] validate_closure  Whether to require \f$U \ge 0\f$ (Eq. 3) for
+//!                              the completed event
 void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
   double weight, double E_in, Direction u_in, ChargedProducts& ions,
   EmissionState& state, ParticleType recoil, double budget,
@@ -883,16 +942,15 @@ void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
     EmissionState trial = state;
     if (!emit_light_ions(
           p, nuc, rx, E_in, u_in, ions, trial, sampled, n_sampled)) {
-      // The exit channel could not be completed. A partial event would assign
-      // the recoil an identity inconsistent with its mass and momentum.
+      // The exit channel could not be completed, so bank nothing
       return;
     }
     state = trial;
   }
 
-  // Pin reconstructed events to the mass and momentum actually banked. An
-  // evaluated one-neutron law is exempt because its sampled neutron remains
-  // authoritative and the evaluation does not promise eventwise closure.
+  // Check Eq. (3) for the completed event. A one-neutron inelastic reaction is
+  // exempt: its residual is the momentum complement of the transported
+  // neutron, which must not be altered (Sec. 2.1).
   if (validate_closure && !update_internal_energy(state, budget)) {
     return;
   }
@@ -903,7 +961,7 @@ void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
         weight, sampled[i].direction, sampled[i].energy, sampled[i].type);
     }
   }
-  bank_recoil(p, weight, state.momentum, state.mass, recoil);
+  bank_product(p, weight, state.momentum, state.mass, recoil);
 }
 
 } // namespace
@@ -915,14 +973,14 @@ void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
 void from_elastic(Particle& p, const Nuclide& nuc, double E_in, Direction u_in,
   double E_out, Direction u_out)
 {
-  // The neutron momentum transfer is the recoil momentum in the incident
-  // target's rest frame. The free-gas target velocity shapes this transfer
-  // through the sampled outgoing neutron, but the secondary particle is
-  // neither the target's final laboratory kinetic energy nor its signed
-  // laboratory kinetic-energy change.
+  // Eq. (10): the recoil receives the momentum transfer q = p_in - p_out and
+  // the energy |q|^2 / (2 M_T) of a target initially at rest. Sampled target
+  // motion affects q through the outgoing neutron, but the recoil energy is
+  // still Eq. (10) rather than the moving target's change in energy
+  // (Sec. 2.2.1). M_T is the AWR-based mass used to sample the neutron.
   Direction p_recoil =
     neutron_momentum(E_in, u_in) - neutron_momentum(E_out, u_out);
-  bank_recoil(p, p.wgt(), p_recoil, nuc.awr_ * MASS_NEUTRON_EV,
+  bank_product(p, p.wgt(), p_recoil, nuc.awr_ * MASS_NEUTRON_EV,
     ion_type({nuc.Z_, nuc.A_}));
 }
 
@@ -938,9 +996,13 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
   ChargedProducts ions {emitted};
 
   if (rx.recoil_.two_body_breakup) {
-    // The neutron is already committed to transport. Divide the energy left
-    // after its emission between the daughters, including the translation of
-    // their additive final mass. This preserves the Galilean energy contract.
+    // Residual breakup (Sec. 2.2.2). The transported neutron is the first
+    // emitted particle, so the ion pair is state 1, with mass m_b + m_d and
+    // internal energy U_1 from Eq. (3). Both daughters are assumed to be in
+    // their ground states, so the ion receives E_max^cm from Eq. (6), with an
+    // isotropic direction in the rest frame of the pair, boosted with Eq. (8).
+    // Breakup is constructed only for a single emitted neutron and with the
+    // statistical light-ion model.
     if (yield != 1.0 ||
         settings::recoil.light_ion_model != RecoilLightIonModel::statistical)
       return;
@@ -962,41 +1024,36 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
     Direction p_b = m_b / state.mass * momentum +
                     momentum_from_energy(m_b, energy_cm, direction);
     if (settings::recoil.emitted_ions)
-      bank_recoil(p, wgt, p_b, m_b, ion_type(ion));
-    bank_recoil(p, wgt, momentum - p_b, m_d, recoil);
+      bank_product(p, wgt, p_b, m_b, ion_type(ion));
+    bank_product(p, wgt, momentum - p_b, m_d, recoil);
     return;
   }
 
-  // Additional neutrons of a multiplicity > 1 channel. For an integer yield,
-  // inelastic_scatter() banks identical copies of the one sampled neutron,
-  // which do not form a physical final state. For recoil kinematics only, the
-  // other neutrons are sampled independently from the same evaluated
-  // distribution. Drive the count solely from the validated ExitChannel so the
-  // mass and nucleon inventory always match rx.recoil_.residual and q_value.
+  // Additional neutrons (Sec. 2.2.4). For an integer yield,
+  // inelastic_scatter() banks identical copies of the transported neutron,
+  // which would give the residual unphysically correlated momenta. For the
+  // recoil reconstruction only, the other neutrons are sampled independently
+  // from the same distribution. Their number comes from the exit channel, so
+  // that the nucleon inventory matches the residual and Q.
   int n_extra = std::max(0, emitted.neutron - 1);
 
-  // Start with the incident momentum, then remove the transported neutron.
-  // The inertial mass is not the entrance compound mass: in this
-  // nonrelativistic construction Q is energy, while the mass of the undecayed
-  // system is the additive ground-state nuclear mass of its final products.
+  // State 1: the system that remains after the transported neutron is
+  // emitted. Its mass is the sum of the ground-state masses of the products it
+  // still contains (Sec. 2.1).
+  double budget = E_in + q;
   EmissionState state;
   state.momentum = neutron_momentum(E_in, u_in);
-  state.za = {nuc.Z_, nuc.A_ + 1};
-
-  // Lab-frame kinetic energy release. The closure calculation subtracts the
-  // translational energy of the final-state mass that has not yet decayed.
-  double budget = E_in + q;
-
   state.momentum -= neutron_momentum(E_out, u_out);
+  state.za = {nuc.Z_, nuc.A_ + 1};
   state.za -= NEUTRON_NUMBERS;
   state.energy_emitted += E_out;
 
   bool include_ions = ions.size > 0 && settings::recoil.light_ion_model ==
                                          RecoilLightIonModel::statistical;
   // A one-neutron inelastic law is sampled with the evaluation's target AWR,
-  // just like elastic scattering. Preserve that processed-law mass so the
-  // recoil remains the exact complement of the evaluated neutron. Reconstructed
-  // multiparticle states use the additive nuclear-mass inventory instead.
+  // like elastic scattering. Use that mass so that the residual is the exact
+  // momentum complement of the transported neutron. Constructed final states
+  // use the sum of nuclear masses instead.
   bool evaluated_neutron_only =
     emitted.neutron == 1 && n_extra == 0 && ions.size == 0;
   if (evaluated_neutron_only) {
@@ -1005,12 +1062,13 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
     state.mass = remaining_system_mass(recoil, n_extra, ions, include_ions);
   }
   if (!evaluated_neutron_only && !update_internal_energy(state, budget)) {
-    // The evaluated first-neutron marginal left no kinematically possible
-    // remainder. It is already committed to transport and must not be
-    // resampled merely to manufacture a recoil secondary particle.
+    // The transported neutron left U_1 < 0. It must not be altered, so no
+    // residual is created (Sec. 2.1).
     return;
   }
 
+  // Resample each additional neutron until U_i >= 0, up to MAX_BUDGET_TRIES
+  // attempts
   for (int i = 0; i < n_extra; ++i) {
     bool accepted = false;
     for (int attempt = 0; attempt < MAX_BUDGET_TRIES; ++attempt) {
@@ -1030,8 +1088,8 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
       }
     }
     if (!accepted) {
-      // The recoil identity requires this neutron. Do not bank a partial event
-      // whose mass number and momentum describe different exit channels.
+      // The residual's identity requires this neutron, so bank nothing rather
+      // than a partial event
       return;
     }
   }
@@ -1063,9 +1121,8 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
   double budget = E_in + q;
 
-  // Radiative capture: independently sample photon multiplicity, energies, and
-  // directions from this reaction's inclusive photon products, then constrain
-  // the sampled photon energies to the event energy budget.
+  // Radiative capture (Sec. 2.2.5): sample photons from the inclusive photon
+  // products and scale them to close the energy balance, Eq. (11)
   if (rx.mt_ == N_GAMMA) {
     PhotonEmission emission =
       sample_photon_emission(rx, E_in, u_in, p.current_seed());

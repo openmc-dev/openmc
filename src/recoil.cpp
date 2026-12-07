@@ -71,6 +71,12 @@ constexpr int MAX_BUDGET_TRIES = 1000;
 // so that p = sqrt(2 m E) for a massive particle and p = E/c for a photon.
 //==============================================================================
 
+//! Momentum of a massive particle from its kinetic energy and direction
+//!
+//! \param[in] mass  Particle mass in [eV/c^2]
+//! \param[in] E     Kinetic energy in [eV]
+//! \param[in] u     Direction of motion
+//! \return Momentum in [eV/c], or zero if \p mass or \p E is not positive
 Direction momentum_from_energy(double mass, double E, Direction u)
 {
   if (mass <= 0.0 || E <= 0.0)
@@ -78,6 +84,10 @@ Direction momentum_from_energy(double mass, double E, Direction u)
   return std::sqrt(2.0 * mass * E) * u;
 }
 
+//! Momentum of a neutron in [eV/c]
+//!
+//! \param[in] E  Kinetic energy in [eV]
+//! \param[in] u  Direction of motion
 Direction neutron_momentum(double E, Direction u)
 {
   return momentum_from_energy(MASS_NEUTRON_EV, E, u);
@@ -89,6 +99,8 @@ Direction neutron_momentum(double E, Direction u)
 
 //! Particle type of a nuclide or light ion, using the neutron and proton types
 //! for A = 1
+//!
+//! \param[in] za  Charge and mass number
 ParticleType ion_type(NuclearNumbers za)
 {
   if (za.Z == 0 && za.A == 1)
@@ -151,6 +163,10 @@ struct ProductList {
 //! residual is the target. The liquid-drop coefficients and emitted-particle
 //! binding correction are from C. Kalbach, Phys. Rev. C 37, 2350 (1988),
 //! https://doi.org/10.1103/PhysRevC.37.2350.
+//!
+//! \param[in] compound  Charge and mass number of the compound nucleus
+//! \param[in] residual  Charge and mass number of the nucleus left behind
+//! \param[in] emitted   Charge and mass number of the separated particle
 double kalbach_separation_energy(
   NuclearNumbers compound, NuclearNumbers residual, NuclearNumbers emitted)
 {
@@ -208,6 +224,8 @@ struct SampledIon {
 
 //! Recompute \f$U_i\f$ from Eq. (3), rejecting a physically impossible state
 //!
+//! \param[in,out] state  Remaining state, whose internal energy is updated
+//! \param[in] budget     Energy budget \f$E_\text{in} + Q\f$ in [eV]
 //! \return false if \f$U_i\f$ is negative beyond roundoff, in which case
 //!         \p state is unchanged
 bool update_internal_energy(EmissionState& state, double budget)
@@ -273,6 +291,9 @@ namespace {
 //! scattering (MT=51-91) whose only processed product is the neutron
 //! (Sec. 2.2.2).
 //!
+//! \param[in] nuc     Target nuclide
+//! \param[in] rx      Reaction with a breakup flag
+//! \param[in,out] e   Exit channel, which receives the light ion
 //! \return false, with a warning, if the breakup is unsupported
 bool add_breakup_ion(const Nuclide& nuc, const Reaction& rx, ExitChannel& e)
 {
@@ -318,6 +339,11 @@ bool add_breakup_ion(const Nuclide& nuc, const Reaction& rx, ExitChannel& e)
 //! for which \f$Q_I\f$ describes only the formation of the excited
 //! intermediate nucleus.
 //!
+//! \param[in] nuc         Target nuclide
+//! \param[in] rx          Reaction
+//! \param[in] breakup     Whether the residual breaks up
+//! \param[in] products    Every particle emitted, including neutrons
+//! \param[in] excitation  Target excitation \f$E_T^*\f$ in [eV]
 //! \return Q in [eV], or no value, with a warning where appropriate, if
 //!         recoil production must be disabled for the reaction
 std::optional<double> select_q_value(const Nuclide& nuc, const Reaction& rx,
@@ -518,7 +544,6 @@ double kalbach_slope(
     0.04 * x_1 + 1.8e-6 * x_1 * x_1 * x_1 + 6.7e-7 * m * x_3 * x_3 * x_3 * x_3);
 }
 
-//! Sample the Kalbach-Mann angular distribution
 double sample_kalbach_mu(double slope, double r, uint64_t* seed)
 {
   if (slope <= 1.0e-8)
@@ -668,6 +693,11 @@ namespace {
 //! The sum of the ground-state nuclear masses of the products it still
 //! contains: the residual, \p n_neutrons neutrons, and the light ions in
 //! \p ions when they are constructed by the statistical light-ion model.
+//!
+//! \param[in] recoil      Residual nucleus
+//! \param[in] n_neutrons  Number of neutrons not yet emitted
+//! \param[in] ions        Light ions not yet emitted
+//! \return Mass in [eV/c^2]
 double remaining_system_mass(
   ParticleType recoil, int n_neutrons, const ProductList& ions)
 {
@@ -686,19 +716,24 @@ double remaining_system_mass(
 
 //! Create a secondary particle from its laboratory momentum, with energy
 //! \f$|\mathbf p|^2/2m\f$ (Eq. 2)
-void bank_product(Particle& p, double weight, Direction p_recoil, double mass,
+//!
+//! Nothing is banked if \p weight or the momentum is zero.
+//!
+//! \param[in,out] p    Colliding neutron, which receives the secondary
+//! \param[in] weight   Weight of the secondary particle
+//! \param[in] momentum Laboratory momentum in [eV/c]
+//! \param[in] mass     Particle mass in [eV/c^2]
+//! \param[in] type     Particle type
+void bank_product(Particle& p, double weight, Direction momentum, double mass,
   ParticleType type)
 {
   if (weight <= 0.0)
     return;
 
-  double p2 = p_recoil.dot(p_recoil);
+  double p2 = momentum.dot(momentum);
   if (p2 <= 0.0)
     return;
-  double E = p2 / (2.0 * mass);
-  double p_magnitude = std::sqrt(p2);
-  Direction u_recoil = p_recoil / p_magnitude;
-  p.create_secondary(weight, u_recoil, E, type);
+  p.create_secondary(weight, momentum / std::sqrt(p2), p2 / (2.0 * mass), type);
 }
 
 //! Construct the light ions of an exit channel (Secs. 2.1 and 2.3)
@@ -865,6 +900,10 @@ void constrain_photon_emission(
 //! \f$\lfloor y\rfloor\f$ or \f$\lfloor y\rfloor + 1\f$, and the photon
 //! energies and directions are sampled independently.
 //!
+//! \param[in] rx    Radiative capture reaction
+//! \param[in] E_in  Incident neutron energy in [eV]
+//! \param[in] u_in  Incident neutron direction
+//! \param[in] seed  Pseudorandom number seed pointer
 //! \return Total momentum \f$\mathbf P_\gamma\f$ and energy \f$S\f$ of the
 //!         sampled photons
 PhotonEmission sample_photon_emission(
@@ -903,6 +942,18 @@ PhotonEmission sample_photon_emission(
 //! residual's identity assumes that a particular set of particles left, so
 //! banking it without one of them would give it a mass, charge, and momentum
 //! inconsistent with its identity.
+//!
+//! \param[in,out] p      Colliding neutron, which supplies the random numbers
+//!                       and receives the secondaries
+//! \param[in] nuc        Target nuclide
+//! \param[in] rx         Sampled reaction
+//! \param[in] weight     Weight of the secondary particles
+//! \param[in] E_in       Incident neutron energy in [eV]
+//! \param[in] u_in       Incident neutron direction
+//! \param[in,out] ions   Light ions not yet emitted
+//! \param[in,out] state  Remaining state after the neutrons and photons
+//! \param[in] recoil     Residual nucleus
+//! \param[in] budget     Energy budget \f$E_\text{in} + Q\f$ in [eV]
 void bank_final_state(Particle& p, const Nuclide& nuc, const Reaction& rx,
   double weight, double E_in, Direction u_in, ProductList& ions,
   EmissionState& state, ParticleType recoil, double budget)

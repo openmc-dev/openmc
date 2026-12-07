@@ -288,6 +288,177 @@ std::optional<double> mass_difference_q(
          mass_excess_ev(residual) - exit_excess;
 }
 
+namespace {
+
+//==============================================================================
+// Reaction initialization helpers
+//==============================================================================
+
+//! Add the light ion of a supported residual breakup to an exit channel
+//!
+//! LR=22, 28, 32, 33, and 34 add a single alpha, proton, deuteron, triton, or
+//! helion (ENDF-102, Table 9). Breakup is supported only for inelastic
+//! scattering (MT=51-91) whose only processed product is the neutron
+//! (Sec. 2.2.2).
+//!
+//! \return false, with a warning, if the breakup is unsupported
+bool add_breakup_ion(const Nuclide& nuc, const Reaction& rx, ExitChannel& e)
+{
+  bool single_ion = true;
+  switch (rx.breakup_flag_) {
+  case 22:
+    e.alpha = 1;
+    break;
+  case 28:
+    e.proton = 1;
+    break;
+  case 32:
+    e.deuteron = 1;
+    break;
+  case 33:
+    e.triton = 1;
+    break;
+  case 34:
+    e.he3 = 1;
+    break;
+  default:
+    single_ion = false;
+  }
+  if (!single_ion || rx.mt_ < N_N1 || rx.mt_ > N_NC ||
+      rx.products_.size() != 1 || !rx.products_[0].particle_.is_neutron()) {
+    if (mpi::master) {
+      warning(fmt::format("Recoil production is disabled for {} MT={} "
+                          "because residual breakup LR={} is unsupported.",
+        nuc.name_, rx.mt_, rx.breakup_flag_));
+    }
+    return false;
+  }
+  return true;
+}
+
+//! Target excitation \f$E_T^*\f$ in [eV], zero when absent from the data
+double target_excitation(const Nuclide& nuc)
+{
+  return std::isnan(nuc.excitation_energy_) ? 0.0 : nuc.excitation_energy_;
+}
+
+//! Evaluated \f$Q_M\f$ or, when it is absent, the mass-derived Q plus
+//! \f$E_T^*\f$ (Sec. 2.1.1)
+//!
+//! Evaluated \f$Q_M\f$ already includes \f$E_T^*\f$ (Brown et al.), so only
+//! the mass-derived Q needs it added.
+//!
+//! \return Q in [eV], or no value if \f$Q_M\f$ and a required mass are missing
+std::optional<double> available_q(const Reaction& rx, NuclearNumbers target,
+  span<const NuclearNumbers> products, double excitation)
+{
+  if (!std::isnan(rx.q_mass_difference_))
+    return rx.q_mass_difference_;
+  auto q = mass_difference_q(target, products);
+  if (q)
+    *q += excitation;
+  return q;
+}
+
+//! Select the Q value of a reaction (Sec. 2.1.1)
+//!
+//! Elastic scattering uses zero. Residual breakup uses \p q_available, because
+//! \f$Q_I\f$ describes only the formation of the excited intermediate nucleus.
+//! Discrete levels with an intact residual use \f$Q_I\f$, which includes the
+//! target and residual excitations. All other reactions use \p q_available
+//! or, if it is missing, \f$Q_I\f$.
+//!
+//! \param[in] q_available  Result of available_q()
+//! \return Q in [eV], or no value, with a warning where appropriate, if
+//!         recoil production must be disabled for the reaction
+std::optional<double> select_q_value(const Nuclide& nuc, const Reaction& rx,
+  bool breakup, std::optional<double> q_available)
+{
+  if (rx.mt_ == ELASTIC)
+    return 0.0;
+  if (breakup)
+    return q_available;
+  if (!is_discrete_level(rx.mt_))
+    return q_available.value_or(rx.q_reaction_);
+
+  // Q_I should not exceed the Q available for a ground-state residual. A small
+  // excess is treated as roundoff with an evaluated Q_M, or as a mass-table
+  // difference with a mass-derived Q, and the available Q is used. A larger
+  // excess disables recoil production for the reaction.
+  if (!q_available || rx.q_reaction_ <= *q_available)
+    return rx.q_reaction_;
+  constexpr double Q_ROUNDING_TOLERANCE = 1.0;      // [eV]
+  constexpr double Q_MASS_TABLE_TOLERANCE = 0.25e6; // [eV]
+  bool evaluated_q = !std::isnan(rx.q_mass_difference_);
+  double tolerance =
+    evaluated_q ? Q_ROUNDING_TOLERANCE : Q_MASS_TABLE_TOLERANCE;
+  if (rx.q_reaction_ <= *q_available + tolerance)
+    return *q_available;
+  if (mpi::master) {
+    warning(fmt::format(
+      "Recoil production is disabled for {} MT={} because its evaluated "
+      "Q value ({:.6g} MeV) exceeds the {} available "
+      "Q value ({:.6g} MeV) by more than {:.3g} MeV.",
+      nuc.name_, rx.mt_, rx.q_reaction_ / 1.0e6,
+      evaluated_q ? "evaluated mass-difference" : "mass-derived",
+      *q_available / 1.0e6, tolerance / 1.0e6));
+  }
+  return std::nullopt;
+}
+
+//! Whether the light ion's energy is fixed by two-body kinematics
+//!
+//! True for named discrete charged-particle levels and for summed single-ion
+//! reactions that leave an intact He4 or He6 residual (Sec. 2.2.3), and for
+//! residual breakup with ground-state daughters (Sec. 2.2.2). He4 and He6 have
+//! no particle-bound excited states (TUNL evaluations: Tilley et al., Nucl.
+//! Phys. A 541 (1992) 1, Table 4.3; and Nucl. Phys. A 708 (2002) 3, Table 6.1),
+//! so the residual is in its ground state unless the reaction emits photons or
+//! breaks up. The breakup_flag_ <= 0 condition also excludes LR=31, which
+//! indicates photon emission.
+bool is_two_body_charged(
+  const Reaction& rx, NuclearNumbers residual, int n_products, bool breakup)
+{
+  if (breakup || is_discrete_charged_level(rx.mt_))
+    return true;
+  bool ground_state_only =
+    residual.Z == 2 && (residual.A == 4 || residual.A == 6);
+  bool summed_single_ion = rx.mt_ >= N_P && rx.mt_ <= N_A && n_products == 1;
+  bool no_photons = std::none_of(rx.products_.begin(), rx.products_.end(),
+    [](const auto& product) { return product.particle_.is_photon(); });
+  return summed_single_ion && ground_state_only && rx.breakup_flag_ <= 0 &&
+         no_photons;
+}
+
+//! Minimum residual excitation \f$E_{R,\min}^* = Q_M - Q_I\f$ in [eV]
+//!
+//! Continuum charged-particle reactions (MT=649, 699, 749, 799, and 849) leave
+//! the residual above the last discrete level, so this excitation is reserved
+//! when sampling the ion (Sec. 2.3.1). Both Q values include \f$E_T^*\f$.
+//!
+//! \return the minimum excitation, or zero for other reactions or when
+//!         \f$Q_M\f$ is absent
+double continuum_minimum_excitation(const Nuclide& nuc, const Reaction& rx)
+{
+  bool continuum = rx.mt_ == N_PC || rx.mt_ == N_DC || rx.mt_ == N_TC ||
+                   rx.mt_ == N_3HEC || rx.mt_ == N_AC;
+  if (!continuum || std::isnan(rx.q_mass_difference_))
+    return 0.0;
+  double minimum = rx.q_mass_difference_ - rx.q_reaction_;
+  if (minimum < 0.0) {
+    if (mpi::master) {
+      warning(
+        fmt::format("Negative continuum residual excitation for {} MT={}; "
+                    "using zero minimum excitation.",
+          nuc.name_, rx.mt_));
+    }
+    return 0.0;
+  }
+  return minimum;
+}
+
+} // namespace
+
 void initialize_reaction(const Nuclide& nuc, Reaction& rx)
 {
   rx.recoil_ = {};
@@ -295,53 +466,23 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   if (!emitted)
     return;
 
-  // Residual breakup after inelastic scattering (Sec. 2.2.2). The LR flag
-  // describes how the excited residual decays: LR=22, 28, 32, 33, and 34 add a
-  // single alpha, proton, deuteron, triton, or helion to the exit channel
-  // (ENDF-102, Table 9). LR=31 indicates photon emission only, so the residual
-  // stays intact.
+  // Residual breakup after inelastic scattering (Sec. 2.2.2). LR=31 indicates
+  // photon emission only, so the residual stays intact.
   bool breakup = rx.breakup_flag_ > 0 && rx.breakup_flag_ != 31;
-  if (breakup) {
-    bool single_ion = true;
-    switch (rx.breakup_flag_) {
-    case 22:
-      emitted->alpha = 1;
-      break;
-    case 28:
-      emitted->proton = 1;
-      break;
-    case 32:
-      emitted->deuteron = 1;
-      break;
-    case 33:
-      emitted->triton = 1;
-      break;
-    case 34:
-      emitted->he3 = 1;
-      break;
-    default:
-      single_ion = false;
-    }
-    if (!single_ion || rx.mt_ < N_N1 || rx.mt_ > N_NC ||
-        rx.products_.size() != 1 || !rx.products_[0].particle_.is_neutron()) {
-      if (mpi::master) {
-        warning(fmt::format("Recoil production is disabled for {} MT={} "
-                            "because residual breakup LR={} is unsupported.",
-          nuc.name_, rx.mt_, rx.breakup_flag_));
-      }
-      return;
-    }
-  }
+  if (breakup && !add_breakup_ion(nuc, rx, *emitted))
+    return;
 
   NuclearNumbers products[16];
   int n_products = all_products(*emitted, products, 16);
   if (n_products < 0)
     return;
+  span<const NuclearNumbers> product_span {
+    products, static_cast<std::size_t>(n_products)};
 
   NuclearNumbers target {nuc.Z_, nuc.A_};
   NuclearNumbers residual {target.Z, target.A + 1};
-  for (int i = 0; i < n_products; ++i)
-    residual -= products[i];
+  for (auto product : product_span)
+    residual -= product;
   if (!residual.is_valid())
     return;
   // The breakup boost needs both daughter masses, even when an evaluated Q_M
@@ -349,93 +490,21 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   if (breakup && nuclear_mass_ev(residual) <= 0.0)
     return;
 
-  // Select Q (Sec. 2.1.1). Elastic scattering uses zero, and discrete levels
-  // with an intact residual use Q_I. All other reactions use the evaluated Q_M
-  // or, when it is absent, the mass-derived Q plus the target excitation E_T^*.
-  // If neither is available, Q_I is used.
-  bool evaluated_q = !std::isnan(rx.q_mass_difference_);
-  auto q_available = evaluated_q ? rx.q_mass_difference_
-                                 : mass_difference_q(target,
-                                     span<const NuclearNumbers> {products,
-                                       static_cast<std::size_t>(n_products)});
-  double excitation =
-    std::isnan(nuc.excitation_energy_) ? 0.0 : nuc.excitation_energy_;
-  // Evaluated Q_M already includes E_T^* (Brown et al.; Sec. 2.1.1), so only
-  // the mass-derived Q needs it added.
-  if (!evaluated_q && q_available)
-    *q_available += excitation;
-  // For breakup, Q_I describes only the formation of the excited intermediate
-  // nucleus, so the complete reaction needs Q_M or the masses.
-  if (breakup && !q_available)
+  double excitation = target_excitation(nuc);
+  auto q = select_q_value(
+    nuc, rx, breakup, available_q(rx, target, product_span, excitation));
+  if (!q)
     return;
-  double q = rx.mt_ == ELASTIC ? 0.0 : q_available.value_or(rx.q_reaction_);
-  if (is_discrete_level(rx.mt_) && !breakup) {
-    // Q_I includes the target and residual excitations, so it should not
-    // exceed the Q available for a ground-state residual. A small excess is
-    // treated as roundoff with an evaluated Q_M, or as a mass-table difference
-    // with a mass-derived Q, and the available Q is used. A larger excess
-    // disables recoil production for the reaction.
-    constexpr double Q_ROUNDING_TOLERANCE = 1.0;      // [eV]
-    constexpr double Q_MASS_TABLE_TOLERANCE = 0.25e6; // [eV]
-    double tolerance =
-      evaluated_q ? Q_ROUNDING_TOLERANCE : Q_MASS_TABLE_TOLERANCE;
-    if (!q_available || rx.q_reaction_ <= *q_available) {
-      q = rx.q_reaction_;
-    } else if (rx.q_reaction_ <= *q_available + tolerance) {
-      q = *q_available;
-    } else {
-      if (mpi::master) {
-        warning(fmt::format(
-          "Recoil production is disabled for {} MT={} because its evaluated "
-          "Q value ({:.6g} MeV) exceeds the {} available "
-          "Q value ({:.6g} MeV) by more than {:.3g} MeV.",
-          nuc.name_, rx.mt_, rx.q_reaction_ / 1.0e6,
-          evaluated_q ? "evaluated mass-difference" : "mass-derived",
-          *q_available / 1.0e6, tolerance / 1.0e6));
-      }
-      return;
-    }
-  }
 
   rx.recoil_.supported = true;
   rx.recoil_.two_body_breakup = breakup;
+  rx.recoil_.two_body_charged =
+    is_two_body_charged(rx, residual, n_products, breakup);
   rx.recoil_.emitted = *emitted;
   rx.recoil_.residual = ion_type(residual);
-  rx.recoil_.q_value = q;
+  rx.recoil_.q_value = *q;
   rx.recoil_.target_excitation = excitation;
-  // Two-body charged-particle channels (Sec. 2.2.3): named discrete levels,
-  // and summed single-ion reactions that leave an intact He4 or He6 residual.
-  // These nuclei have no particle-bound excited states, so the residual is in
-  // its ground state. TUNL evaluations: Tilley et al., Nucl. Phys. A 541
-  // (1992) 1, Table 4.3; and Nucl. Phys. A 708 (2002) 3, Table 6.1. The
-  // breakup_flag_ <= 0 condition also excludes LR=31, which indicates photon
-  // emission.
-  bool ground_state_only =
-    residual.Z == 2 && (residual.A == 4 || residual.A == 6);
-  bool summed_single_ion = rx.mt_ >= N_P && rx.mt_ <= N_A && n_products == 1;
-  bool no_photons = std::none_of(rx.products_.begin(), rx.products_.end(),
-    [](const auto& product) { return product.particle_.is_photon(); });
-  rx.recoil_.two_body_charged = is_discrete_charged_level(rx.mt_) ||
-                                (summed_single_ion && ground_state_only &&
-                                  rx.breakup_flag_ <= 0 && no_photons);
-  if (rx.mt_ >= 600 && rx.mt_ <= 849 && rx.mt_ % 50 == 49 &&
-      !std::isnan(rx.q_mass_difference_)) {
-    // Continuum charged-particle reactions (MT=649, 699, 749, 799, and 849)
-    // leave the residual above the last discrete level, so reserve the minimum
-    // residual excitation E*_R,min = Q_M - Q_I when sampling the ion
-    // (Sec. 2.3.1). Both Q values include E_T^*.
-    double minimum = rx.q_mass_difference_ - rx.q_reaction_;
-    if (minimum < 0.0) {
-      if (mpi::master) {
-        warning(
-          fmt::format("Negative continuum residual excitation for {} MT={}; "
-                      "using zero minimum excitation.",
-            nuc.name_, rx.mt_));
-      }
-    } else {
-      rx.recoil_.minimum_excitation = minimum;
-    }
-  }
+  rx.recoil_.minimum_excitation = continuum_minimum_excitation(nuc, rx);
 }
 
 double final_state_internal_energy(double E_in, double m_final, double q)
@@ -779,8 +848,8 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
     double E_cm;
     if (rx.recoil_.two_body_charged) {
-      // A named level or a ground-state-only intact residual fixes the
-      // light-ion energy through two-body kinematics.
+      // A named level, a ground-state-only residual, or residual breakup into
+      // ground-state daughters fixes the ion energy (Secs. 2.2.2 and 2.2.3)
       E_cm = E_max_event;
     } else {
       E_cm = sample_light_ion_energy(E_max_shape, E_max_event, b, d, seed);
@@ -926,13 +995,9 @@ PhotonEmission sample_photon_emission(
 //! residual's identity assumes that a particular set of particles left, so
 //! banking it without one of them would give it a mass, charge, and momentum
 //! inconsistent with its identity.
-//!
-//! \param[in] validate_closure  Whether to require \f$U \ge 0\f$ (Eq. 3) for
-//!                              the completed event
 void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
   double weight, double E_in, Direction u_in, ChargedProducts& ions,
-  EmissionState& state, ParticleType recoil, double budget,
-  bool validate_closure)
+  EmissionState& state, ParticleType recoil, double budget)
 {
   SampledIon sampled[ChargedProducts::MAX];
   int n_sampled = 0;
@@ -948,12 +1013,9 @@ void finish_event(Particle& p, const Nuclide& nuc, const Reaction& rx,
     state = trial;
   }
 
-  // Check Eq. (3) for the completed event. A one-neutron inelastic reaction is
-  // exempt: its residual is the momentum complement of the transported
-  // neutron, which must not be altered (Sec. 2.1).
-  if (validate_closure && !update_internal_energy(state, budget)) {
+  // Check Eq. (3) for the completed event
+  if (!update_internal_energy(state, budget))
     return;
-  }
 
   if (settings::recoil.emitted_ions) {
     for (int i = 0; i < n_sampled; ++i) {
@@ -995,37 +1057,31 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
   ParticleType recoil = rx.recoil_.residual;
   ChargedProducts ions {emitted};
 
-  if (rx.recoil_.two_body_breakup) {
-    // Residual breakup (Sec. 2.2.2). The transported neutron is the first
-    // emitted particle, so the ion pair is state 1, with mass m_b + m_d and
-    // internal energy U_1 from Eq. (3). Both daughters are assumed to be in
-    // their ground states, so the ion receives E_max^cm from Eq. (6), with an
-    // isotropic direction in the rest frame of the pair, boosted with Eq. (8).
-    // Breakup is constructed only for a single emitted neutron and with the
-    // statistical light-ion model.
-    if (yield != 1.0 ||
-        settings::recoil.light_ion_model != RecoilLightIonModel::statistical)
-      return;
-    NuclearNumbers ion = ions.za[0];
-    double m_b = nuclear_mass_ev(ion);
-    double m_d =
-      nuclear_mass_ev({recoil.atomic_number(), recoil.mass_number()});
-    Direction momentum =
-      neutron_momentum(E_in, u_in) - neutron_momentum(E_out, u_out);
-    EmissionState state;
-    state.momentum = momentum;
-    state.mass = m_b + m_d;
-    state.energy_emitted = E_out;
-    if (!update_internal_energy(state, E_in + q))
-      return;
-    double energy_cm = two_body_endpoint(state.energy_available, m_b, m_d);
-    double mu = 2.0 * prn(p.current_seed()) - 1.0;
-    Direction direction = rotate_angle(u_in, mu, nullptr, p.current_seed());
-    Direction p_b = m_b / state.mass * momentum +
-                    momentum_from_energy(m_b, energy_cm, direction);
-    if (settings::recoil.emitted_ions)
-      bank_product(p, wgt, p_b, m_b, ion_type(ion));
-    bank_product(p, wgt, momentum - p_b, m_d, recoil);
+  // Residual breakup (Sec. 2.2.2) uses the general construction below. The
+  // transported neutron is the first emitted particle, so the ion pair is
+  // state 1, and emit_light_ions() treats the breakup as a two-body emission.
+  // It is constructed only for a single emitted neutron and with the
+  // statistical light-ion model.
+  if (rx.recoil_.two_body_breakup &&
+      (yield != 1.0 ||
+        settings::recoil.light_ion_model != RecoilLightIonModel::statistical))
+    return;
+
+  // State 1: the system that remains after the transported neutron is emitted
+  double budget = E_in + q;
+  EmissionState state;
+  state.momentum = neutron_momentum(E_in, u_in);
+  state.momentum -= neutron_momentum(E_out, u_out);
+  state.za = {nuc.Z_, nuc.A_ + 1};
+  state.za -= NEUTRON_NUMBERS;
+  state.energy_emitted += E_out;
+
+  // With one neutron and no ions, the residual is the exact momentum
+  // complement of the transported neutron, which must not be altered, so the
+  // energy budget is not checked (Sec. 2.1). Its mass is the evaluation's
+  // target AWR, with which the neutron was sampled, as in elastic scattering.
+  if (emitted.neutron == 1 && ions.size == 0) {
+    bank_product(p, wgt, state.momentum, nuc.awr_ * MASS_NEUTRON_EV, recoil);
     return;
   }
 
@@ -1037,31 +1093,12 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
   // that the nucleon inventory matches the residual and Q.
   int n_extra = std::max(0, emitted.neutron - 1);
 
-  // State 1: the system that remains after the transported neutron is
-  // emitted. Its mass is the sum of the ground-state masses of the products it
-  // still contains (Sec. 2.1).
-  double budget = E_in + q;
-  EmissionState state;
-  state.momentum = neutron_momentum(E_in, u_in);
-  state.momentum -= neutron_momentum(E_out, u_out);
-  state.za = {nuc.Z_, nuc.A_ + 1};
-  state.za -= NEUTRON_NUMBERS;
-  state.energy_emitted += E_out;
-
+  // The mass of state 1 is the sum of the ground-state masses of the products
+  // it still contains (Sec. 2.1).
   bool include_ions = ions.size > 0 && settings::recoil.light_ion_model ==
                                          RecoilLightIonModel::statistical;
-  // A one-neutron inelastic law is sampled with the evaluation's target AWR,
-  // like elastic scattering. Use that mass so that the residual is the exact
-  // momentum complement of the transported neutron. Constructed final states
-  // use the sum of nuclear masses instead.
-  bool evaluated_neutron_only =
-    emitted.neutron == 1 && n_extra == 0 && ions.size == 0;
-  if (evaluated_neutron_only) {
-    state.mass = nuc.awr_ * MASS_NEUTRON_EV;
-  } else {
-    state.mass = remaining_system_mass(recoil, n_extra, ions, include_ions);
-  }
-  if (!evaluated_neutron_only && !update_internal_energy(state, budget)) {
+  state.mass = remaining_system_mass(recoil, n_extra, ions, include_ions);
+  if (!update_internal_energy(state, budget)) {
     // The transported neutron left U_1 < 0. It must not be altered, so no
     // residual is created (Sec. 2.1).
     return;
@@ -1094,8 +1131,7 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
     }
   }
 
-  finish_event(p, nuc, rx, wgt, E_in, u_in, ions, state, recoil, budget,
-    !evaluated_neutron_only);
+  finish_event(p, nuc, rx, wgt, E_in, u_in, ions, state, recoil, budget);
 }
 
 void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
@@ -1135,8 +1171,7 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
     return;
   }
 
-  finish_event(p, nuc, rx, weight, E_in, u_in, ions, state, recoil, budget,
-    include_ions || ions.size == 0);
+  finish_event(p, nuc, rx, weight, E_in, u_in, ions, state, recoil, budget);
 }
 
 } // namespace recoil

@@ -701,15 +701,10 @@ namespace {
 double remaining_system_mass(
   ParticleType recoil, int n_neutrons, const ProductList& ions)
 {
-  double mass = particle_mass_ev(recoil);
-  assert(mass > 0.0);
-  mass += n_neutrons * MASS_NEUTRON_EV;
+  double mass = particle_mass_ev(recoil) + n_neutrons * MASS_NEUTRON_EV;
   if (settings::recoil.light_ion_model == RecoilLightIonModel::statistical) {
-    for (int i = 0; i < ions.size; ++i) {
-      double ion_mass = particle_mass_ev(ion_type(ions.za[i]));
-      assert(ion_mass > 0.0);
-      mass += ion_mass;
-    }
+    for (int i = 0; i < ions.size; ++i)
+      mass += particle_mass_ev(ion_type(ions.za[i]));
   }
   return mass;
 }

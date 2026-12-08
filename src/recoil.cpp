@@ -290,11 +290,12 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed)
     double exp_neg_2a = slope < 350.0 ? std::exp(-2.0 * slope) : 0.0;
     double mu = 1.0 + std::log(xi + (1.0 - xi) * exp_neg_2a) / slope;
     return std::clamp(mu, -1.0, 1.0);
+  } else {
+    // symmetric component proportional to cosh(a mu)
+    double t = (2.0 * xi - 1.0) * std::sinh(slope);
+    double mu = std::asinh(t) / slope;
+    return std::clamp(mu, -1.0, 1.0);
   }
-  // symmetric component proportional to cosh(a mu)
-  double t = (2.0 * xi - 1.0) * std::sinh(slope);
-  double mu = std::asinh(t) / slope;
-  return std::clamp(mu, -1.0, 1.0);
 }
 
 //==============================================================================

@@ -113,28 +113,17 @@ double mass_excess_ev(NuclearNumbers za)
   return m <= 0.0 ? 0.0 : m - za.A * AMU_EV;
 }
 
-//! Nuclear rest mass of a particle in [eV/c^2]
+//! Inertial mass of a nuclide or light ion in [eV/c^2]
 //!
-//! Returns zero for photons and the free-particle mass for electrons. Nuclear
-//! identities use nuclear_mass_ev() and fall back to \f$A\f$ atomic mass units
-//! only when a tabulated mass is absent. This fallback is suitable for an
-//! inertial mass; mass-derived Q values use nuclear_mass_ev() directly and
-//! fail if it returns zero.
+//! The tabulated nuclear mass, or \f$A\f$ atomic mass units when it is absent.
+//! The fallback is suitable for kinematics; mass-derived Q values use
+//! nuclear_mass_ev() directly and fail if it returns zero.
 //!
-//! \param[in] type  Particle type
-double particle_mass_ev(ParticleType type)
+//! \param[in] za  Charge and mass number
+double inertial_mass_ev(NuclearNumbers za)
 {
-  if (type.is_photon())
-    return 0.0;
-  if (std::abs(type.pdg_number()) == PDG_ELECTRON)
-    return MASS_ELECTRON * AMU_EV;
-  NuclearNumbers za {type.atomic_number(), type.mass_number()};
   double mass = nuclear_mass_ev(za);
-  if (mass > 0.0)
-    return mass;
-  if (type.is_nucleus() && za.A > 0)
-    return za.A * AMU_EV;
-  return 0.0;
+  return mass > 0.0 ? mass : za.A * AMU_EV;
 }
 
 //==============================================================================
@@ -652,10 +641,10 @@ double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
     double barrier = COULOMB_EV_FM * emitted.Z * daughter.Z / radius;
 
     // Sommerfeld parameter, Eq. (14), written as eta(E) = eta_coefficient /
-    // sqrt(E). The A u fallback of particle_mass_ev() suffices for an unlisted
+    // sqrt(E). The A u fallback of inertial_mass_ev() suffices for an unlisted
     // mass, which enters only through the square root of the reduced mass.
-    double m_b = particle_mass_ev(ion_type(emitted));
-    double m_d = particle_mass_ev(ion_type(daughter));
+    double m_b = inertial_mass_ev(emitted);
+    double m_d = inertial_mass_ev(daughter);
     double m_reduced = m_b * m_d / (m_b + m_d);
     // FINE_STRUCTURE is the *inverse* fine-structure constant in OpenMC
     double eta_coefficient =
@@ -738,10 +727,12 @@ namespace {
 double remaining_system_mass(
   ParticleType recoil, int n_neutrons, const ProductList& ions)
 {
-  double mass = particle_mass_ev(recoil) + n_neutrons * MASS_NEUTRON_EV;
+  double mass =
+    inertial_mass_ev({recoil.atomic_number(), recoil.mass_number()}) +
+    n_neutrons * MASS_NEUTRON_EV;
   if (settings::recoil.light_ion_model == RecoilLightIonModel::statistical) {
     for (int i = 0; i < ions.size; ++i)
-      mass += particle_mass_ev(ion_type(ions.za[i]));
+      mass += inertial_mass_ev(ions.za[i]);
   }
   return mass;
 }
@@ -808,8 +799,7 @@ bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
   for (int i = 0; i < ions.size; ++i) {
     NuclearNumbers b = ions.za[i];
-    ParticleType b_type = ion_type(b);
-    double m_b = particle_mass_ev(b_type);
+    double m_b = inertial_mass_ev(b);
     NuclearNumbers d = state.za - b;
     double m_d = state.mass - m_b;
     assert(m_b > 0.0);
@@ -856,7 +846,7 @@ bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
       return false;
     double E_lab = p2 / (2.0 * m_b);
 
-    sampled[n_sampled++] = {b_type, p_lab / std::sqrt(p2), E_lab};
+    sampled[n_sampled++] = {ion_type(b), p_lab / std::sqrt(p2), E_lab};
 
     state.momentum -= p_lab;
     state.mass = m_d;

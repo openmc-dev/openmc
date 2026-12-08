@@ -17,9 +17,11 @@ namespace openmc {
 //==============================================================================
 //! Recoil (primary knock-on atom) production
 //!
-//! When \ref settings::recoil_production is enabled, each continuous-energy
-//! neutron collision creates secondary particles describing the residual
-//! nucleus and, optionally, the light ions that the reaction emits. These
+//! When \ref settings::recoil_production is enabled, supported
+//! continuous-energy neutron reactions create secondary particles describing
+//! the residual nucleus and, optionally, the light ions that the reaction
+//! emits. Collisions without a supported recoil model (such as S(alpha,beta)
+//! thermal scattering and fission) produce no recoil secondary. These
 //! particles are scored by ParticleProductionFilter and are not transported.
 //!
 //! The residual momentum follows from momentum conservation once every other

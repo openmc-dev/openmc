@@ -74,26 +74,27 @@ XDGUniverse::XDGUniverse(pugi::xml_node node)
   initialize();
 }
 
-// XDGUniverse::XDGUniverse(
-//   const std::string& filename, bool auto_geom_ids, bool auto_mat_ids)
-//   : filename_(filename), adjust_geometry_ids_(auto_geom_ids),
-//     adjust_material_ids_(auto_mat_ids)
-// {
-//   geom_type() = GeometryType::XDG_SURFACE_MESH;
-//   set_id();
-//   initialize();
-// }
+XDGUniverse::XDGUniverse(
+  const std::string& filename, const std::string& library, bool auto_geom_ids, bool auto_mat_ids)
+  : adjust_geometry_ids_(auto_geom_ids),
+    adjust_material_ids_(auto_mat_ids)
+{
+  set_id();
+  mesh_idx_ = model::mesh_map.at(create_mesh(filename, library));
+  initialize();
+}
 
-// XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> xdg_ptr,
-//   const std::string& filename, bool auto_geom_ids, bool auto_mat_ids)
-//   : xdg_instance_(xdg_ptr), filename_(filename),
-//     adjust_geometry_ids_(auto_geom_ids), adjust_material_ids_(auto_mat_ids)
-// {
-//   geom_type() = GeometryType::XDG_SURFACE_MESH;
-//   set_id();
-//   init_metadata();
-//   init_geometry();
-// }
+XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> xdg_ptr,
+  const std::string& filename, const std::string& library, bool auto_geom_ids, bool auto_mat_ids)
+  : xdg_instance_(xdg_ptr),
+    adjust_geometry_ids_(auto_geom_ids),
+    adjust_material_ids_(auto_mat_ids)
+{
+  set_id();
+  mesh_idx_ = model::mesh_map.at(create_mesh(filename, library));
+  init_metadata();
+  init_geometry();
+}
 
 void XDGUniverse::set_id()
 {
@@ -107,6 +108,28 @@ void XDGUniverse::set_id()
 
   // set the universe id
   id_ = next_univ_id;
+}
+
+int32_t XDGUniverse::create_mesh(const std::string& filename,
+                                 const std::string& library)
+{
+  // if no mesh library backend is specified, infer from the
+  // mesh filename extension
+  std::string applied_library = library;
+  if (library.empty()) {
+    if (get_file_extension(filename) == "h5m")
+      applied_library = "moab";
+    else if (get_file_extension(filename) == "e")
+      applied_library = "libmesh";
+    else
+      fatal_error("Unable to infer mesh library from filename: " + filename);
+  }
+
+  std::unique_ptr<XDGMesh> xdg_mesh = std::make_unique<XDGMesh>(filename, applied_library);
+  xdg_mesh->set_id();
+  mesh_idx_ = model::meshes.size();
+  model::meshes.push_back(std::move(xdg_mesh));
+  return xdg_mesh->id();
 }
 
 void XDGUniverse::initialize()
@@ -844,9 +867,6 @@ void XDGMeshUniverse::next_cell(Particle& p) const
                   "{} \n\tDirection: {} {} {}",
         p.id(), p.r()[0], p.r()[1], p.r()[2], p.u()[0], p.u()[1], p.u()[2]),
       10);
-    // treat mesh exit as vacuum boundary for now
-    // p.wgt() = 0.0;
-    // return;
     next_mesh_idx = C_NONE;
     next_cell_idx = cells_[cells_.size() - 1];
   }

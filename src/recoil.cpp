@@ -259,7 +259,7 @@ double kalbach_precompound_fraction(
     return 0.0;
   double x = E_cm / std::max(E_max_shape, 1.0);
   x = std::clamp(x, 0.0, 1.0);
-  double a_third = std::pow(static_cast<double>(daughter.A), -1.0 / 3.0);
+  double a_third = std::pow(daughter.A, -1.0 / 3.0);
   double excess = (daughter.A - 2.0 * daughter.Z) / daughter.A;
   const double* c = PRECOMPOUND_C;
   double logit = c[0] + c[1] * x +
@@ -652,8 +652,7 @@ double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
   double log_p = std::log(E) + par.nu * std::log1p(-E / E_max_shape);
   if (emitted.Z > 0 && daughter.Z > 0) {
     // Coulomb barrier, Eq. (15)
-    double radius = par.r0 * (std::cbrt(static_cast<double>(emitted.A)) +
-                               std::cbrt(static_cast<double>(daughter.A)));
+    double radius = par.r0 * (std::cbrt(emitted.A) + std::cbrt(daughter.A));
     double barrier = COULOMB_EV_FM * emitted.Z * daughter.Z / radius;
 
     // Sommerfeld parameter, Eq. (14), written as eta(E) = eta_coefficient /

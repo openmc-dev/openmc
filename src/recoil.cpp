@@ -842,9 +842,16 @@ bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
       double E_max_shape =
         std::max(E_max_event, shape_endpoint(E_in, {nuc.Z_, nuc.A_}, b,
                                 rx.recoil_.target_excitation));
+
+      // Sample the ion energy from the surrogate spectrum of Eq. (13), which
+      // has the shape set by E_max^shape and is truncated at E_max^event
       E_cm = sample_light_ion_energy(E_max_shape, E_max_event, b, d, seed);
       if (E_cm <= 0.0)
         return false;
+
+      // Sample the emission cosine from the Kalbach-Mann distribution of
+      // Eq. (17), with the fitted slope a = s_a a_K88 and the pre-equilibrium
+      // fraction r of Eq. (18)
       double slope =
         KALBACH_SLOPE_SCALE * kalbach_slope(E_in, E_cm, b, {nuc.Z_, nuc.A_});
       double r = kalbach_precompound_fraction(E_cm, E_max_shape, E_in, d);

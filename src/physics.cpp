@@ -34,7 +34,6 @@
 #include "openmc/tensor.h"
 #include <algorithm> // for max, min, max_element
 #include <cmath>     // for sqrt, exp, log, abs, copysign
-#include <limits>    // for numeric_limits
 
 namespace openmc {
 
@@ -72,16 +71,11 @@ AbsorptionSample sample_absorption_reaction(
   if (micro.use_ptable || use_multipole) {
     double fission_xs = micro.fission;
     double capture_xs = micro.absorption - micro.fission;
-    double scale =
-      std::max({1.0, std::abs(micro.absorption), std::abs(micro.fission)});
-    double tol = 64.0 * std::numeric_limits<double>::epsilon() * scale;
-    if (capture_xs < -tol || fission_xs < -tol) {
+    if (capture_xs < 0.0 || fission_xs < 0.0) {
       fatal_error(fmt::format("Invalid aggregate absorption cross sections for "
                               "nuclide '{}': absorption={}, fission={}.",
         nuc->name_, micro.absorption, micro.fission));
     }
-    capture_xs = std::max(0.0, capture_xs);
-    fission_xs = std::max(0.0, fission_xs);
     out.nonfission_xs = capture_xs;
     out.absorption_xs = capture_xs + fission_xs;
 
@@ -111,6 +105,7 @@ AbsorptionSample sample_absorption_reaction(
   // Fission MTs are included explicitly because ENDF numbers them separately.
   auto absorbs = [](int mt) { return is_disappearance(mt) || is_fission(mt); };
 
+  // Sum the absorption and nonfission cross sections over exclusive reactions
   for (const auto& rx : nuc->reactions_) {
     if (rx->redundant_ || !absorbs(rx->mt_)) {
       continue;
@@ -127,6 +122,7 @@ AbsorptionSample sample_absorption_reaction(
     return out;
   }
 
+  // Sample a reaction with probability proportional to its cross section
   double cutoff = prn(p.current_seed()) * norm;
   double prob = 0.0;
   for (const auto& rx : nuc->reactions_) {

@@ -1329,7 +1329,8 @@ void sample_inelastic_neutron(const Nuclide& nuc, const Reaction& rx,
     double A = nuc.awr_;
     E_out = E_cm + (E_in + 2.0 * mu * (A + 1.0) * std::sqrt(E_in * E_cm)) /
                      ((A + 1.0) * (A + 1.0));
-    mu = mu * std::sqrt(E_cm / E_out) + std::sqrt(E_in / E_out) / (A + 1.0);
+    mu =
+      mu * std::sqrt(E_cm / E_out) + 1.0 / (A + 1.0) * std::sqrt(E_in / E_out);
   }
 
   if (std::abs(mu) > 1.0)

@@ -29,8 +29,8 @@ namespace {
 // Constants
 //
 // Equation, section, and table numbers in this file refer to the manuscript
-// cited in recoil.h. The fitted coefficients of the light-ion model are the
-// defaults of LightIonParams and AngularParams in recoil.h.
+// cited in recoil.h. The fitted coefficients of the light-ion energy
+// distribution are the defaults of LightIonParams in recoil.h.
 //==============================================================================
 
 //! Conversion from angstroms to femtometers
@@ -50,9 +50,19 @@ constexpr double COULOMB_EV_FM =
 //! sample fixed.
 constexpr int N_TABLE = 64;
 
+//! Fitted coefficients \f$c_0\f$ to \f$c_4\f$ of the pre-equilibrium fraction,
+//! Eq. (18) (Table 1)
+constexpr double PRECOMPOUND_C[] = {
+  -8.42909, 4.89255, 9.85086, -7.85305, 5.69894};
+
 //! Incident-energy scale \f$E_0\f$ of the pre-equilibrium fraction, Eq. (18),
 //! in [eV]
 constexpr double PRECOMPOUND_ENERGY_SCALE = 10.0e6;
+
+//! Fitted multiplier \f$s_a\f$ on the Kalbach slope, Eq. (17) (Table 1). Named
+//! levels and other two-body channels are sampled isotropically instead
+//! (Sec. 2.2.3).
+constexpr double KALBACH_SLOPE_SCALE = 0.99102;
 
 //! Nuclear numbers of a neutron
 constexpr NuclearNumbers NEUTRON_NUMBERS {0, 1};
@@ -228,6 +238,63 @@ double kalbach_separation_energy(
                    (N_r - Z_r) * (N_r - Z_r) / std::pow(A_r, 4.0 / 3.0)) -
          0.717 * (Z_c * Z_c / std::cbrt(A_c) - Z_r * Z_r / std::cbrt(A_r)) +
          1.211 * (Z_c * Z_c / A_c - Z_r * Z_r / A_r) - binding_energy;
+}
+
+//! Pre-equilibrium fraction \f$r\f$ of the Kalbach-Mann distribution (Eq. 18)
+//!
+//! \f[ \ln\frac{r}{1-r} = c_0 + c_1 x
+//!       + c_2\ln\!\left(1 + \frac{E_\text{in}}{E_0}\right)
+//!       + c_3 A_D^{-1/3} + c_4\frac{N_D - Z_D}{A_D} , \f]
+//!
+//! where \f$x = E/E_{\max}^\text{shape}\f$ and \f$E_0 = 10\f$ MeV.
+//!
+//! \param[in] E_cm          Emitted ion center-of-mass energy in [eV]
+//! \param[in] E_max_shape   Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV]
+//! \param[in] E_in          Incident neutron energy in [eV]
+//! \param[in] daughter      Charge and mass number of the daughter nucleus
+double kalbach_precompound_fraction(
+  double E_cm, double E_max_shape, double E_in, NuclearNumbers daughter)
+{
+  if (daughter.A <= 0)
+    return 0.0;
+  double x = E_cm / std::max(E_max_shape, 1.0);
+  x = std::clamp(x, 0.0, 1.0);
+  double a_third = std::pow(static_cast<double>(daughter.A), -1.0 / 3.0);
+  double excess = (daughter.A - 2.0 * daughter.Z) / daughter.A;
+  const double* c = PRECOMPOUND_C;
+  double logit = c[0] + c[1] * x +
+                 c[2] * std::log1p(E_in / PRECOMPOUND_ENERGY_SCALE) +
+                 c[3] * a_third + c[4] * excess;
+  logit = std::clamp(logit, -60.0, 60.0);
+  return 1.0 / (1.0 + std::exp(-logit));
+}
+
+//! Sample \f$f(\mu) \propto \cosh(a\mu) + r\sinh(a\mu)\f$ (Eq. 17) exactly
+//!
+//! \param[in] slope  Kalbach slope \f$a\f$
+//! \param[in] r      Pre-equilibrium fraction, in [0, 1]
+//! \param[in] seed   Pseudorandom number seed pointer
+//! \return Cosine of the center-of-mass emission angle
+double sample_kalbach_mu(double slope, double r, uint64_t* seed)
+{
+  if (slope <= 1.0e-8)
+    return uniform_distribution(-1.0, 1.0, seed);
+
+  // Eq. (17) is the mixture r e^{a mu} + (1 - r) cosh(a mu), whose components
+  // have the same normalization, 2 sinh(a) / a. Select a component with
+  // probability r and invert its cumulative distribution exactly.
+
+  double xi = prn(seed);
+  if (prn(seed) < r) {
+    // forward component proportional to exp(a mu)
+    double exp_neg_2a = slope < 350.0 ? std::exp(-2.0 * slope) : 0.0;
+    double mu = 1.0 + std::log(xi + (1.0 - xi) * exp_neg_2a) / slope;
+    return std::clamp(mu, -1.0, 1.0);
+  }
+  // symmetric component proportional to cosh(a mu)
+  double t = (2.0 * xi - 1.0) * std::sinh(slope);
+  double mu = std::asinh(t) / slope;
+  return std::clamp(mu, -1.0, 1.0);
 }
 
 //==============================================================================
@@ -587,45 +654,6 @@ double kalbach_slope(
     0.04 * x_1 + 1.8e-6 * x_1 * x_1 * x_1 + 6.7e-7 * m * x_3 * x_3 * x_3 * x_3);
 }
 
-double sample_kalbach_mu(double slope, double r, uint64_t* seed)
-{
-  if (slope <= 1.0e-8)
-    return uniform_distribution(-1.0, 1.0, seed);
-
-  // Eq. (17) is the mixture r e^{a mu} + (1 - r) cosh(a mu), whose components
-  // have the same normalization, 2 sinh(a) / a. Select a component with
-  // probability r and invert its cumulative distribution exactly.
-
-  double xi = prn(seed);
-  if (prn(seed) < r) {
-    // forward component proportional to exp(a mu)
-    double exp_neg_2a = slope < 350.0 ? std::exp(-2.0 * slope) : 0.0;
-    double mu = 1.0 + std::log(xi + (1.0 - xi) * exp_neg_2a) / slope;
-    return std::clamp(mu, -1.0, 1.0);
-  }
-  // symmetric component proportional to cosh(a mu)
-  double t = (2.0 * xi - 1.0) * std::sinh(slope);
-  double mu = std::asinh(t) / slope;
-  return std::clamp(mu, -1.0, 1.0);
-}
-
-double kalbach_precompound_fraction(double E_cm, double E_max_shape,
-  double E_in, NuclearNumbers daughter, const AngularParams& par)
-{
-  if (daughter.A <= 0)
-    return 0.0;
-  double x = E_cm / std::max(E_max_shape, 1.0);
-  x = std::clamp(x, 0.0, 1.0);
-  double a_third = std::pow(static_cast<double>(daughter.A), -1.0 / 3.0);
-  double excess = (daughter.A - 2.0 * daughter.Z) / daughter.A;
-  // Eq. (18)
-  double logit = par.c0 + par.c1 * x +
-                 par.c2 * std::log1p(E_in / PRECOMPOUND_ENERGY_SCALE) +
-                 par.c3 * a_third + par.c4 * excess;
-  logit = std::clamp(logit, -60.0, 60.0);
-  return 1.0 / (1.0 + std::exp(-logit));
-}
-
 double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par)
 {
@@ -830,10 +858,9 @@ bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
       E_cm = sample_light_ion_energy(E_max_shape, E_max_event, b, d, seed);
       if (E_cm <= 0.0)
         return false;
-      AngularParams ang {};
       double slope =
-        ang.slope_scale * kalbach_slope(E_in, E_cm, b, {nuc.Z_, nuc.A_});
-      double r = kalbach_precompound_fraction(E_cm, E_max_shape, E_in, d, ang);
+        KALBACH_SLOPE_SCALE * kalbach_slope(E_in, E_cm, b, {nuc.Z_, nuc.A_});
+      double r = kalbach_precompound_fraction(E_cm, E_max_shape, E_in, d);
       mu = sample_kalbach_mu(slope, r, seed);
     }
     Direction u_cm = rotate_angle(u_in, mu, nullptr, seed);

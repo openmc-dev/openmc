@@ -271,13 +271,6 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
 double kalbach_slope(
   double E_in, double E_cm, NuclearNumbers emitted, NuclearNumbers target);
 
-//! Sample \f$f(\mu) \propto \cosh(a\mu) + r\sinh(a\mu)\f$ (Eq. 17) exactly
-//!
-//! \param[in] slope  Kalbach slope \f$a\f$
-//! \param[in] r      Pre-equilibrium fraction, in [0, 1]
-//! \param[in] seed   Pseudorandom number seed pointer
-double sample_kalbach_mu(double slope, double r, uint64_t* seed);
-
 //! Natural logarithm of the unnormalized light-ion energy distribution
 //!
 //! The surrogate of Eq. (13),
@@ -313,37 +306,6 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed);
 //!         \f$(0, E_{\max}^\text{shape})\f$
 double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
   NuclearNumbers daughter, const LightIonParams& par = {});
-
-//! Fitted coefficients of the light-ion angular distribution (Table 1)
-//!
-//! \f$c_0\f$ to \f$c_4\f$ define the pre-equilibrium fraction \f$r\f$ of
-//! Eq. (18), and slope_scale is \f$s_a\f$, which multiplies the Kalbach slope
-//! in Eq. (17). Named levels and other two-body channels are sampled
-//! isotropically instead (Sec. 2.2.3).
-struct AngularParams {
-  double c0 {-8.42909};         //!< constant
-  double c1 {4.89255};          //!< coefficient of x = E/E_max_shape
-  double c2 {9.85086};          //!< coefficient of log(1 + E_in / 10 MeV)
-  double c3 {-7.85305};         //!< coefficient of A_D^(-1/3)
-  double c4 {5.69894};          //!< coefficient of the daughter neutron excess
-  double slope_scale {0.99102}; //!< s_a, multiplies the Kalbach 1988 slope
-};
-
-//! Pre-equilibrium fraction \f$r\f$ of the Kalbach-Mann distribution (Eq. 18)
-//!
-//! \f[ \ln\frac{r}{1-r} = c_0 + c_1 x
-//!       + c_2\ln\!\left(1 + \frac{E_\text{in}}{E_0}\right)
-//!       + c_3 A_D^{-1/3} + c_4\frac{N_D - Z_D}{A_D} , \f]
-//!
-//! where \f$x = E/E_{\max}^\text{shape}\f$ and \f$E_0 = 10\f$ MeV.
-//!
-//! \param[in] E_cm          Emitted ion center-of-mass energy in [eV]
-//! \param[in] E_max_shape   Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV]
-//! \param[in] E_in          Incident neutron energy in [eV]
-//! \param[in] daughter      Charge and mass number of the daughter nucleus
-//! \param[in] par           Calibration parameters
-double kalbach_precompound_fraction(double E_cm, double E_max_shape,
-  double E_in, NuclearNumbers daughter, const AngularParams& par = {});
 
 } // namespace recoil
 } // namespace openmc

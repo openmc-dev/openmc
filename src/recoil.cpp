@@ -518,7 +518,10 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   NuclearNumbers residual {nuc.Z_, nuc.A_ + 1};
   for (auto product : products.to_span())
     residual -= product;
-  if (!residual.is_valid())
+  // A residual nucleus must have at least one proton; a Z = 0 residual (e.g.,
+  // a neutron left by H-2 MT=28) would otherwise be banked as a transportable
+  // particle.
+  if (!residual.is_valid() || residual.Z == 0)
     return;
   // The breakup boost needs both daughter masses, even when an evaluated Q_M
   // supplies the energy release.
@@ -828,7 +831,7 @@ double remaining_system_mass(
 void bank_product(Particle& p, double weight, Direction momentum, double mass,
   ParticleType type)
 {
-  if (weight <= 0.0)
+  if (weight <= 0.0 || type.is_transportable())
     return;
 
   double p2 = momentum.dot(momentum);

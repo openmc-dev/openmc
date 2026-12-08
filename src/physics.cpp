@@ -69,15 +69,9 @@ AbsorptionSample sample_absorption_reaction(
   // get_nuclide_xs() and for reaction identity in sample_fission().
   bool use_multipole = nuc->multipole_ && multipole_in_range(*nuc, p.E());
   if (micro.use_ptable || use_multipole) {
-    double fission_xs = micro.fission;
     double capture_xs = micro.absorption - micro.fission;
-    if (capture_xs < 0.0 || fission_xs < 0.0) {
-      fatal_error(fmt::format("Invalid aggregate absorption cross sections for "
-                              "nuclide '{}': absorption={}, fission={}.",
-        nuc->name_, micro.absorption, micro.fission));
-    }
     out.nonfission_xs = capture_xs;
-    out.absorption_xs = capture_xs + fission_xs;
+    out.absorption_xs = micro.absorption;
 
     double norm = include_fission ? out.absorption_xs : out.nonfission_xs;
     if (norm <= 0.0) {

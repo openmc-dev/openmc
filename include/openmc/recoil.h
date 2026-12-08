@@ -97,15 +97,6 @@ constexpr NuclearNumbers operator-(NuclearNumbers lhs, NuclearNumbers rhs)
 //!         tabulated masses and must fail when one is unavailable.
 double nuclear_mass_ev(NuclearNumbers za);
 
-//! Nuclear mass less \f$A\f$ mass units, in [eV]
-//!
-//! Q values are built from these rather than from the masses themselves. A
-//! W-184 channel differences four numbers of order 1.7e11 eV to reach one of
-//! order 1e6, and a double carries about sixteen digits, so the direct
-//! subtraction returns a Q good to only ten. The mass numbers cancel
-//! identically, so working in excesses of order 1e7 eV recovers five digits.
-double mass_excess_ev(NuclearNumbers za);
-
 //! Mass-derived Q value of an exit channel in [eV]
 //!
 //! \f[ Q = \left[M_T + m_n - M_R - \sum_j m_j\right] c^2 , \f]
@@ -163,26 +154,6 @@ double two_body_endpoint(double u, double m_b, double m_d);
 //! \param[in] m_d   Mass \f$M_{i+1}\f$ of the remaining state in [eV/c^2]
 double internal_energy_after_emission(
   double u, double e_cm, double m_b, double m_d);
-
-//! Internal energy \f$U_i\f$ of the system that remains in [eV] (Eq. 3)
-//!
-//! \f[ U_i = E_\text{in} + Q - \sum_{j=1}^{i} E_j
-//!           - \frac{|\mathbf P_i|^2}{2M_i} \f]
-//!
-//! The last term is the kinetic energy of the remaining system's
-//! center-of-mass motion, which it must retain. A negative result therefore
-//! identifies an impossible partial or completed event.
-//!
-//! \param[in] budget          Laboratory energy budget \f$E_\text{in} + Q\f$
-//!                            in [eV]
-//! \param[in] energy_emitted  Laboratory kinetic energy \f$\sum_j E_j\f$ of the
-//!                            emitted products in [eV]
-//! \param[in] momentum        Momentum \f$\mathbf P_i\f$ of the remaining
-//!                            system in [eV/c]
-//! \param[in] mass            Mass \f$M_i\f$ of the remaining system in
-//!                            [eV/c^2]
-double remaining_internal_energy(
-  double budget, double energy_emitted, Direction momentum, double mass);
 
 //! Shape endpoint \f$E_{\max}^\text{shape}\f$ of a light-ion spectrum in [eV]
 //!
@@ -260,16 +231,6 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
 //! nuclear data are loaded so those operations are not repeated during
 //! transport.
 void initialize_reaction(const Nuclide& nuc, Reaction& rx);
-
-//! Nuclear rest mass of a particle in [eV/c^2]
-//!
-//! Returns zero for photons and the free-particle mass for electrons. Nuclear
-//! identities use \ref nuclear_mass_ev and fall back to \f$A\f$ atomic mass
-//! units only when a tabulated mass is absent.
-//! This fallback is suitable for an inertial denominator when the evaluated Q
-//! is already known; mass-derived Q values must use \ref nuclear_mass_ev
-//! directly and fail if it returns zero.
-double particle_mass_ev(ParticleType type);
 
 //! Fitted coefficients of the light-ion energy distribution (Table 1)
 struct LightIonParams {

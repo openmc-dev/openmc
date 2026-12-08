@@ -94,6 +94,50 @@ Direction neutron_momentum(double E, Direction u)
 }
 
 //==============================================================================
+// Masses
+//==============================================================================
+
+//! Nuclear mass less \f$A\f$ mass units, in [eV]
+//!
+//! Q values are built from these rather than from the masses themselves. A
+//! W-184 channel differences four numbers of order 1.7e11 eV to reach one of
+//! order 1e6, and a double carries about sixteen digits, so the direct
+//! subtraction returns a Q good to only ten. The mass numbers cancel
+//! identically, so working in excesses of order 1e7 eV recovers five digits.
+//!
+//! \param[in] za  Charge and mass number
+//! \return Mass excess, or zero if the mass is not tabulated
+double mass_excess_ev(NuclearNumbers za)
+{
+  double m = nuclear_mass_ev(za);
+  return m <= 0.0 ? 0.0 : m - za.A * AMU_EV;
+}
+
+//! Nuclear rest mass of a particle in [eV/c^2]
+//!
+//! Returns zero for photons and the free-particle mass for electrons. Nuclear
+//! identities use nuclear_mass_ev() and fall back to \f$A\f$ atomic mass units
+//! only when a tabulated mass is absent. This fallback is suitable for an
+//! inertial mass; mass-derived Q values use nuclear_mass_ev() directly and
+//! fail if it returns zero.
+//!
+//! \param[in] type  Particle type
+double particle_mass_ev(ParticleType type)
+{
+  if (type.is_photon())
+    return 0.0;
+  if (std::abs(type.pdg_number()) == PDG_ELECTRON)
+    return MASS_ELECTRON * AMU_EV;
+  NuclearNumbers za {type.atomic_number(), type.mass_number()};
+  double mass = nuclear_mass_ev(za);
+  if (mass > 0.0)
+    return mass;
+  if (type.is_nucleus() && za.A > 0)
+    return za.A * AMU_EV;
+  return 0.0;
+}
+
+//==============================================================================
 // Exit-channel bookkeeping
 //==============================================================================
 
@@ -222,6 +266,29 @@ struct SampledIon {
   double energy;
 };
 
+//! Internal energy \f$U_i\f$ of the system that remains in [eV] (Eq. 3)
+//!
+//! \f[ U_i = E_\text{in} + Q - \sum_{j=1}^{i} E_j
+//!           - \frac{|\mathbf P_i|^2}{2M_i} \f]
+//!
+//! The last term is the kinetic energy of the remaining system's
+//! center-of-mass motion, which it must retain. A negative result therefore
+//! identifies an impossible partial or completed event.
+//!
+//! \param[in] budget          Laboratory energy budget \f$E_\text{in} + Q\f$
+//!                            in [eV]
+//! \param[in] energy_emitted  Laboratory kinetic energy \f$\sum_j E_j\f$ of the
+//!                            emitted products in [eV]
+//! \param[in] momentum        Momentum \f$\mathbf P_i\f$ of the remaining
+//!                            system in [eV/c]
+//! \param[in] mass            Mass \f$M_i\f$ of the remaining system in
+//!                            [eV/c^2]
+double remaining_internal_energy(
+  double budget, double energy_emitted, Direction momentum, double mass)
+{
+  return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
+}
+
 //! Recompute \f$U_i\f$ from Eq. (3), rejecting a physically impossible state
 //!
 //! \param[in,out] state  Remaining state, whose internal energy is updated
@@ -252,12 +319,6 @@ bool update_internal_energy(EmissionState& state, double budget)
 double nuclear_mass_ev(NuclearNumbers za)
 {
   return nuclear_mass(za.Z, za.A) * AMU_EV;
-}
-
-double mass_excess_ev(NuclearNumbers za)
-{
-  double m = nuclear_mass_ev(za);
-  return m <= 0.0 ? 0.0 : m - za.A * AMU_EV;
 }
 
 std::optional<double> mass_difference_q(
@@ -485,13 +546,6 @@ double internal_energy_after_emission(
   return u - e_cm * (1.0 + m_b / m_d);
 }
 
-double remaining_internal_energy(
-  double budget, double energy_emitted, Direction momentum, double mass)
-{
-  // Eq. (3)
-  return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
-}
-
 double shape_endpoint(double E_in, NuclearNumbers target, NuclearNumbers ion,
   double target_excitation)
 {
@@ -564,23 +618,6 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed)
   double t = (2.0 * xi - 1.0) * std::sinh(slope);
   double mu = std::asinh(t) / slope;
   return std::clamp(mu, -1.0, 1.0);
-}
-
-double particle_mass_ev(ParticleType type)
-{
-  if (type.is_photon())
-    return 0.0;
-  if (std::abs(type.pdg_number()) == PDG_ELECTRON)
-    return MASS_ELECTRON * AMU_EV;
-  NuclearNumbers za {type.atomic_number(), type.mass_number()};
-  double mass = nuclear_mass_ev(za);
-  if (mass > 0.0)
-    return mass;
-  // Unlisted nuclide: use A u only as an inertial mass. Q-value calculations
-  // call nuclear_mass_ev() directly and therefore never take this fallback.
-  if (type.is_nucleus() && za.A > 0)
-    return za.A * AMU_EV;
-  return 0.0;
 }
 
 double kalbach_precompound_fraction(double E_cm, double E_max_shape,

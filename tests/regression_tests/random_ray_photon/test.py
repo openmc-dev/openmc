@@ -118,7 +118,6 @@ def test_random_ray_photon_source_bias(run_in_tmpdir):
         ('source mismatch', 'does not match'),
         ('source energy', 'outside the MGXS group structure'),
         ('eigenvalue', 'only supported in fixed-source mode'),
-        ('adjoint', 'Adjoint photon'),
     ],
 )
 def test_random_ray_photon_validation(tmp_path, invalid_input, error):
@@ -133,8 +132,6 @@ def test_random_ray_photon_validation(tmp_path, invalid_input, error):
             model.settings.source[0].energy = openmc.stats.delta_function(2.1e6)
         elif invalid_input == 'eigenvalue':
             model.settings.run_mode = 'eigenvalue'
-        else:
-            model.settings.random_ray['adjoint'] = True
 
         with pytest.raises(RuntimeError, match=error):
             model.run(openmc_exec=config['exe'])

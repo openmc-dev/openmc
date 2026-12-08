@@ -34,13 +34,21 @@ namespace openmc {
 void validate_random_ray_inputs()
 {
   const ParticleType particle_type = data::mg.particle_type_;
-  if (particle_type.is_photon()) {
-    if (settings::run_mode != RunMode::FIXED_SOURCE) {
-      fatal_error(
-        "Photon random ray transport is only supported in fixed-source mode.");
-    }
-    if (FlatSourceDomain::adjoint_requested_) {
-      fatal_error("Adjoint photon random ray transport is not supported.");
+  if (particle_type.is_photon() &&
+      settings::run_mode != RunMode::FIXED_SOURCE) {
+    fatal_error(
+      "Photon random ray transport is only supported in fixed-source mode.");
+  }
+
+  for (const auto& generator : variance_reduction::weight_windows_generators) {
+    const auto& windows =
+      variance_reduction::weight_windows[generator->ww_idx_];
+    auto window_particle = windows->particle_type();
+    if (window_particle != particle_type) {
+      fatal_error(fmt::format(
+        "Weight window generator particle type '{}' does not match the '{}' "
+        "MGXS library.",
+        window_particle.str(), particle_type.str()));
     }
   }
 
@@ -155,7 +163,8 @@ void validate_random_ray_inputs()
 
   // Validate external sources
   ///////////////////////////////////////////////////////////////////
-  if (settings::run_mode == RunMode::FIXED_SOURCE) {
+  if (settings::run_mode == RunMode::FIXED_SOURCE &&
+      FlatSourceDomain::solve_ != RandomRaySolve::ADJOINT) {
     if (model::external_sources.size() < 1) {
       fatal_error("Must provide a particle source (in addition to ray source) "
                   "in fixed source random ray mode.");
@@ -257,6 +266,9 @@ void validate_random_ray_inputs()
         fatal_error(
           "Only discrete (multigroup) energy distributions are allowed for "
           "adjoint sources in random ray mode.");
+      }
+      for (double energy : dd->x()) {
+        data::mg.get_source_group_index(is->particle_type(), energy);
       }
     }
   }

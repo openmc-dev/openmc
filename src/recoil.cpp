@@ -835,7 +835,7 @@ bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
       // Kalbach's systematics describe continuum pre-equilibrium emission, so
       // with no evaluated angular distribution the direction is isotropic.
       E_cm = E_max_event;
-      mu = 2.0 * prn(seed) - 1.0;
+      mu = uniform_distribution(-1.0, 1.0, seed);
     } else {
       // Shape endpoint E_max^shape: Eq. (6) for the channel that emits this ion
       // alone (Sec. 2.3.1). It is normally the larger; raise it to the event

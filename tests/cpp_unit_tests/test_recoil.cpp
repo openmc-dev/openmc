@@ -37,6 +37,15 @@ TEST_CASE("Exit channels of exclusive reactions")
   for (int mt : {MISC, N_FISSION, N_DISAPPEAR, N_XA}) {
     CHECK_FALSE(reaction_exit_channel(mt).has_value());
   }
+
+  // Discrete-level identification includes (n,n'), (n,2n), and charged levels
+  CHECK(is_discrete_level(N_N1));
+  CHECK_FALSE(is_discrete_level(N_NC));
+  CHECK(is_discrete_level(N_2N0));
+  CHECK(is_discrete_level(N_2NC - 1));
+  CHECK_FALSE(is_discrete_level(N_2NC));
+  CHECK(is_discrete_level(N_P0));
+  CHECK_FALSE(is_discrete_level(N_PC));
 }
 
 TEST_CASE("Mass-difference Q values match AME2020")

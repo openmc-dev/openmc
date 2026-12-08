@@ -96,7 +96,8 @@ bool is_discrete_charged_level(int mt)
 
 bool is_discrete_level(int mt)
 {
-  return (mt >= N_N1 && mt < N_NC) || is_discrete_charged_level(mt);
+  return (mt >= N_N1 && mt < N_NC) || (mt >= N_2N0 && mt < N_2NC) ||
+         is_discrete_charged_level(mt);
 }
 
 std::optional<ExitChannel> reaction_exit_channel(int mt)

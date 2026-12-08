@@ -30,11 +30,13 @@ namespace openmc {
 //! \f[ \mathbf{p}_R = \mathbf{p}_\text{in} - \sum_i \mathbf{p}_i, \qquad
 //!     E_R = \frac{|\mathbf{p}_R|^2}{2 M_R}. \f]
 //!
-//! The transported neutron is used exactly as sampled. Additional neutrons and
-//! capture photons are sampled from evaluated distributions, and light ions,
-//! which have no distribution in the processed data, are constructed. All are
-//! subject to the event energy budget, which keeps the internal energy
-//! \f$U_i\f$ of Eq. (3) nonnegative.
+//! The transported neutron is used exactly as sampled; elastic scattering and
+//! single-neutron inelastic channels without light ions compute the residual
+//! directly from momentum transfer without an energy-budget check. Additional
+//! neutrons and capture photons are sampled from evaluated distributions, and
+//! light ions, which have no distribution in the processed data, are
+//! constructed. Those reconstructed branches enforce the event energy budget,
+//! keeping the internal energy \f$U_i\f$ of Eq. (3) nonnegative.
 //!
 //! Equation, section, and table numbers in recoil.h and recoil.cpp refer to
 //! P. K. Romano and E. E. Peterson, "Direct nuclear recoil and light-ion

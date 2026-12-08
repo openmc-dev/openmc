@@ -642,41 +642,6 @@ double kalbach_slope(
     0.04 * x_1 + 1.8e-6 * x_1 * x_1 * x_1 + 6.7e-7 * m * x_3 * x_3 * x_3 * x_3);
 }
 
-double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
-  NuclearNumbers daughter, const LightIonParams& par)
-{
-  if (E <= 0.0 || E >= E_max_shape)
-    return -std::numeric_limits<double>::infinity();
-
-  // Eq. (13) without the Coulomb factor
-  double log_p = std::log(E) + par.nu * std::log1p(-E / E_max_shape);
-  if (emitted.Z > 0 && daughter.Z > 0) {
-    // Coulomb barrier, Eq. (15)
-    double radius = par.r0 * (std::cbrt(emitted.A) + std::cbrt(daughter.A));
-    double barrier = COULOMB_EV_FM * emitted.Z * daughter.Z / radius;
-
-    // Sommerfeld parameter, Eq. (14), written as eta(E) = eta_coefficient /
-    // sqrt(E). The A u fallback of inertial_mass_ev() suffices for an unlisted
-    // mass, which enters only through the square root of the reduced mass.
-    double m_b = inertial_mass_ev(emitted);
-    double m_d = inertial_mass_ev(daughter);
-    double m_reduced = m_b * m_d / (m_b + m_d);
-    // FINE_STRUCTURE is the *inverse* fine-structure constant in OpenMC
-    double eta_coefficient =
-      emitted.Z * daughter.Z / FINE_STRUCTURE * std::sqrt(0.5 * m_reduced);
-    double arg = par.g * 2.0 * PI *
-                 (eta_coefficient / std::sqrt(E) -
-                   eta_coefficient / std::sqrt(std::max(barrier, 1.0)));
-
-    // ln T_C from Eq. (16) is -ln(1 + e^arg), written as
-    // -[max(arg, 0) + ln(1 + e^-|arg|)] so that e^arg is never evaluated for a
-    // large positive argument. The exponent diverges as E -> 0 and must not be
-    // clamped: an artificial floor would flatten the sub-barrier spectrum.
-    log_p -= std::max(arg, 0.0) + std::log1p(std::exp(-std::abs(arg)));
-  }
-  return log_p;
-}
-
 double sample_light_ion_energy(double E_max_shape, double E_max_event,
   NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
   const LightIonParams& par)
@@ -686,17 +651,51 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
   if (E_max_event > E_max_shape)
     E_max_event = E_max_shape;
 
-  // Tabulate the spectrum in log space, then invert its cumulative. The work
-  // is exactly N_TABLE evaluations regardless of how peaked the spectrum is.
-  // Piecewise-linear interpolation between nodes gives a controlled error that
-  // decreases quadratically with the grid spacing.
+  // Energy-independent parts of the Coulomb factor T_C of Eq. (16): the
+  // barrier V_C of Eq. (15), and the Sommerfeld parameter of Eq. (14) written
+  // as eta(E) = eta_coefficient / sqrt(E). The A u fallback of
+  // inertial_mass_ev() suffices for an unlisted mass, which enters only through
+  // the square root of the reduced mass.
+  bool charged = emitted.Z > 0 && daughter.Z > 0;
+  double eta_coefficient = 0.0;
+  double eta_barrier = 0.0;
+  if (charged) {
+    double radius = par.r0 * (std::cbrt(emitted.A) + std::cbrt(daughter.A));
+    double barrier = COULOMB_EV_FM * emitted.Z * daughter.Z / radius;
+    double m_b = inertial_mass_ev(emitted);
+    double m_d = inertial_mass_ev(daughter);
+    double m_reduced = m_b * m_d / (m_b + m_d);
+    // FINE_STRUCTURE is the *inverse* fine-structure constant in OpenMC
+    eta_coefficient =
+      emitted.Z * daughter.Z / FINE_STRUCTURE * std::sqrt(0.5 * m_reduced);
+    eta_barrier = eta_coefficient / std::sqrt(std::max(barrier, 1.0));
+  }
+
+  // Tabulate ln f(E) of Eq. (13) on N_TABLE intervals, then invert the
+  // cumulative distribution. The logarithm is used because the spectrum far
+  // below the barrier spans hundreds of decades. The work is fixed regardless
+  // of how peaked the spectrum is, and piecewise-linear interpolation between
+  // nodes gives an error that decreases quadratically with the grid spacing.
   double f[N_TABLE + 1];
   double log_peak = -std::numeric_limits<double>::infinity();
   const double dE = E_max_event / N_TABLE;
   for (int i = 0; i <= N_TABLE; ++i) {
-    f[i] = light_ion_log_pdf(dE * i, E_max_shape, emitted, daughter, par);
-    if (f[i] > log_peak)
-      log_peak = f[i];
+    double E = dE * i;
+    if (E <= 0.0 || E >= E_max_shape) {
+      f[i] = -std::numeric_limits<double>::infinity();
+      continue;
+    }
+    f[i] = std::log(E) + par.nu * std::log1p(-E / E_max_shape);
+    if (charged) {
+      // ln T_C is -ln(1 + e^arg), written as -[max(arg, 0) + ln(1 + e^-|arg|)]
+      // so that e^arg is never evaluated for a large positive argument. The
+      // exponent diverges as E -> 0 and must not be clamped: an artificial
+      // floor would flatten the sub-barrier spectrum.
+      double arg =
+        par.g * 2.0 * PI * (eta_coefficient / std::sqrt(E) - eta_barrier);
+      f[i] -= std::max(arg, 0.0) + std::log1p(std::exp(-std::abs(arg)));
+    }
+    log_peak = std::max(log_peak, f[i]);
   }
 
   // The interior nodes lie inside (0, E_max_shape), so log_peak is finite.

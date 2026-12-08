@@ -241,9 +241,29 @@ struct LightIonParams {
 
 //! Sample the center-of-mass energy of an emitted light ion
 //!
-//! Evaluates light_ion_log_pdf() on a fixed 64-interval grid over
-//! \f$[0, E_{\max}^\text{event}]\f$, forms the cumulative distribution, and
-//! inverts it (Sec. 2.3.1).
+//! The energy is sampled from the surrogate of Eq. (13),
+//!
+//! \f[ f(E) \propto E\,T_C(E)
+//!     \left(1 - \frac{E}{E_{\max}^\text{shape}}\right)^{\nu} , \qquad
+//!     0 < E < E_{\max}^\text{event} , \f]
+//!
+//! with the Coulomb factor of Eq. (16),
+//!
+//! \f[ T_C(E) = \left\{1 + \exp\bigl(2\pi g\,[\eta(E) - \eta(V_C)]\bigr)
+//!     \right\}^{-1} , \f]
+//!
+//! the Sommerfeld parameter of Eq. (14), and the barrier of Eq. (15),
+//!
+//! \f[ \eta(E) = \alpha Z_b Z_D \sqrt{\frac{m_\text{red} c^2}{2E}} , \qquad
+//!     V_C = \frac{\alpha\hbar c\, Z_b Z_D}{r_0 (A_b^{1/3} + A_D^{1/3})} . \f]
+//!
+//! \f$T_C\f$ is a WKB-inspired empirical factor that equals one half at the
+//! barrier and suppresses emission below it; for a neutral particle,
+//! \f$T_C = 1\f$. The coefficients \f$r_0\f$, \f$g\f$, and \f$\nu\f$ are fitted
+//! to evaluated charged-particle spectra (Sec. 2.3.2). The logarithm of
+//! \f$f\f$ is evaluated on a fixed 64-interval grid over
+//! \f$[0, E_{\max}^\text{event}]\f$, and the resulting cumulative
+//! distribution is inverted (Sec. 2.3.1).
 //!
 //! \param[in] E_max_shape  Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV];
 //!                         see shape_endpoint()
@@ -270,42 +290,6 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
 //! \param[in] target   Charge and mass number of the target
 double kalbach_slope(
   double E_in, double E_cm, NuclearNumbers emitted, NuclearNumbers target);
-
-//! Natural logarithm of the unnormalized light-ion energy distribution
-//!
-//! The surrogate of Eq. (13),
-//!
-//! \f[ f(E) \propto E\,T_C(E)
-//!     \left(1 - \frac{E}{E_{\max}^\text{shape}}\right)^{\nu} , \f]
-//!
-//! with the Coulomb factor of Eq. (16),
-//!
-//! \f[ T_C(E) = \left\{1 + \exp\bigl(2\pi g\,[\eta(E) - \eta(V_C)]\bigr)
-//!     \right\}^{-1} , \f]
-//!
-//! the Sommerfeld parameter of Eq. (14), and the barrier of Eq. (15),
-//!
-//! \f[ \eta(E) = \alpha Z_b Z_D \sqrt{\frac{m_\text{red} c^2}{2E}} , \qquad
-//!     V_C = \frac{\alpha\hbar c\, Z_b Z_D}{r_0 (A_b^{1/3} + A_D^{1/3})} . \f]
-//!
-//! \f$T_C\f$ is a WKB-inspired empirical factor that equals one half at the
-//! barrier and suppresses emission below it; for a neutral particle,
-//! \f$T_C = 1\f$. The coefficients \f$r_0\f$, \f$g\f$, and \f$\nu\f$ are fitted
-//! to evaluated charged-particle spectra (Sec. 2.3.2).
-//!
-//! The logarithm is returned because the spectrum far below the barrier spans
-//! hundreds of decades and would underflow. \f$\ln T_C\f$ is evaluated without
-//! overflow and without an artificial bound on the exponent.
-//!
-//! \param[in] E            Center-of-mass ion energy in [eV]
-//! \param[in] E_max_shape  Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV]
-//! \param[in] emitted      Charge and mass number of the emitted ion
-//! \param[in] daughter     Charge and mass number of the daughter nucleus
-//! \param[in] par          Light-ion spectrum parameters
-//! \return \f$\ln f(E)\f$ up to an additive constant, or \f$-\infty\f$ outside
-//!         \f$(0, E_{\max}^\text{shape})\f$
-double light_ion_log_pdf(double E, double E_max_shape, NuclearNumbers emitted,
-  NuclearNumbers daughter, const LightIonParams& par = {});
 
 } // namespace recoil
 } // namespace openmc

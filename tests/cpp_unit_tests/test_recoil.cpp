@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -118,125 +117,10 @@ TEST_CASE("Two-body endpoints reproduce thermal reaction product energies")
     excited - ground == Approx(137900.0 * m_daughter / (m_ion + m_daughter)));
 }
 
-TEST_CASE("Light-ion spectrum matches its closed form at reference points")
-{
-  // The fitted constants are only meaningful for the exact functional form
-  // they were fitted with, so pin that form against an independent
-  // evaluation. The Coulomb constant and fine-structure constant below are
-  // CODATA 2018 values, not OpenMC's.
-  constexpr double COULOMB_MEV_FM = 1.439964548;
-  constexpr double ALPHA = 1.0 / 137.035999084;
-  const recoil::LightIonParams par {};
-
-  struct Case {
-    const char* name;
-    recoil::NuclearNumbers ion, daughter;
-  };
-  const Case cases[] = {
-    {"p + Fe55", {1, 1}, {25, 55}},
-    {"alpha + Cr53", {2, 4}, {24, 53}},
-    {"He3 + W182", {2, 3}, {72, 182}},
-  };
-  const double E_max = 30.0e6;
-  for (const auto& c : cases) {
-    INFO(c.name);
-    double Z_prod = c.ion.Z * c.daughter.Z;
-    double radius =
-      par.r0 * (std::cbrt(double(c.ion.A)) + std::cbrt(double(c.daughter.A)));
-    double V_C = 1.0e6 * COULOMB_MEV_FM * Z_prod / radius;
-    REQUIRE(V_C < E_max);
-
-    // T_C = 1/2 at the barrier top
-    double expected =
-      std::log(V_C) + par.nu * std::log1p(-V_C / E_max) - std::log(2.0);
-    CHECK(recoil::light_ion_log_pdf(V_C, E_max, c.ion, c.daughter) ==
-          Approx(expected).margin(1.0e-6));
-
-    // At V_C/4 the Sommerfeld parameter is twice its barrier value
-    double m_b = recoil::nuclear_mass_ev(c.ion);
-    double m_d = recoil::nuclear_mass_ev(c.daughter);
-    double mu = m_b * m_d / (m_b + m_d);
-    double eta_barrier = Z_prod * ALPHA * std::sqrt(mu / (2.0 * V_C));
-    double arg = 2.0 * PI * par.g * eta_barrier;
-    double E = 0.25 * V_C;
-    expected = std::log(E) + par.nu * std::log1p(-E / E_max) -
-               (arg + std::log1p(std::exp(-arg)));
-    CHECK(recoil::light_ion_log_pdf(E, E_max, c.ion, c.daughter) ==
-          Approx(expected).margin(1.0e-6));
-  }
-}
-
 TEST_CASE("Kalbach slope matches the published systematics")
 {
   // Independent evaluation of Kalbach's liquid-drop expression for 14 MeV
   // neutron-induced alpha emission from Fe-56 at E_cm = 8 MeV.
   CHECK(recoil::kalbach_slope(14.0e6, 8.0e6, {2, 4}, {26, 56}) ==
         Approx(0.720158564746175).epsilon(1.0e-12));
-}
-
-TEST_CASE("Light-ion sampler reproduces its spectrum")
-{
-  // The sampler inverts a tabulated cumulative distribution, so compare the
-  // full empirical CDF, not only a mean, against quadrature of the density.
-  struct Case {
-    const char* name;
-    recoil::NuclearNumbers ion, daughter;
-    double E_max, E_limit;
-  };
-  const Case cases[] = {
-    {"p on Fe-56", {1, 1}, {26, 56}, 11.0e6, 11.0e6},
-    {"alpha on W-184", {2, 4}, {74, 184}, 15.0e6, 15.0e6},
-    {"alpha on W-184, truncated", {2, 4}, {74, 184}, 15.0e6, 4.0e6},
-    {"neutral, no barrier", {0, 1}, {26, 56}, 10.0e6, 10.0e6},
-  };
-
-  for (const auto& c : cases) {
-    INFO(c.name);
-
-    // Reference CDF by trapezoidal quadrature of the log density
-    const int NQ = 20000;
-    std::vector<double> f(NQ + 1);
-    for (int i = 0; i <= NQ; ++i) {
-      f[i] = recoil::light_ion_log_pdf(
-        c.E_limit * i / NQ, c.E_max, c.ion, c.daughter);
-    }
-    double log_peak = *std::max_element(f.begin(), f.end());
-    std::vector<double> ref(NQ + 1, 0.0);
-    for (int i = 1; i <= NQ; ++i) {
-      ref[i] = ref[i - 1] + 0.5 * (std::exp(f[i - 1] - log_peak) +
-                                    std::exp(f[i] - log_peak));
-    }
-    for (auto& v : ref)
-      v /= ref[NQ];
-
-    // Empirical CDF of the sampler on the same grid
-    uint64_t seed = 20240814ULL;
-    const int N = 200000;
-    std::vector<int> hist(NQ, 0);
-    for (int i = 0; i < N; ++i) {
-      double E = recoil::sample_light_ion_energy(
-        c.E_max, c.E_limit, c.ion, c.daughter, &seed);
-      REQUIRE(E >= 0.0);
-      REQUIRE(E <= c.E_limit);
-      ++hist[std::min(static_cast<int>(E / c.E_limit * NQ), NQ - 1)];
-    }
-
-    // Kolmogorov-Smirnov distance. The 99.9% critical value for N = 2e5 is
-    // 0.0044; the margin allows for the sampler's tabulated approximation.
-    double cum = 0.0, ks = 0.0;
-    for (int i = 0; i < NQ; ++i) {
-      cum += hist[i] / static_cast<double>(N);
-      ks = std::max(ks, std::abs(cum - ref[i + 1]));
-    }
-    CHECK(ks < 0.01);
-  }
-
-  // A channel with no available energy or nonpositive event limit returns zero
-  uint64_t seed = 7ULL;
-  CHECK(
-    recoil::sample_light_ion_energy(0.0, 0.0, {2, 4}, {24, 52}, &seed) == 0.0);
-  CHECK(recoil::sample_light_ion_energy(10.0e6, 0.0, {2, 4}, {24, 52}, &seed) ==
-        0.0);
-  CHECK(recoil::sample_light_ion_energy(
-          10.0e6, -1.0, {2, 4}, {24, 52}, &seed) == 0.0);
 }

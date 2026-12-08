@@ -637,9 +637,11 @@ void Nuclide::calculate_xs(
 
   // Evaluate multipole or interpolate
   if (use_mp) {
-    // Call multipole kernel
+    // Call multipole kernel and enforce sig_a >= sig_f >= 0
     double sig_s, sig_a, sig_f;
     std::tie(sig_s, sig_a, sig_f) = multipole_->evaluate(p.E(), p.sqrtkT());
+    sig_f = std::max(0.0, sig_f);
+    sig_a = std::max(sig_f, sig_a);
 
     micro.total = sig_s + sig_a;
     micro.elastic = sig_s;

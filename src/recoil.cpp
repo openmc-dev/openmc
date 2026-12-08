@@ -651,11 +651,11 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
   if (E_max_event > E_max_shape)
     E_max_event = E_max_shape;
 
-  // Energy-independent parts of the Coulomb factor T_C of Eq. (16): the
-  // barrier V_C of Eq. (15), and the Sommerfeld parameter of Eq. (14) written
-  // as eta(E) = eta_coefficient / sqrt(E). The A u fallback of
-  // inertial_mass_ev() suffices for an unlisted mass, which enters only through
-  // the square root of the reduced mass.
+  // Compute the parts of the Coulomb factor T_C of Eq. (16) that do not depend
+  // on E: the barrier V_C of Eq. (15) and the coefficient of the Sommerfeld
+  // parameter of Eq. (14), eta(E) = eta_coefficient / sqrt(E). The A u fallback
+  // of inertial_mass_ev() suffices for an unlisted mass, which enters only
+  // through the square root of the reduced mass.
   bool charged = emitted.Z > 0 && daughter.Z > 0;
   double eta_coefficient = 0.0;
   double eta_barrier = 0.0;
@@ -671,11 +671,23 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
     eta_barrier = eta_coefficient / std::sqrt(std::max(barrier, 1.0));
   }
 
-  // Tabulate ln f(E) of Eq. (13) on N_TABLE intervals, then invert the
-  // cumulative distribution. The logarithm is used because the spectrum far
-  // below the barrier spans hundreds of decades. The work is fixed regardless
-  // of how peaked the spectrum is, and piecewise-linear interpolation between
-  // nodes gives an error that decreases quadratically with the grid spacing.
+  // The energy is sampled by inverting a tabulated cumulative distribution:
+  //
+  //   1. Evaluate ln f(E) of Eq. (13) at N_TABLE + 1 equally spaced nodes
+  //      E_i = i dE on [0, E_max_event]. Because the grid ends at E_max_event,
+  //      the spectrum is truncated there and renormalized automatically.
+  //   2. Exponentiate relative to the largest value, so that f_i is in [0, 1].
+  //   3. Integrate with the trapezoid rule to form the cumulative distribution.
+  //   4. Draw a value of the cumulative distribution and find the interval
+  //      that contains it.
+  //   5. Invert the cumulative distribution within that interval, where f is
+  //      linear between the nodes.
+  //
+  // The work is the same however peaked the spectrum is.
+
+  // Step 1. Logarithms are used because the spectrum far below the barrier
+  // spans hundreds of decades and would underflow. The endpoints E = 0 and,
+  // when E_max_event = E_max_shape, E = E_max_shape have zero density.
   double f[N_TABLE + 1];
   double log_peak = -std::numeric_limits<double>::infinity();
   const double dE = E_max_event / N_TABLE;
@@ -698,25 +710,35 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
     log_peak = std::max(log_peak, f[i]);
   }
 
-  // The interior nodes lie inside (0, E_max_shape), so log_peak is finite.
-  // Shifting by the peak before exponentiating keeps a spectrum spanning
-  // hundreds of decades representable; the -inf endpoints become zero.
+  // Step 2. Subtracting the largest log density before exponentiating maps
+  // f_i to [0, 1], with f_i = 1 at the peak and f_i = 0 at the endpoints. The
+  // interior nodes lie inside (0, E_max_shape), so log_peak is finite.
   for (int i = 0; i <= N_TABLE; ++i)
     f[i] = std::exp(f[i] - log_peak);
 
+  // Step 3. Cumulative distribution by the trapezoid rule; it is not
+  // normalized, so cdf[N_TABLE] is the total
   double cdf[N_TABLE + 1];
   cdf[0] = 0.0;
   for (int i = 1; i <= N_TABLE; ++i) {
     cdf[i] = cdf[i - 1] + 0.5 * (f[i - 1] + f[i]) * dE;
   }
+
+  // Step 4. Draw xi uniformly on [0, total) and find the interval k with
+  // cdf[k] <= xi < cdf[k + 1]
   double xi = prn(seed) * cdf[N_TABLE];
   int k = static_cast<int>(std::lower_bound(cdf, cdf + N_TABLE + 1, xi) - cdf);
   k = std::clamp(k - 1, 0, N_TABLE - 1);
 
-  // Within the interval the density is f_k + s(E - E_k), so the remaining
-  // probability r fixes the offset through 0.5 s d^2 + f_k d = r. The
-  // rationalized root stays accurate when s is small, where the textbook
-  // formula cancels.
+  // Step 5. Within interval k, the density is f(E_k + d) = f_k + s d with slope
+  // s = (f_{k+1} - f_k) / dE, so the probability accumulated up to offset d is
+  // f_k d + s d^2 / 2. Setting this equal to the remaining probability
+  // r = xi - cdf[k] and solving the quadratic for d gives
+  //
+  //   d = 2 r / (f_k + sqrt(f_k^2 + 2 s r)),
+  //
+  // This form avoids the textbook (-f_k + sqrt(...)) / s, which divides by s
+  // and loses precision when the interval is nearly flat.
   double r = xi - cdf[k];
   double slope = (f[k + 1] - f[k]) / dE;
   double disc = std::max(f[k] * f[k] + 2.0 * slope * r, 0.0);

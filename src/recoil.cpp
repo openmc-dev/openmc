@@ -322,30 +322,22 @@ struct SampledIon {
   double energy;
 };
 
-//! Internal energy \f$U_i\f$ of the system that remains in [eV] (Eq. 3)
+//! Allowed negative internal energy from roundoff in [eV]
+//!
+//! Two-body channels need a tolerance: their final internal energy is zero in
+//! exact arithmetic, and roundoff makes it negative about half the time. With
+//! energy budgets of at most hundreds of MeV, roundoff in Eq. (3) is orders of
+//! magnitude below this value, which is itself physically negligible.
+constexpr double U_ROUNDOFF = 1.0e-3;
+
+//! Recompute the internal energy \f$U_i\f$ of the remaining state (Eq. 3)
 //!
 //! \f[ U_i = E_\text{in} + Q - \sum_{j=1}^{i} E_j
 //!           - \frac{|\mathbf P_i|^2}{2M_i} \f]
 //!
 //! The last term is the kinetic energy of the remaining system's
-//! center-of-mass motion, which it must retain. A negative result therefore
+//! center-of-mass motion, which it must retain, so a negative \f$U_i\f$
 //! identifies an impossible partial or completed event.
-//!
-//! \param[in] budget          Laboratory energy budget \f$E_\text{in} + Q\f$
-//!                            in [eV]
-//! \param[in] energy_emitted  Laboratory kinetic energy \f$\sum_j E_j\f$ of the
-//!                            emitted products in [eV]
-//! \param[in] momentum        Momentum \f$\mathbf P_i\f$ of the remaining
-//!                            system in [eV/c]
-//! \param[in] mass            Mass \f$M_i\f$ of the remaining system in
-//!                            [eV/c^2]
-double remaining_internal_energy(
-  double budget, double energy_emitted, Direction momentum, double mass)
-{
-  return budget - energy_emitted - momentum.dot(momentum) / (2.0 * mass);
-}
-
-//! Recompute \f$U_i\f$ from Eq. (3), rejecting a physically impossible state
 //!
 //! \param[in,out] state  Remaining state, whose internal energy is updated
 //! \param[in] budget     Energy budget \f$E_\text{in} + Q\f$ in [eV]
@@ -354,15 +346,11 @@ double remaining_internal_energy(
 bool update_internal_energy(EmissionState& state, double budget)
 {
   assert(state.mass > 0.0);
-  double available = remaining_internal_energy(
-    budget, state.energy_emitted, state.momentum, state.mass);
-  double translation = state.momentum.dot(state.momentum) / (2.0 * state.mass);
-  double scale = std::max(
-    {1.0, std::abs(budget), std::abs(state.energy_emitted), translation});
-  double tolerance = 64.0 * std::numeric_limits<double>::epsilon() * scale;
-  if (available < -tolerance)
+  double u = budget - state.energy_emitted -
+             state.momentum.dot(state.momentum) / (2.0 * state.mass);
+  if (u < -U_ROUNDOFF)
     return false;
-  state.energy_available = std::max(0.0, available);
+  state.energy_available = std::max(0.0, u);
   return true;
 }
 

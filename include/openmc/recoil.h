@@ -36,7 +36,7 @@ namespace openmc {
 //!
 //! Equation, section, and table numbers in recoil.h and recoil.cpp refer to
 //! P. K. Romano and E. E. Peterson, "Direct nuclear recoil and light-ion
-//! production in OpenMC," arXiv:XXXX.XXXXX (2026). See also the recoil section
+//! production in OpenMC," arXiv:2612.08236 (2026). See also the recoil section
 //! of the theory and methods documentation.
 //==============================================================================
 

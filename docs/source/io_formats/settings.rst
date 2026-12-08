@@ -2004,3 +2004,14 @@ following sub-elements/attributes:
   source distribution to file.
 
   *Default*: False
+
+.. _settings_max_walltime:
+
+``<max_walltime>``
+------------------
+
+Optional finite, non-negative elapsed time limit in seconds. Zero or omission
+means no limit. The clock starts at simulation initialization; the limit is
+checked after completed batches. A statepoint is written at the stopping batch.
+Supported for fresh fixed-source Monte Carlo simulations with batch tally
+reduction, without CMFD or surface-source writing.

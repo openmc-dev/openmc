@@ -55,13 +55,17 @@ struct ExitChannel {
   int alpha {0};
 };
 
-//! Determine the light particles emitted by an exclusive reaction
+//! Determine the light particles emitted by a reaction channel
 //!
-//! Inclusive, summation, fission, and otherwise ambiguous MT numbers return no
-//! value because they do not identify a unique residual nucleus.
+//! Inclusive, multi-channel summation, fission, and otherwise ambiguous MT
+//! numbers return no value because their emitted light-particle counts cannot
+//! be inferred. Single-channel summed and continuum MTs (such as 103 (n,p) and
+//! 849 (n,alpha) continuum) have fixed light-particle counts and return those
+//! counts even though they do not identify one residual excitation level.
 //!
 //! \param[in] MT ENDF MT value
-//! \return Exit-channel counts, or no value for a nonexclusive reaction
+//! \return Exit-channel counts, or no value if the emitted particles cannot be
+//!         inferred
 std::optional<ExitChannel> reaction_exit_channel(int MT);
 
 //! Determine whether an MT number matches a target MT, considering that the

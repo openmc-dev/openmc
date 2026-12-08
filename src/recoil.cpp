@@ -29,8 +29,7 @@ namespace {
 // Constants
 //
 // Equation, section, and table numbers in this file refer to the manuscript
-// cited in recoil.h. The fitted coefficients of the light-ion energy
-// distribution are the defaults of LightIonParams in recoil.h.
+// cited in recoil.h.
 //==============================================================================
 
 //! Conversion from angstroms to femtometers
@@ -49,6 +48,14 @@ constexpr double COULOMB_EV_FM =
 //! 0.009 in cumulative probability (Sec. 2.3.2) while keeping the work per
 //! sample fixed.
 constexpr int N_TABLE = 64;
+
+//! Fitted coefficients of the light-ion energy distribution (Table 1)
+constexpr double LIGHT_ION_R0 =
+  1.4316396961335198; //!< radius coefficient [fm], Eq. (15)
+constexpr double LIGHT_ION_G =
+  0.45709435780153407; //!< Coulomb exponent scale, Eq. (16)
+constexpr double LIGHT_ION_NU =
+  1.12661746211371; //!< remaining-energy exponent, Eq. (13)
 
 //! Fitted coefficients \f$c_0\f$ to \f$c_4\f$ of the pre-equilibrium fraction,
 //! Eq. (18) (Table 1)
@@ -643,9 +650,44 @@ double kalbach_slope(
     0.04 * x_1 + 1.8e-6 * x_1 * x_1 * x_1 + 6.7e-7 * m * x_3 * x_3 * x_3 * x_3);
 }
 
+namespace {
+
+//! Sample the center-of-mass energy of an emitted light ion
+//!
+//! The energy is sampled from the surrogate of Eq. (13),
+//!
+//! \f[ f(E) \propto E\,T_C(E)
+//!     \left(1 - \frac{E}{E_{\max}^\text{shape}}\right)^{\nu} , \qquad
+//!     0 < E < E_{\max}^\text{event} , \f]
+//!
+//! with the Coulomb factor of Eq. (16),
+//!
+//! \f[ T_C(E) = \left\{1 + \exp\bigl(2\pi g\,[\eta(E) - \eta(V_C)]\bigr)
+//!     \right\}^{-1} , \f]
+//!
+//! the Sommerfeld parameter of Eq. (14), and the barrier of Eq. (15),
+//!
+//! \f[ \eta(E) = \alpha Z_b Z_D \sqrt{\frac{m_\text{red} c^2}{2E}} , \qquad
+//!     V_C = \frac{\alpha\hbar c\, Z_b Z_D}{r_0 (A_b^{1/3} + A_D^{1/3})} . \f]
+//!
+//! \f$T_C\f$ is a WKB-inspired empirical factor that equals one half at the
+//! barrier and suppresses emission below it; for a neutral particle,
+//! \f$T_C = 1\f$. The coefficients \f$r_0\f$, \f$g\f$, and \f$\nu\f$ are fitted
+//! to evaluated charged-particle spectra (Sec. 2.3.2). The logarithm of
+//! \f$f\f$ is evaluated on a fixed 64-interval grid over
+//! \f$[0, E_{\max}^\text{event}]\f$, and the resulting cumulative
+//! distribution is inverted (Sec. 2.3.1).
+//!
+//! \param[in] E_max_shape  Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV];
+//!                         see shape_endpoint()
+//! \param[in] E_max_event  Largest energy \f$E_{\max}^\text{event}\f$ available
+//!                         to the ion in this event in [eV]; the spectrum is
+//!                         truncated at this energy and renormalized
+//! \param[in] emitted      Charge and mass number of the emitted ion
+//! \param[in] daughter     Charge and mass number of the daughter nucleus
+//! \param[in] seed         Pseudorandom number seed pointer
 double sample_light_ion_energy(double E_max_shape, double E_max_event,
-  NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
-  const LightIonParams& par)
+  NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed)
 {
   if (E_max_shape <= 0.0 || E_max_event <= 0.0)
     return 0.0;
@@ -661,7 +703,8 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
   double eta_coefficient = 0.0;
   double eta_barrier = 0.0;
   if (charged) {
-    double radius = par.r0 * (std::cbrt(emitted.A) + std::cbrt(daughter.A));
+    double radius =
+      LIGHT_ION_R0 * (std::cbrt(emitted.A) + std::cbrt(daughter.A));
     double barrier = COULOMB_EV_FM * emitted.Z * daughter.Z / radius;
     double m_b = inertial_mass_ev(emitted);
     double m_d = inertial_mass_ev(daughter);
@@ -698,14 +741,14 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
       f[i] = -std::numeric_limits<double>::infinity();
       continue;
     }
-    f[i] = std::log(E) + par.nu * std::log1p(-E / E_max_shape);
+    f[i] = std::log(E) + LIGHT_ION_NU * std::log1p(-E / E_max_shape);
     if (charged) {
       // ln T_C is -ln(1 + e^arg), written as -[max(arg, 0) + ln(1 + e^-|arg|)]
       // so that e^arg is never evaluated for a large positive argument. The
       // exponent diverges as E -> 0 and must not be clamped: an artificial
       // floor would flatten the sub-barrier spectrum.
       double arg =
-        par.g * 2.0 * PI * (eta_coefficient / std::sqrt(E) - eta_barrier);
+        LIGHT_ION_G * 2.0 * PI * (eta_coefficient / std::sqrt(E) - eta_barrier);
       f[i] -= std::max(arg, 0.0) + std::log1p(std::exp(-std::abs(arg)));
     }
     log_peak = std::max(log_peak, f[i]);
@@ -748,8 +791,6 @@ double sample_light_ion_energy(double E_max_shape, double E_max_event,
 
   return std::clamp(dE * k + d, 0.0, E_max_event);
 }
-
-namespace {
 
 //! Mass \f$M_i\f$ of the remaining system (Sec. 2.1)
 //!

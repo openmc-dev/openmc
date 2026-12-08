@@ -232,52 +232,6 @@ void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
 //! transport.
 void initialize_reaction(const Nuclide& nuc, Reaction& rx);
 
-//! Fitted coefficients of the light-ion energy distribution (Table 1)
-struct LightIonParams {
-  double r0 {1.4316396961335198}; //!< radius coefficient [fm], Eq. (15)
-  double g {0.45709435780153407}; //!< Coulomb exponent scale, Eq. (16)
-  double nu {1.12661746211371};   //!< remaining-energy exponent, Eq. (13)
-};
-
-//! Sample the center-of-mass energy of an emitted light ion
-//!
-//! The energy is sampled from the surrogate of Eq. (13),
-//!
-//! \f[ f(E) \propto E\,T_C(E)
-//!     \left(1 - \frac{E}{E_{\max}^\text{shape}}\right)^{\nu} , \qquad
-//!     0 < E < E_{\max}^\text{event} , \f]
-//!
-//! with the Coulomb factor of Eq. (16),
-//!
-//! \f[ T_C(E) = \left\{1 + \exp\bigl(2\pi g\,[\eta(E) - \eta(V_C)]\bigr)
-//!     \right\}^{-1} , \f]
-//!
-//! the Sommerfeld parameter of Eq. (14), and the barrier of Eq. (15),
-//!
-//! \f[ \eta(E) = \alpha Z_b Z_D \sqrt{\frac{m_\text{red} c^2}{2E}} , \qquad
-//!     V_C = \frac{\alpha\hbar c\, Z_b Z_D}{r_0 (A_b^{1/3} + A_D^{1/3})} . \f]
-//!
-//! \f$T_C\f$ is a WKB-inspired empirical factor that equals one half at the
-//! barrier and suppresses emission below it; for a neutral particle,
-//! \f$T_C = 1\f$. The coefficients \f$r_0\f$, \f$g\f$, and \f$\nu\f$ are fitted
-//! to evaluated charged-particle spectra (Sec. 2.3.2). The logarithm of
-//! \f$f\f$ is evaluated on a fixed 64-interval grid over
-//! \f$[0, E_{\max}^\text{event}]\f$, and the resulting cumulative
-//! distribution is inverted (Sec. 2.3.1).
-//!
-//! \param[in] E_max_shape  Shape endpoint \f$E_{\max}^\text{shape}\f$ in [eV];
-//!                         see shape_endpoint()
-//! \param[in] E_max_event  Largest energy \f$E_{\max}^\text{event}\f$ available
-//!                         to the ion in this event in [eV]; the spectrum is
-//!                         truncated at this energy and renormalized
-//! \param[in] emitted      Charge and mass number of the emitted ion
-//! \param[in] daughter     Charge and mass number of the daughter nucleus
-//! \param[in] seed         Pseudorandom number seed pointer
-//! \param[in] par          Light-ion spectrum parameters
-double sample_light_ion_energy(double E_max_shape, double E_max_event,
-  NuclearNumbers emitted, NuclearNumbers daughter, uint64_t* seed,
-  const LightIonParams& par = {});
-
 //! Kalbach-Mann slope parameter \f$a_\text{K88}\f$ from the 1988 systematics
 //!
 //! Computed from the entrance- and exit-channel energies and liquid-drop

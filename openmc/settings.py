@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Mapping, MutableSequence, Sequence
 from enum import Enum
 import itertools
-from math import ceil
+from math import ceil, isfinite
 from numbers import Integral, Real
 from pathlib import Path
 import textwrap
@@ -49,6 +49,12 @@ class Settings:
         interactions.
     batches : int
         Number of batches to simulate
+    max_walltime : float
+        Elapsed time limit in seconds, checked after each completed batch.
+        None or zero disables the limit. Supported for fresh fixed-source
+        Monte Carlo simulations with batch tally reduction, without CMFD or
+        surface-source writing. The final batch and statepoint writing can
+        extend beyond the limit.
     confidence_intervals : bool
         If True, uncertainties on tally results will be reported as the
         half-width of the 95% two-sided confidence interval. If False,
@@ -420,6 +426,7 @@ class Settings:
     def __init__(self, **kwargs):
         self._run_mode = RunMode.EIGENVALUE
         self._batches = None
+        self._max_walltime = None
         self._generations_per_batch = None
         self._inactive = None
         self._max_lost_particles = None
@@ -610,6 +617,21 @@ class Settings:
         cv.check_greater_than('max_write_lost_particles',
                               max_write_lost_particles, 0)
         self._max_write_lost_particles = max_write_lost_particles
+
+    @property
+    def max_walltime(self) -> float | None:
+        return self._max_walltime
+
+    @max_walltime.setter
+    def max_walltime(self, value: float | None):
+        if value is not None:
+            cv.check_type('max_walltime', value, Real)
+            if isinstance(value, bool):
+                raise TypeError('max_walltime must be a real number, not bool')
+            if not isfinite(value) or value < 0:
+                raise ValueError('max_walltime must be finite and non-negative')
+            value = float(value)
+        self._max_walltime = value
 
     @property
     def particles(self) -> int:
@@ -2655,6 +2677,8 @@ class Settings:
         self._create_run_mode_subelement(element)
         self._create_particles_subelement(element)
         self._create_batches_subelement(element)
+        if self.max_walltime is not None:
+            ET.SubElement(element, 'max_walltime').text = str(self.max_walltime)
         self._create_inactive_subelement(element)
         self._create_max_lost_particles_subelement(element)
         self._create_rel_max_lost_particles_subelement(element)
@@ -2774,6 +2798,9 @@ class Settings:
         settings._run_mode_from_xml_element(elem)
         settings._particles_from_xml_element(elem)
         settings._batches_from_xml_element(elem)
+        text = get_text(elem, 'max_walltime')
+        if text is not None:
+            settings.max_walltime = float(text)
         settings._inactive_from_xml_element(elem)
         settings._max_lost_particles_from_xml_element(elem)
         settings._rel_max_lost_particles_from_xml_element(elem)

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import h5py
 import numpy as np
 import openmc
 import pytest
@@ -101,4 +102,9 @@ def test_random_ray_lost_particles(run_in_tmpdir):
         kwargs['mpi_args'] = [config['mpiexec'], '-n', config['mpi_np']]
     model.run(**kwargs)
 
-    assert list(Path.cwd().glob('particle_*.h5'))
+    lost_particle_files = list(Path.cwd().glob('particle_*.h5'))
+    assert lost_particle_files
+
+    # The restart file holds a default source site for a lost ray
+    with h5py.File(lost_particle_files[0]) as fh:
+        assert fh['energy'][()] == 0.0

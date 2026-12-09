@@ -1015,7 +1015,7 @@ void Particle::write_restart() const
 
     // Get source site data for the particle that got lost
     int64_t i = current_work();
-    SourceSite site;
+    SourceSite site {};
     if (settings::run_mode == RunMode::EIGENVALUE) {
       site = simulation::source_bank[i];
     } else if (settings::run_mode == RunMode::FIXED_SOURCE &&

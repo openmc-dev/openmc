@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from pathlib import Path
 import os
 import shutil
@@ -21,44 +22,55 @@ pytestmark = pytest.mark.skipif(
 def cpp_driver(request):
     """Compile the external source"""
 
-    # Get build directory and write CMakeLists.txt file
-    openmc_dir = Path(str(request.config.rootdir)) / 'build'
-    with open('CMakeLists.txt', 'w') as f:
-        f.write(textwrap.dedent("""
-            cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
-            project(openmc_cpp_driver CXX)
-            add_executable(main main.cpp)
-            find_package(OpenMC REQUIRED HINTS {})
-            target_link_libraries(main OpenMC::libopenmc)
-            target_compile_features(main PUBLIC cxx_std_14)
-            set(CMAKE_CXX_FLAGS "-pedantic-errors")
-            """.format(openmc_dir)))
+    @contextmanager
+    def _driver(interface):
+        if interface == "dagmc":
+            source_file = 'dagmc_main.cpp'
+        elif interface == "xdg-moab":
+            source_file = 'xdg_main.cpp'
+        else:
+            raise ValueError(f"Unknown interface: {interface}")
 
-    # Create temporary build directory and change to there
-    local_builddir = Path('build')
-    local_builddir.mkdir(exist_ok=True)
-    os.chdir(local_builddir)
+        # Get build directory and write CMakeLists.txt file
+        openmc_dir = Path(str(request.config.rootdir)) / 'build'
+        with open('CMakeLists.txt', 'w') as f:
+            f.write(textwrap.dedent("""
+                cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
+                project(openmc_cpp_driver CXX)
+                add_executable(main {})
+                find_package(OpenMC REQUIRED HINTS {})
+                target_link_libraries(main OpenMC::libopenmc)
+                target_compile_features(main PUBLIC cxx_std_14)
+                set(CMAKE_CXX_FLAGS "-pedantic-errors")
+                """.format(source_file, openmc_dir)))
 
-    mpi_arg = "On" if config['mpi'] else "Off"
+        # Create temporary build directory and change to there
+        local_builddir = Path('build')
+        local_builddir.mkdir(exist_ok=True)
+        os.chdir(local_builddir)
 
-    try:
-        # Run cmake/make to build the shared libary
-        subprocess.run(['cmake', os.path.pardir, f'-DOPENMC_USE_MPI={mpi_arg}'], check=True)
-        subprocess.run(['make'], check=True)
-        os.chdir(os.path.pardir)
+        mpi_arg = "On" if config['mpi'] else "Off"
 
-        yield "./build/main"
+        try:
+            # Run cmake/make to build the shared libary
+            subprocess.run(['cmake', os.path.pardir, f'-DOPENMC_USE_MPI={mpi_arg}'], check=True)
+            subprocess.run(['make'], check=True)
+            os.chdir(os.path.pardir)
 
-    finally:
-        # Remove local build directory when test is complete
-        shutil.rmtree('build')
-        os.remove('CMakeLists.txt')
+            yield "./build/main"
+
+        finally:
+            # Remove local build directory when test is complete
+            shutil.rmtree('build')
+            os.remove('CMakeLists.txt')
+
+    return _driver
 
 
 @pytest.fixture
 def model():
+    openmc.reset_auto_ids()
     model = openmc.model.Model()
-
     # Settings
     model.settings.batches = 5
     model.settings.inactive = 0
@@ -132,6 +144,11 @@ class ExternalDAGMCTest(PyAPITestHarness):
             openmc.run(openmc_exec=self.executable,
                        event_based=config['event'])
 
-def test_external_dagmc(cpp_driver, model):
-    harness = ExternalDAGMCTest(cpp_driver, 'statepoint.5.h5', model)
-    harness.main()
+
+@pytest.mark.parametrize("interface", ['dagmc', 'xdg-moab'])
+def test_external_dagmc(cpp_driver, model, interface):
+    if not openmc.lib.feature_enabled(interface):
+        pytest.skip(f"{interface} not enabled in OpenMC")
+    with cpp_driver(interface) as driver:
+        harness = ExternalDAGMCTest(driver, 'statepoint.5.h5', model)
+        harness.main()

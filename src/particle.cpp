@@ -1022,8 +1022,12 @@ void Particle::write_restart() const
                settings::use_shared_secondary_bank &&
                i < simulation::shared_secondary_bank_read.size()) {
       site = simulation::shared_secondary_bank_read[i];
-    } else if (settings::run_mode == RunMode::FIXED_SOURCE) {
+    } else if (settings::run_mode == RunMode::FIXED_SOURCE &&
+               settings::solver_type != SolverType::RANDOM_RAY) {
       // Re-sample using the same seed used to generate the source particle.
+      // Rays in random ray mode are not born from the external source and
+      // cannot be restarted as particle histories, so the default site is
+      // written for them instead.
       // current_work() is 0-indexed, compute_particle_id expects 1-indexed.
       int64_t id = compute_transport_seed(compute_particle_id(i + 1));
       uint64_t seed = init_seed(id, STREAM_SOURCE);

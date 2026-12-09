@@ -8,12 +8,19 @@ using namespace openmc;
 void setup_cad_geometry()
 {
   // Create XDG ptr
-  std::string filename = "dagmc.h5m";
-  std::shared_ptr<xdg::XDG> xdg_ptr = xdg::XDG::create(xdg::MeshLibrary::MOAB);
+  #if defined(OPENMC_XDG_TEST_LIBRARY_MOAB)
+  std::string filename = "pincell.h5m";
+  auto mesh_lib = xdg::MeshLibrary::MOAB;
+  #elif defined(OPENMC_XDG_TEST_LIBRARY_LIBMESH)
+  std::string filename = "pincell-implicit.exo";
+  auto mesh_lib = xdg::MeshLibrary::LIBMESH;
+  #endif
+
+  std::shared_ptr<xdg::XDG> xdg_ptr = xdg::XDG::create(mesh_lib);
 
   // Create new XDG universe
   openmc::model::universes.push_back(
-    std::make_unique<openmc::XDGUniverse>(xdg_ptr, "dagmc.h5m", "moab"));
+    std::make_unique<openmc::XDGUniverse>(xdg_ptr, filename));
   model::universe_map[model::universes.back()->id_] =
     model::universes.size() - 1;
 

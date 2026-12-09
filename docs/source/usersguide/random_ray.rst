@@ -526,6 +526,7 @@ Supported Filters:
     - energy
     - material
     - mesh
+    - meshangular (see :ref:`usersguide_random_ray_angular`)
     - universe
 
 Note that there is no difference between the analog, tracklength, and collision
@@ -550,6 +551,89 @@ below:
 
 Note that MC mode flux tallies can also be normalized by volume, as discussed in
 the :ref:`Volume Calculation Section<usersguide_volume>` of the user guide.
+
+.. _usersguide_random_ray_angular:
+
+~~~~~~~~~~~~~~~~~~~~
+Angular Flux Tallies
+~~~~~~~~~~~~~~~~~~~~
+
+Angular flux can be tallied in random ray mode by adding a
+:class:`openmc.MeshAngularFilter` to a tally. This filter bins the flux by 
+angle using an angular mesh (an instance of :class:`openmc.UnitSpherePointset`) 
+to define a set of reference angles. Tally contributions from an incoming 
+particle (or ray in Random Ray mode) are assigned to a particular bin by 
+determining which reference angle the particle's own direction vector points 
+closest to. A more thorough explanation can be found in the 
+:ref:`theory section<methods_random_ray_angular>`. For example, to tally the 
+angular flux in each pin of a lattice::
+
+    points = openmc.model.icosphere_sn(1)
+    angular_mesh = openmc.UnitSpherePointset(points)
+    angular_filter = openmc.MeshAngularFilter(angular_mesh)
+
+    tally = openmc.Tally(name='pin angular flux')
+    tally.filters = [openmc.DistribcellFilter(fuel_cell), angular_filter]
+    tally.scores = ['flux']
+
+The angular mesh consists of a set of points on the unit sphere, which can be 
+specified directly as an :math:`(N, 3)` array of unit vectors, or generated 
+with one of the quadrature set functions :func:`openmc.model.levelsymmetric_sn`, 
+:func:`openmc.model.tcl_sn`, or :func:`openmc.model.icosphere_sn`. The angular 
+mesh can also be rotated by setting the filter's
+:attr:`~openmc.MeshAngularFilter.rotation` attribute, as for a
+:class:`openmc.MeshFilter`. Translation does not apply to an angular mesh, and 
+operations that depend on the spatial volume contained within a mesh (such as
+:func:`openmc.MeshBase.material_volumes`) are likewise prohibited.
+
+Each bin is the angular flux integrated over the bin's solid angle, so the
+bins of a tally sum to the scalar flux of the same tally without the
+:class:`~openmc.MeshAngularFilter`. The flux score and the reaction rate scores
+are computed from the angular flux of the bin in place of the scalar flux, so 
+they also will sum over the bins to the corresponding scalar tally. The events 
+score does not depend on the flux; it counts the number of scoring events, 
+which in Random Ray mode is each source region and energy group that 
+contributes to a filter bin. Therefore, every angular bin receives the same 
+count as a tally without the :class:`~openmc.MeshAngularFilter`, and the angular 
+bins will sum to :math:`N_\Omega` times that count. To obtain the average 
+angular flux per unit solid angle in each bin, divide by the solid angle of its 
+Voronoi cell, which can be computed with SciPy::
+
+    from scipy.spatial import SphericalVoronoi
+
+    solid_angles = SphericalVoronoi(angular_mesh.points).calculate_areas()
+
+In adjoint mode, the bins are indexed by the direction of the forward particle
+whose importance is tallied, which is opposite to the direction the adjoint
+rays travel.
+
+There are some restrictions on angular flux tallies in random ray mode:
+
+- All :class:`~openmc.MeshAngularFilter` objects in a model must use the same
+  :class:`~openmc.UnitSpherePointset` and the same rotation.
+- As for other random ray tallies, spatial filters used with a
+  :class:`~openmc.MeshAngularFilter` should not split source regions.
+
+To limit memory demand, angular flux is only accumulated in source regions 
+within the spatial filters of an angular flux tally. If an angular flux tally 
+has no spatial filter, it is stored in every source region. Each such region 
+stores one value per angular bin and energy group, so a tally with many 
+angular bins over a large part of the problem can greatly increase memory use.
+
+.. important::
+
+    The scattering and external sources in random ray mode are isotropic, so
+    each angular bin should receive a share of a region's source in
+    proportion to its solid angle. OpenMC currently splits the source evenly
+    across the angular bins instead, an approximation valid if all of the
+    angular mesh pointset's Voronoi cells cover nearly the same solid angle. 
+    It is exact when the pointset is given by the six axis directions, 
+    ``levelsymmetric_sn(2)`` or ``levelsymmetric_sn(4)``, or ``icosphere_sn(1)`` 
+    (with either point type). For other pointsets, bins with smaller than 
+    average solid angles will receive too much of the source and larger bins 
+    too little, by the ratio of the mean solid angle to the bin's own. This 
+    biases the angular flux most in optically thick regions, where the source 
+    term dominates.
 
 --------
 Plotting
@@ -1073,6 +1157,32 @@ points of 1.0e-2 and 1.0e1.
 
     # Add fixed source and ray sampling source to settings file
     settings.source = [neutron_source]
+
+~~~~~~~~~~~~~~~~
+Photon Transport
+~~~~~~~~~~~~~~~~
+
+The random ray solver supports forward and adjoint fixed-source photon
+calculations. A continuous-energy photon model can be converted and run with
+the same workflow used for neutron models::
+
+  model.settings.run_mode = 'fixed source'
+  model.settings.source = openmc.IndependentSource(..., particle='photon')
+
+  model.convert_to_multigroup(
+      groups=[1.0e3, 1.0e5, 5.0e5, 1.1e6],
+      particle_type='photon',
+      ...
+  )
+  model.convert_to_random_ray()
+  model.run()
+
+The source and the multigroup library must both specify photons. The group
+structure should span the source spectrum and the secondary photon energies of
+interest, with its lower boundary consistent with the photon energy cutoff.
+For an adjoint calculation, set ``settings.random_ray['adjoint'] = True``.
+See :ref:`methods_random_ray_photon` for the cross-section representation and
+angular approximation. Coupled neutron--photon solves are not yet supported.
 
 .. _usersguide_vol_estimators:
 

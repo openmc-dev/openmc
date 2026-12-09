@@ -1,6 +1,7 @@
 #ifndef OPENMC_RANDOM_RAY_FLAT_SOURCE_DOMAIN_H
 #define OPENMC_RANDOM_RAY_FLAT_SOURCE_DOMAIN_H
 
+#include "openmc/cell.h"
 #include "openmc/constants.h"
 #include "openmc/mesh.h"
 #include "openmc/openmp_interface.h"
@@ -12,6 +13,9 @@
 #include <unordered_set>
 
 namespace openmc {
+
+// Forward declarations
+class MeshFilter;
 
 // Avg. number of hits per batch to be defined as a "small" source region.
 constexpr double MIN_HITS_PER_BATCH {1.5};
@@ -47,6 +51,12 @@ constexpr double ZERO_FLUX_CUTOFF {1e-22};
 // value will be converted to pure void.
 constexpr double MINIMUM_MACRO_XS {1e-6};
 
+// Largest MPI message, in bytes, posted when source regions are moved between
+// random ray MPI ranks; larger transfers are split into several messages.
+// 32 MiB makes the per-message overhead negligible and stays far below the
+// limits of MPI (int counts) and of networks that cap message sizes.
+constexpr size_t MAX_MPI_MESSAGE_BYTES {32 * 1024 * 1024};
+
 // True for the members of the adaptive volume estimator family: the
 // adaptive estimator, and the strict adaptive estimator, which runs the
 // same machinery plus a per-batch non-negativity enforcement on the flux
@@ -56,6 +66,29 @@ inline bool is_adaptive_family(RandomRayVolumeEstimator e)
   return e == RandomRayVolumeEstimator::ADAPTIVE ||
          e == RandomRayVolumeEstimator::STRICT_ADAPTIVE;
 }
+
+//! Governs whether a source region falls within any bin of one spatial filter
+//! on an angular-flux tally. Every such constraint on the domain of
+//! any one angular-flux tally must be satisfied for angular flux storage to
+//! be allocated for a source region.
+struct AngularSpatialConstraint {
+  //! Types of constraint, listed in order of increasing cost to evaluate
+  enum class Kind { MATERIAL, CELL, MESH, CELL_INSTANCE };
+
+  Kind kind;
+  std::unordered_set<int32_t> materials;   //!< MATERIAL: material indices
+  std::unordered_set<int32_t> cells;       //!< CELL: cell indices, any level
+  const MeshFilter* mesh_filter {nullptr}; //!< MESH: the spatial mesh filter
+  //! CELL_INSTANCE: (cell, instance) pairs at any level
+  std::unordered_set<CellInstance, CellInstanceHash> cell_instances;
+  //! CELL_INSTANCE: the cells of cell_instances, to skip computing the
+  //! instance of a cell that wouldn't match
+  std::unordered_set<int64_t> instance_cells;
+
+  //! Whether a source region at the given geometry state, with the given
+  //! material, is within one of the bins of this filter constraint
+  bool matches(const GeometryState& gs, int material) const;
+};
 
 /*
  * The FlatSourceDomain class encompasses data and methods for storing
@@ -72,8 +105,8 @@ public:
 
   //----------------------------------------------------------------------------
   // Methods
-  virtual void update_single_neutron_source(SourceRegionHandle& srh);
-  virtual void update_all_neutron_sources();
+  virtual void update_single_particle_source(SourceRegionHandle& srh);
+  virtual void update_all_particle_sources();
   void compute_k_eff();
   virtual void normalize_flux_and_volumes(
     double total_active_distance_per_iteration);
@@ -91,6 +124,8 @@ public:
   void output_to_vtk_decomp() const;
   void convert_external_sources(bool use_adjoint_sources);
   void count_external_source_regions();
+  void count_angular_flux_source_regions();
+  bool has_angular_flux_tallies() const { return angular_mesh_ != nullptr; }
   void set_fw_adjoint_sources();
   void set_local_adjoint_sources();
   void flux_swap();
@@ -122,8 +157,7 @@ public:
   int lookup_mesh_idx(int64_t sr) const;
   int lookup_angular_bin(Direction u) const;
   Direction angular_quadrature_direction(int a) const;
-  bool tally_angular_flux_applies(
-    int cell_idx, int material, int mesh_idx) const;
+  bool tally_angular_flux_applies(const GeometryState& gs, int material) const;
 
   //----------------------------------------------------------------------------
   // Static Data members
@@ -139,6 +173,8 @@ public:
   static double
     diagonal_stabilization_rho_; // Adjusts strength of diagonal stabilization
                                  // for transport corrected MGXS data
+  // Number of bins for any angular tallies
+  static int nangles_;
 
   // Static variables to store source region meshes and domains
   static std::unordered_map<int, vector<std::pair<Source::DomainType, int>>>
@@ -164,6 +200,8 @@ public:
 
   int64_t n_external_source_regions_ {0}; // Total number of source regions with
                                           // non-zero external source terms
+  int64_t n_angular_flux_source_regions_ {
+    0}; // Total number of source regions with angular flux storage allocated
 
   // Final-batch snapshot of the naive volume treatment, partitioned by
   // mutually exclusive cause (the cause counts sum to n_final_naive_), for
@@ -255,9 +293,10 @@ protected:
   void set_flux_to_source(int64_t sr, int g);
   virtual void set_flux_to_old_flux(int64_t sr, int g);
   virtual double flux_additive_term(int64_t sr, int g, bool batch_volume) const;
-  virtual double angular_flux_additive_term(
-    int64_t sr, int g, bool batch_volume) const;
+  double angular_flux_additive_term(int64_t sr, int g, bool batch_volume) const;
   double stabilized_flux(int64_t sr, int g, double phi_new) const;
+  void shift_angular_flux(int64_t sr, int g, double delta);
+  void rescue_angular_flux(int64_t sr, int g, double scale);
 
   //! Adaptive-estimator "strong source" test. Returns true if, in any group,
   //! the region's reduced source q/Sigma_t is negative (with a non-negative
@@ -273,14 +312,22 @@ protected:
 
   //----------------------------------------------------------------------------
   // Private data members
-  int negroups_;    // Number of energy groups in simulation
-  int nangles_ {1}; // Number of bins for any angular flux tallies
+  int negroups_; // Number of energy groups in simulation
   const UnitSpherePointset* angular_mesh_ {nullptr};
+  vector<double> angular_mesh_rotation_;
 
   vector<bool> tally_is_angular_;
-  std::unordered_set<int32_t> angular_target_cells_;
-  std::unordered_set<int32_t> angular_target_materials_;
-  std::unordered_set<int32_t> angular_target_spatial_meshes_;
+  //! Spatial constraints of the angular flux tallies, one per unique filter
+  vector<AngularSpatialConstraint> angular_constraints_;
+  //! Vector giving, for each angular tally, a vector of the constraint indices
+  //! corresponding to its spatial filters. Each entry lists, cheapest to
+  //! evaluate first, the indices in angular_constraints_ of these spatial
+  //! constraints. A source region will need angular flux storage if it
+  //! satisfies every constraint of at least one entry. Duplicate or
+  //! overlapping entries are removed for simplification. Empty if there are
+  //! no angular flux tallies, or if tally_angular_flux_everywhere_ is set.
+  vector<vector<int>> angular_tally_constraint_indices_;
+  //! Whether angular flux tallying is active but without a spatial filter
   bool tally_angular_flux_everywhere_ {false};
 
   double

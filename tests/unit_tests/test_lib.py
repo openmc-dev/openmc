@@ -141,6 +141,24 @@ def test_mesh_from_python_requires_init():
         openmc.lib.Mesh.from_python(mesh)
 
 
+def test_properties_volume_mode(sphere_model, run_in_tmpdir, mpi_intracomm, monkeypatch):
+    monkeypatch.setattr(
+        sphere_model.settings, 'temperature',
+        {'method': 'interpolation', 'default': 600.0},
+    )
+    (cell_id,) = sphere_model.geometry.get_all_cells()
+    sphere_model.export_to_model_xml()
+
+    with openmc.lib.run_in_memory(args=['-c'], intracomm=mpi_intracomm):
+        assert openmc.lib.settings.run_mode == 'volume'
+        openmc.lib.export_properties('properties.h5')
+        openmc.lib.import_properties('properties.h5')
+        cell = openmc.lib.cells[cell_id]
+        assert cell.get_temperature() == pytest.approx(600.0)
+        with pytest.raises(exc.OpenMCError, match='finite, non-negative'):
+            cell.set_temperature(-1.0)
+
+
 def test_cell_mapping(lib_init):
     cells = openmc.lib.cells
     assert isinstance(cells, Mapping)
@@ -684,12 +702,19 @@ def test_regular_mesh(lib_init):
         assert isinstance(mesh, openmc.lib.RegularMesh)
         assert mesh_id == mesh.id
 
-    rotation = (180.0, 0.0, 0.0)
-
     mf = openmc.lib.MeshFilter(mesh)
     assert mf.mesh == mesh
-    mf.rotation = rotation
-    assert np.allclose(mf.rotation, rotation)
+    np.testing.assert_array_equal(mf.rotation, np.zeros(3))
+
+    # confirm rotations can be set and retrieved correctly
+    test_rotations = (
+        (180.0, 0.0, 0.0),
+        np.eye(3),
+        np.array([[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]]),
+    )
+    for rotation in test_rotations:
+        mf.rotation = rotation
+        np.testing.assert_array_equal(mf.rotation, rotation)
 
     translation = (1.0, 2.0, 3.0)
 

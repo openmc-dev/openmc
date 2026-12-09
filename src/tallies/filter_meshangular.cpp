@@ -10,7 +10,7 @@ namespace openmc {
 void MeshAngularFilter::get_all_bins(
   const Particle& p, TallyEstimator estimator, FilterMatch& match) const
 {
-  Direction u = p.u();
+  Direction u = (estimator == TallyEstimator::TRACKLENGTH) ? p.u() : p.u_last();
   if (!rotation_.empty()) {
     u = u.rotate(rotation_);
   }

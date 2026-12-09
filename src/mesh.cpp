@@ -2648,6 +2648,7 @@ UnitSpherePointset::UnitSpherePointset(pugi::xml_node node) : AngularMesh(node)
   points_.reserve(n);
   for (int i = 0; i < n; ++i)
     points_.push_back({flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]});
+  remove_duplicate_points();
 }
 
 UnitSpherePointset::UnitSpherePointset(hid_t group) : AngularMesh(group)
@@ -2665,6 +2666,39 @@ UnitSpherePointset::UnitSpherePointset(hid_t group) : AngularMesh(group)
   points_.reserve(n);
   for (int i = 0; i < n; ++i)
     points_.push_back({flat[3 * i], flat[3 * i + 1], flat[3 * i + 2]});
+  remove_duplicate_points();
+}
+
+void UnitSpherePointset::remove_duplicate_points()
+{
+  // Keep each point unless it lies within the tolerance distance of an
+  // earlier kept point.
+  // This is quadratic in the number of points, but only runs once at
+  // initialization.
+  const double tol_sq = DUPLICATE_TOLERANCE * DUPLICATE_TOLERANCE;
+  vector<Position> unique;
+  unique.reserve(points_.size());
+  for (const auto& p : points_) {
+    bool duplicate = false;
+    for (const auto& q : unique) {
+      Position d = p - q;
+      if (d.dot(d) <= tol_sq) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (!duplicate)
+      unique.push_back(p);
+  }
+
+  auto n_removed = points_.size() - unique.size();
+  if (n_removed > 0) {
+    warning(fmt::format("Removed {} point(s) from angular pointset mesh {} "
+                        "that lie within a distance of {} of an earlier "
+                        "point.",
+      n_removed, id_, DUPLICATE_TOLERANCE));
+    points_ = std::move(unique);
+  }
 }
 
 void UnitSpherePointset::to_hdf5_inner(hid_t mesh_group) const

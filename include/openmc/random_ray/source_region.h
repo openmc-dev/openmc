@@ -51,16 +51,16 @@ inline void hash_combine(size_t& seed, const size_t v)
 // source region and an OpenMC native tally bin that it should score to
 // every iteration.
 struct TallyTask {
-  int tally_idx;
   int64_t filter_idx;
+  int tally_idx;
   int score_idx;
   int score_type;
   // Angular quadrature bin index. Defaults to C_NONE for angle-independent,
   // scoring via the source region's scalar flux.
   int angle_bin {C_NONE};
-  TallyTask(int tally_idx, int64_t filter_idx, int score_idx, int score_type,
+  TallyTask(int64_t filter_idx, int tally_idx, int score_idx, int score_type,
     int angle_bin = C_NONE)
-    : tally_idx(tally_idx), filter_idx(filter_idx), score_idx(score_idx),
+    : filter_idx(filter_idx), tally_idx(tally_idx), score_idx(score_idx),
       score_type(score_type), angle_bin(angle_bin)
   {}
   TallyTask() = default;
@@ -365,9 +365,9 @@ public:
 }; // class SourceRegionHandle
 
 //! Every per-region scalar lives here so that it is carried automatically by
-//! the raw-byte MPI transfer in DecompositionMap::send_sr_data(). When adding
-//! a per-region field, either put it in this struct, or handle it explicitly
-//! in ALL FOUR of: send_sr_data(), receive_sr_data(),
+//! the raw-byte MPI transfer of DecompositionMap::process_sr_fields(). When
+//! adding a per-region field, either put it in this struct, or handle it
+//! explicitly in ALL OF: DecompositionMap::process_sr_fields(),
 //! SourceRegion(const SourceRegionHandle&), and
 //! SourceRegionContainer::push_back(). Anything missed is silently reset to
 //! its default every time load balancing rebuilds a rank's container.
@@ -498,11 +498,11 @@ class SourceRegionContainer {
 public:
   //----------------------------------------------------------------------------
   // Constructors
-  SourceRegionContainer(int negroups, bool is_linear, int nangles = 1,
-    bool is_adaptive, bool is_strict_adaptive, bool track_extents)
-    : negroups_(negroups), is_linear_(is_linear), nangles_(nangles),
-      is_adaptive_(is_adaptive), is_strict_adaptive_(is_strict_adaptive),
-      track_extents_(track_extents)
+  SourceRegionContainer(int negroups, bool is_linear, bool is_adaptive,
+    bool is_strict_adaptive, bool track_extents, int nangles = 1)
+    : negroups_(negroups), is_linear_(is_linear), is_adaptive_(is_adaptive),
+      is_strict_adaptive_(is_strict_adaptive), track_extents_(track_extents),
+      nangles_(nangles)
   {}
   SourceRegionContainer() = default;
 
@@ -511,8 +511,8 @@ public:
   //! container from scratch after load balancing.
   SourceRegionContainer empty_like() const
   {
-    return SourceRegionContainer(negroups_, is_linear_, nangles_, is_adaptive_,
-      is_strict_adaptive_, track_extents_);
+    return SourceRegionContainer(negroups_, is_linear_, is_adaptive_,
+      is_strict_adaptive_, track_extents_, nangles_);
   }
 
   //----------------------------------------------------------------------------

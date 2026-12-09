@@ -923,6 +923,10 @@ class MeshSpatial(Spatial):
     def mesh(self, mesh):
         if mesh is not None:
             cv.check_type('mesh instance', mesh, MeshBase)
+            if isinstance(mesh, openmc.AngularMesh):
+                raise TypeError(
+                    'Angular meshes cannot be used for a mesh spatial '
+                    'distribution.')
         self._mesh = mesh
 
     @property

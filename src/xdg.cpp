@@ -74,10 +74,9 @@ XDGUniverse::XDGUniverse(pugi::xml_node node)
   initialize();
 }
 
-XDGUniverse::XDGUniverse(
-  const std::string& filename, const std::string& library, bool auto_geom_ids, bool auto_mat_ids)
-  : adjust_geometry_ids_(auto_geom_ids),
-    adjust_material_ids_(auto_mat_ids)
+XDGUniverse::XDGUniverse(const std::string& filename,
+  const std::string& library, bool auto_geom_ids, bool auto_mat_ids)
+  : adjust_geometry_ids_(auto_geom_ids), adjust_material_ids_(auto_mat_ids)
 {
   set_id();
   mesh_idx_ = model::mesh_map.at(create_mesh(filename, library));
@@ -85,9 +84,9 @@ XDGUniverse::XDGUniverse(
 }
 
 XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> xdg_ptr,
-  const std::string& filename, const std::string& library, bool auto_geom_ids, bool auto_mat_ids)
-  : xdg_instance_(xdg_ptr),
-    adjust_geometry_ids_(auto_geom_ids),
+  const std::string& filename, const std::string& library, bool auto_geom_ids,
+  bool auto_mat_ids)
+  : xdg_instance_(xdg_ptr), adjust_geometry_ids_(auto_geom_ids),
     adjust_material_ids_(auto_mat_ids)
 {
   set_id();
@@ -109,8 +108,8 @@ void XDGUniverse::set_id()
   id_ = next_univ_id;
 }
 
-int32_t XDGUniverse::create_mesh(const std::string& filename,
-                                 const std::string& library)
+int32_t XDGUniverse::create_mesh(
+  const std::string& filename, const std::string& library)
 {
   // if no mesh library backend is specified, infer from the
   // mesh filename extension
@@ -122,10 +121,12 @@ int32_t XDGUniverse::create_mesh(const std::string& filename,
     else if ((file_ext == "e") || (file_ext == "exo"))
       applied_library = "libmesh";
     else
-      fatal_error(fmt::format("Unable to infer mesh library from filename: '{}' ", filename));
+      fatal_error(fmt::format(
+        "Unable to infer mesh library from filename: '{}' ", filename));
   }
 
-  std::unique_ptr<XDGMesh> xdg_mesh = std::make_unique<XDGMesh>(filename, applied_library);
+  std::unique_ptr<XDGMesh> xdg_mesh =
+    std::make_unique<XDGMesh>(filename, applied_library);
   xdg_mesh->set_id();
   mesh_idx_ = model::meshes.size();
   model::meshes.push_back(std::move(xdg_mesh));

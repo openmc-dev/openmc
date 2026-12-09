@@ -305,17 +305,18 @@ exhaust the available energy. Kinematics does not determine the emission
 direction, so OpenMC samples it isotropically in the center-of-mass frame and
 applies :eq:`recoil-boost`.
 
-A summed charged-particle reaction (MT=103--107) can also leave the residual in
-a single final state. Light nuclei with no bound or :math:`\gamma`-decaying
-excited states---:math:`^1`\ H, :math:`^2`\ H, :math:`^3`\ H, :math:`^3`\ He,
-:math:`^4`\ He, :math:`^6`\ He, :math:`^8`\ He, and :math:`^9`\ Be
-[Tilley1987]_ [Tilley1992]_ [Tilley2002]_ [Tilley2004]_---must remain in their
-ground state whenever the residual stays intact (for example,
-:math:`^3`\ He(n,p)\ :math:`^3`\ H, :math:`^6`\ Li(n,t)\ :math:`^4`\ He, and
-:math:`^{12}`\ C(n,\ :math:`\alpha`)\ :math:`^9`\ Be). OpenMC applies the same
-two-body treatment to a summed reaction whose exit channel contains one ion and
-one of these residuals, provided that the processed reaction contains no photon
-products and no residual breakup is indicated.
+A summed charged-particle reaction (MT=103--107) or multi-particle channel can
+also leave the residual in a single final state. Light nuclei with no bound or
+:math:`\gamma`-decaying excited states---:math:`^1`\ H, :math:`^2`\ H,
+:math:`^3`\ H, :math:`^3`\ He, :math:`^4`\ He, :math:`^6`\ He, :math:`^8`\ He,
+and :math:`^9`\ Be [Tilley1987]_ [Tilley1992]_ [Tilley2002]_
+[Tilley2004]_---must remain in their ground state whenever the residual stays
+intact (for example, :math:`^3`\ He(n,p)\ :math:`^3`\ H,
+:math:`^6`\ Li(n,t)\ :math:`^4`\ He, :math:`^{12}`\ C(n,\ :math:`\alpha`)\
+:math:`^9`\ Be, and :math:`^6`\ Li(n,nd)\ :math:`^4`\ He). OpenMC applies the
+same two-body endpoint to the final emitted ion of any non-continuum channel
+that leaves one of these residuals, provided that the processed reaction
+contains no photon products and no residual breakup is indicated.
 
 .. _methods_recoil_multiparticle:
 

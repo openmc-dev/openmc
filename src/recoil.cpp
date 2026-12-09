@@ -534,9 +534,9 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   if (!q)
     return;
 
-  // Two-body charged-particle channels (Secs. 2.2.2 and 2.2.3): residual
-  // breakup into ground-state daughters, named discrete levels, and summed
-  // single-ion reactions whose intact residual has no bound or gamma-decaying
+  // Two-body final ion emission (Secs. 2.2.2 and 2.2.3): residual breakup into
+  // ground-state daughters, named discrete charged-particle levels, and any
+  // non-continuum channel whose intact residual has no bound or gamma-decaying
   // excited states (H1, H2, H3, He3, He4, He6, He8, and Be9; TUNL evaluations:
   // Tilley et al., Nucl. Phys. A 474 (1987) 1; 541 (1992) 1; 708 (2002) 3; and
   // 745 (2004) 155). Li6 is excluded because its 3.563 MeV 0+ (T=1) state is
@@ -547,15 +547,16 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
     (residual.Z == 2 && (residual.A == 3 || residual.A == 4 ||
                           residual.A == 6 || residual.A == 8)) ||
     (residual.Z == 4 && residual.A == 9);
-  bool summed_single_ion = rx.mt_ >= N_P && rx.mt_ <= N_A && products.size == 1;
+  bool continuum = rx.mt_ == N_PC || rx.mt_ == N_DC || rx.mt_ == N_TC ||
+                   rx.mt_ == N_3HEC || rx.mt_ == N_AC;
   bool no_photons = std::none_of(rx.products_.begin(), rx.products_.end(),
     [](const auto& product) { return product.particle_.is_photon(); });
 
   rx.recoil_.supported = true;
   rx.recoil_.two_body_breakup = breakup;
-  rx.recoil_.two_body_charged = breakup || is_discrete_charged_level(rx.mt_) ||
-                                (summed_single_ion && ground_state_only &&
-                                  rx.breakup_flag_ <= 0 && no_photons);
+  rx.recoil_.two_body_charged =
+    breakup || is_discrete_charged_level(rx.mt_) ||
+    (ground_state_only && rx.breakup_flag_ <= 0 && no_photons && !continuum);
   rx.recoil_.emitted = *emitted;
   rx.recoil_.residual = ion_type(residual);
   rx.recoil_.q_value = *q;
@@ -565,8 +566,6 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   // leave the residual above the last discrete level, so reserve the minimum
   // residual excitation E*_R,min = Q_M - Q_I when sampling the ion
   // (Sec. 2.3.1). Both Q values include E_T^*.
-  bool continuum = rx.mt_ == N_PC || rx.mt_ == N_DC || rx.mt_ == N_TC ||
-                   rx.mt_ == N_3HEC || rx.mt_ == N_AC;
   if (continuum && !std::isnan(rx.q_mass_difference_)) {
     double minimum = rx.q_mass_difference_ - rx.q_reaction_;
     if (minimum >= 0.0) {
@@ -899,8 +898,8 @@ bool construct_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
       return false;
 
     double E_cm, mu;
-    if (rx.recoil_.two_body_charged) {
-      // Two-body kinematics fixes the ion energy (Secs. 2.2.2 and 2.2.3).
+    if (rx.recoil_.two_body_charged && i == ions.size - 1) {
+      // Two-body kinematics fixes the final ion energy (Secs. 2.2.2 and 2.2.3).
       // Kalbach's systematics describe continuum pre-equilibrium emission, so
       // with no evaluated angular distribution the direction is isotropic.
       E_cm = E_max_event;

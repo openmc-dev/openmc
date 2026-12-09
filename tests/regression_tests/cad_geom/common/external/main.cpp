@@ -1,4 +1,5 @@
 #include "openmc/capi.h"
+#include "openmc/cell.h"
 #include "openmc/cross_sections.h"
 #include "openmc/dagmc.h"
 #include "openmc/error.h"
@@ -7,6 +8,8 @@
 #include "openmc/material.h"
 #include "openmc/message_passing.h"
 #include "openmc/nuclide.h"
+#include "openmc/surface.h"
+#include "openmc/universe.h"
 #include <iostream>
 
 #include "geom_setup.h"

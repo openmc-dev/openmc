@@ -25,9 +25,9 @@ def cpp_driver(request):
     @contextmanager
     def _driver(interface):
         if interface == "dagmc":
-            source_file = 'dagmc_main.cpp'
+            source_file = 'dagmc_geom.cpp'
         elif interface == "xdg-moab":
-            source_file = 'xdg_main.cpp'
+            source_file = 'xdg_geom.cpp'
         else:
             raise ValueError(f"Unknown interface: {interface}")
 
@@ -37,9 +37,11 @@ def cpp_driver(request):
             f.write(textwrap.dedent("""
                 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
                 project(openmc_cpp_driver CXX)
-                add_executable(main {})
+                add_library(cad_geom SHARED {})
+                target_link_libraries(cad_geom OpenMC::libopenmc)
+                add_executable(main main.cpp)
                 find_package(OpenMC REQUIRED HINTS {})
-                target_link_libraries(main OpenMC::libopenmc)
+                target_link_libraries(main OpenMC::libopenmc cad_geom)
                 target_compile_features(main PUBLIC cxx_std_14)
                 set(CMAKE_CXX_FLAGS "-pedantic-errors")
                 """.format(source_file, openmc_dir)))

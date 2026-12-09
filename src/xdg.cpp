@@ -92,8 +92,7 @@ XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> xdg_ptr,
 {
   set_id();
   mesh_idx_ = model::mesh_map.at(create_mesh(filename, library));
-  init_metadata();
-  init_geometry();
+  initialize();
 }
 
 void XDGUniverse::set_id()
@@ -122,14 +121,15 @@ int32_t XDGUniverse::create_mesh(const std::string& filename,
     else if (get_file_extension(filename) == "e")
       applied_library = "libmesh";
     else
-      fatal_error("Unable to infer mesh library from filename: " + filename);
+      fatal_error(fmt::format("Unable to infer mesh library from filename: '{}' ", filename));
   }
 
   std::unique_ptr<XDGMesh> xdg_mesh = std::make_unique<XDGMesh>(filename, applied_library);
   xdg_mesh->set_id();
   mesh_idx_ = model::meshes.size();
   model::meshes.push_back(std::move(xdg_mesh));
-  return xdg_mesh->id();
+  model::mesh_map[model::meshes.back()->id()] = mesh_idx_;
+  return model::meshes.back()->id();
 }
 
 void XDGUniverse::initialize()

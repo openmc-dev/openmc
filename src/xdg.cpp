@@ -115,10 +115,11 @@ int32_t XDGUniverse::create_mesh(const std::string& filename,
   // if no mesh library backend is specified, infer from the
   // mesh filename extension
   std::string applied_library = library;
+  std::string file_ext = get_file_extension(filename);
   if (library.empty()) {
-    if (get_file_extension(filename) == "h5m")
+    if (file_ext == "h5m")
       applied_library = "moab";
-    else if (get_file_extension(filename) == "e")
+    else if ((file_ext == "e") || (file_ext == "exo"))
       applied_library = "libmesh";
     else
       fatal_error(fmt::format("Unable to infer mesh library from filename: '{}' ", filename));

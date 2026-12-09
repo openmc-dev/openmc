@@ -4,12 +4,15 @@
 Test Suite
 ==========
 
-The OpenMC test suite consists of two parts, a regression test suite and a unit
-test suite. The regression test suite is based on regression or integrated
-testing where different types of input files are configured and the full OpenMC
-code is executed. Results from simulations are compared with expected
-results. The unit tests are primarily intended to test individual
-functions/classes in the OpenMC Python API.
+Use the regression suite (``tests/regression_tests/``) to check whether OpenMC
+output matches a saved baseline from a previous run, typically stored in
+``results_true.dat``. Depending on the test harness, the comparison can use
+selected output values, a hash, or an output file.
+
+The Python unit test suite (``tests/unit_tests/``) covers individual Python API
+functions and classes as well as focused checks of OpenMC behavior. Use this
+suite for tests that run OpenMC and check the results against an analytical
+expectation.
 
 Prerequisites
 -------------

@@ -27,6 +27,7 @@ def test_missing_material_name(cad_pincell_model, interface):
     exp_error_msg = "Material with name/ID 'no-void fuel' not found for volume (cell) 1"
     assert exp_error_msg in str(exec_info.value)
 
+
 @pytest.mark.parametrize('interface', ['dagmc', 'xdg'])
 def test_surf_source(cad_pincell_model, interface):
     model = cad_pincell_model(interface)

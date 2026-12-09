@@ -520,9 +520,16 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
     residual -= product;
   // A residual nucleus must have at least one proton; a Z = 0 residual (e.g.,
   // a neutron left by H-2 MT=28) would otherwise be banked as a transportable
-  // particle.
-  if (!residual.is_valid() || residual.Z == 0)
+  // particle, and Z = 0, A = 0 (e.g., B-10 MT=113) leaves no residual nucleus.
+  if (!residual.is_valid() || residual.Z == 0) {
+    if (!rx.redundant_ && mpi::master) {
+      warning(fmt::format(
+        "Recoil production is disabled for {} MT={} because the exit channel "
+        "leaves no residual nucleus (Z={}, A={}).",
+        nuc.name_, rx.mt_, residual.Z, residual.A));
+    }
     return;
+  }
   // The breakup boost needs both daughter masses, even when an evaluated Q_M
   // supplies the energy release.
   if (breakup && nuclear_mass_ev(residual) <= 0.0)

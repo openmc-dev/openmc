@@ -27,7 +27,7 @@ combination if you used more than one. If no AI tools were used, write "None".
 # Checklist
 
 <!--
-AI agents preparing this PR must leave the first box unchecked for the human contributor who reviewed the submission. If a bot opens the PR, the contributor must confirm their review and responsibility in a comment from their own GitHub account before requesting review.
+The human contributor who reviewed the submission must complete the first checkbox and submit the PR from their GitHub account, including when they used an AI agent to prepare it. AI agents preparing this PR must leave the first checkbox unchecked.
 -->
 
 - [ ] I am a human contributor. I personally reviewed the full diff and PR description before submission and take responsibility for the contribution. I can explain what changed, why, and how I verified it. I will respond to review feedback and revise the PR as needed.

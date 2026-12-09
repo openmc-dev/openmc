@@ -655,6 +655,10 @@ Limitations
 - Particle-breakup modes other than single-ion breakup after inelastic
   scattering create no recoil secondary particles. Files without target
   excitation or breakup metadata use zero excitation or an intact residual.
+- Particle-unbound residuals (such as :math:`^8`\ Be from
+  :math:`^9`\ Be(n,2n) or :math:`^{10}`\ B(n,t)) are scored as the residual
+  nucleus rather than decayed into their breakup products (for example,
+  :math:`2\alpha`).
 - Multiparticle final states are built from independently sampled marginal
   distributions rather than correlated joint distributions. Events that cannot
   be completed within the energy budget create no recoil secondary particles.

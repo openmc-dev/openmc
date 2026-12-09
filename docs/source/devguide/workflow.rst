@@ -37,7 +37,10 @@ following criteria must be satisfied for all proposed changes:
 - Changes have a clear purpose and are useful.
 - Compiles and passes all tests under multiple build configurations (This is
   checked by Travis CI).
-- If appropriate, test cases are added to regression or unit test suites.
+- Add or extend unit or regression tests when the existing suite would otherwise
+  miss behavior introduced or corrected by the change. If existing tests cover
+  the change, use those tests. Simple changes such as a one-line typo fix can be
+  verified by inspection.
 - No memory leaks (checked with valgrind_).
 - Conforms to the OpenMC `style guide`_.
 - No degradation of performance or greatly increased memory usage. This is not a

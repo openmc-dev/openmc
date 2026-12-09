@@ -47,11 +47,20 @@ Contribution Process
 
 Any change to the OpenMC repository must be made through a pull request (PR).
 This applies to all changes to documentation, code, binary files, etc. Even long
-term committers and TC members must use pull requests. If an AI tool helped
-produce a pull request, the author must disclose each model used in the PR
-description. Suggested details include the harness (e.g., Claude Code), model
-(e.g., GPT-6-Sol), and reasoning effort (e.g., xhigh). The pull request template
-provides an AI Assistance section for this disclosure.
+term committers and TC members must use pull requests.
+
+Before a PR is opened, a human contributor must personally review the full diff
+and PR description and take responsibility for the submission. The contributor
+must be able to explain what changed, why it is needed, and how they verified it.
+They are responsible for responding to review feedback and revising the PR as
+needed. The contributor confirms this in the PR checklist. If a bot opens the
+PR, the contributor must confirm their review and responsibility in a comment
+from their own GitHub account before requesting review.
+
+If an AI tool helped produce a pull request, the author must disclose each model
+used in the PR description. Suggested details include the harness (e.g., Claude
+Code), model (e.g., GPT-6-Sol), and reasoning effort (e.g., xhigh). The pull
+request template provides an AI Assistance section for this disclosure.
 
 No pull request may be merged without being independently reviewed.
 

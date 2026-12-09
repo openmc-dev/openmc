@@ -111,6 +111,7 @@ def test_capture_recoil_scale(run_in_tmpdir):
 @pytest.mark.parametrize('nuclide,mt,products,density,tolerance', [
     ('B10', 800, ['He4', 'Li7'], 2.34, 500.),
     ('Li6', 105, ['H3', 'He4'], 0.534, 5000.),
+    ('He3', 103, ['H1', 'H3'], 0.5, 5000.),
 ])
 def test_two_body_energy_closure(run_in_tmpdir, nuclide, mt, products,
                                  density, tolerance):

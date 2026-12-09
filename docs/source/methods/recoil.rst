@@ -306,13 +306,16 @@ direction, so OpenMC samples it isotropically in the center-of-mass frame and
 applies :eq:`recoil-boost`.
 
 A summed charged-particle reaction (MT=103--107) can also leave the residual in
-a single final state. For example, the (n,t) and (n,p) reactions on
-:math:`^6`\ Li produce :math:`^4`\ He and :math:`^6`\ He, which have no
-particle-bound excited states [Tilley1992]_ [Tilley2002]_. OpenMC applies the
-same two-body treatment to a summed reaction whose exit channel contains one
-ion and an intact :math:`^4`\ He or :math:`^6`\ He residual, provided that the
-processed reaction contains no photon products and no residual breakup is
-indicated.
+a single final state. Light nuclei with no bound or :math:`\gamma`-decaying
+excited states---:math:`^1`\ H, :math:`^2`\ H, :math:`^3`\ H, :math:`^3`\ He,
+:math:`^4`\ He, :math:`^6`\ He, :math:`^8`\ He, and :math:`^9`\ Be
+[Tilley1987]_ [Tilley1992]_ [Tilley2002]_ [Tilley2004]_---must remain in their
+ground state whenever the residual stays intact (for example,
+:math:`^3`\ He(n,p)\ :math:`^3`\ H, :math:`^6`\ Li(n,t)\ :math:`^4`\ He, and
+:math:`^{12}`\ C(n,\ :math:`\alpha`)\ :math:`^9`\ Be). OpenMC applies the same
+two-body treatment to a summed reaction whose exit channel contains one ion and
+one of these residuals, provided that the processed reaction contains no photon
+products and no residual breakup is indicated.
 
 .. _methods_recoil_multiparticle:
 
@@ -703,6 +706,9 @@ References
    Spacing Model," *Nuclear Physics A* **166**, 231-240 (1971).
    `<https://doi.org/10.1016/0375-9474(71)90426-X>`_
 
+.. [Tilley1987] D. R. Tilley, H. R. Weller, and H. H. Hasan, "Energy Levels
+   of Light Nuclei A = 3," *Nuclear Physics A* **474**, 1-60 (1987).
+
 .. [Tilley1992] D. R. Tilley, H. R. Weller, and G. M. Hale, "Energy Levels
    of Light Nuclei A = 4," *Nuclear Physics A* **541**, 1-104 (1992).
    `<https://doi.org/10.1016/0375-9474(92)90635-W>`_
@@ -710,3 +716,6 @@ References
 .. [Tilley2002] D. R. Tilley et al., "Energy Levels of Light Nuclei A = 5,
    6, 7," *Nuclear Physics A* **708**, 3-163 (2002).
    `<https://doi.org/10.1016/S0375-9474(02)00597-3>`_
+
+.. [Tilley2004] D. R. Tilley et al., "Energy Levels of Light Nuclei A = 8,
+   9, 10," *Nuclear Physics A* **745**, 155-362 (2004).

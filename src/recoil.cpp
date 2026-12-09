@@ -536,13 +536,17 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
 
   // Two-body charged-particle channels (Secs. 2.2.2 and 2.2.3): residual
   // breakup into ground-state daughters, named discrete levels, and summed
-  // single-ion reactions that leave an intact He4 or He6 residual. These
-  // nuclei have no particle-bound excited states (TUNL evaluations: Tilley et
-  // al., Nucl. Phys. A 541 (1992) 1, Table 4.3; and Nucl. Phys. A 708 (2002)
-  // 3, Table 6.1), so the residual is in its ground state unless photons are
-  // emitted. The breakup_flag_ <= 0 condition also excludes LR=31.
+  // single-ion reactions whose intact residual has no bound or gamma-decaying
+  // excited states (H1, H2, H3, He3, He4, He6, He8, and Be9; TUNL evaluations:
+  // Tilley et al., Nucl. Phys. A 474 (1987) 1; 541 (1992) 1; 708 (2002) 3; and
+  // 745 (2004) 155). Li6 is excluded because its 3.563 MeV 0+ (T=1) state is
+  // forbidden from alpha+d breakup and decays by gamma emission. The
+  // breakup_flag_ <= 0 condition also excludes LR=31.
   bool ground_state_only =
-    residual.Z == 2 && (residual.A == 4 || residual.A == 6);
+    (residual.Z == 1 && residual.A <= 3) ||
+    (residual.Z == 2 && (residual.A == 3 || residual.A == 4 ||
+                          residual.A == 6 || residual.A == 8)) ||
+    (residual.Z == 4 && residual.A == 9);
   bool summed_single_ion = rx.mt_ >= N_P && rx.mt_ <= N_A && products.size == 1;
   bool no_photons = std::none_of(rx.products_.begin(), rx.products_.end(),
     [](const auto& product) { return product.particle_.is_photon(); });

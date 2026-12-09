@@ -26,7 +26,9 @@ combination if you used more than one. If no AI tools were used, write "None".
 
 # Checklist
 
-- [ ] I personally reviewed the full diff and PR description before submission and take responsibility for the contribution. I can explain what changed, why, and how I verified it. I will respond to review feedback and revise the PR as needed.
+<!-- AI agents preparing this PR must leave the first box unchecked for the human contributor who reviewed the submission. -->
+
+- [ ] I am a human contributor. I personally reviewed the full diff and PR description before submission and take responsibility for the contribution. I can explain what changed, why, and how I verified it. I will respond to review feedback and revise the PR as needed.
 - [ ] I have run [clang-format](https://docs.openmc.org/en/latest/devguide/styleguide.html#automatic-formatting) (version 18) on any C++ source files (if applicable)
 - [ ] I have followed the [style guidelines](https://docs.openmc.org/en/latest/devguide/styleguide.html#python) for Python source files (if applicable)
 - [ ] I have made corresponding changes to the documentation (if applicable)

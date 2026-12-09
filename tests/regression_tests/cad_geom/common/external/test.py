@@ -12,11 +12,6 @@ import pytest
 from tests.regression_tests import config
 from tests.testing_harness import PyAPITestHarness
 
-pytestmark = pytest.mark.skipif(
-    not openmc.lib.feature_enabled('xdg-moab'),
-    reason="XDG with a MOAB backend is not available.")
-
-# Test that an external DAGMC instance can be passed in through the C API
 
 @pytest.fixture
 def cpp_driver(request):
@@ -37,14 +32,14 @@ def cpp_driver(request):
             f.write(textwrap.dedent("""
                 cmake_minimum_required(VERSION 3.10 FATAL_ERROR)
                 project(openmc_cpp_driver CXX)
+                find_package(OpenMC REQUIRED HINTS {})
                 add_library(cad_geom SHARED {})
                 target_link_libraries(cad_geom OpenMC::libopenmc)
                 add_executable(main main.cpp)
-                find_package(OpenMC REQUIRED HINTS {})
                 target_link_libraries(main OpenMC::libopenmc cad_geom)
                 target_compile_features(main PUBLIC cxx_std_14)
                 set(CMAKE_CXX_FLAGS "-pedantic-errors")
-                """.format(source_file, openmc_dir)))
+                """.format(openmc_dir, source_file)))
 
         # Create temporary build directory and change to there
         local_builddir = Path('build')

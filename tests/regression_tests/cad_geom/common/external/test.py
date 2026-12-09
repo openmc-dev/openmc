@@ -13,6 +13,10 @@ from tests.regression_tests import config
 from tests.testing_harness import PyAPITestHarness
 
 
+if not openmc.lib.feature_enabled('dagmc') and not openmc.lib.feature_enabled('xdg'):
+    pytest.skip("CAD geometry features are not enabled")
+
+
 @pytest.fixture
 def cpp_driver(request):
     """Compile the external source"""
@@ -21,8 +25,13 @@ def cpp_driver(request):
     def _driver(interface):
         if interface == "dagmc":
             source_file = 'dagmc_geom.cpp'
+            precompiler_var = ""
         elif interface == "xdg-moab":
             source_file = 'xdg_geom.cpp'
+            precompiler_var = "OPENMC_XDG_TEST_LIBRARY_MOAB"
+        elif interface == "xdg-libmesh":
+            source_file = 'xdg_geom.cpp'
+            precompiler_var = "OPENMC_XDG_TEST_LIBRARY_LIBMESH"
         else:
             raise ValueError(f"Unknown interface: {interface}")
 
@@ -34,12 +43,13 @@ def cpp_driver(request):
                 project(openmc_cpp_driver CXX)
                 find_package(OpenMC REQUIRED HINTS {})
                 add_library(cad_geom SHARED {})
+                target_compile_definitions(cad_geom PUBLIC {})
                 target_link_libraries(cad_geom OpenMC::libopenmc)
                 add_executable(main main.cpp)
                 target_link_libraries(main OpenMC::libopenmc cad_geom)
                 target_compile_features(main PUBLIC cxx_std_14)
                 set(CMAKE_CXX_FLAGS "-pedantic-errors")
-                """.format(openmc_dir, source_file)))
+                """.format(openmc_dir, source_file, precompiler_var)))
 
         # Create temporary build directory and change to there
         local_builddir = Path('build')
@@ -79,7 +89,7 @@ def model():
     model.settings.temperature['default'] = 293
 
     # Materials
-    u235 = openmc.Material(name="no-void fuel")
+    u235 = openmc.Material(name="fuel")
     u235.add_nuclide('U235', 1.0, 'ao')
     u235.set_density('g/cc', 11)
     u235.id = 40
@@ -142,8 +152,8 @@ class ExternalDAGMCTest(PyAPITestHarness):
                        event_based=config['event'])
 
 
-@pytest.mark.parametrize("interface", ['dagmc', 'xdg-moab'])
-def test_external_dagmc(cpp_driver, model, interface):
+@pytest.mark.parametrize("interface", ['dagmc', 'xdg-moab', 'xdg-libmesh'])
+def test_external_dagmc(cpp_driver, model, interface, h5m_pincell_path, exodus_pincell_path):
     if not openmc.lib.feature_enabled(interface):
         pytest.skip(f"{interface} not enabled in OpenMC")
     with cpp_driver(interface) as driver:

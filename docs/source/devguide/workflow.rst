@@ -23,10 +23,10 @@ stable. When the development team decides that a release should occur, the
 *develop* branch is merged into *master*.
 
 All new features, enhancements, and bug fixes should be developed on a branch
-that branches off of *develop*. When the feature is completed, a `pull request`_
-is initiated on GitHub that is then reviewed by a committer. If the pull request
-is satisfactory, it is then merged into *develop*. Note that a committer may not
-review their own pull request (i.e., an independent code review is required).
+that branches off of *develop*. Before a `pull request`_ is opened on GitHub, a
+human contributor reviews the proposed changes as described in the
+:ref:`devguide_contribution_process`. A committer then independently reviews the
+pull request before it can be merged into *develop*.
 
 Code Review Criteria
 --------------------

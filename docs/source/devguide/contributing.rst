@@ -42,6 +42,8 @@ Terminology
 - The *Project Lead* is a single individual who has the authority to make a final
   decision when the TC is unable to reach consensus.
 
+.. _devguide_contribution_process:
+
 Contribution Process
 --------------------
 

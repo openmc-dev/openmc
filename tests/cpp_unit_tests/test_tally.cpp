@@ -1,6 +1,8 @@
 #include "openmc/capi.h"
+#include "openmc/error.h"
 #include "openmc/particle.h"
 #include "openmc/settings.h"
+#include "openmc/simulation.h"
 #include "openmc/tallies/filter_delayedgroupborn.h"
 #include "openmc/tallies/filter_energy.h"
 #include "openmc/tallies/filter_legendre.h"
@@ -197,7 +199,8 @@ TEST_CASE("Run-time tallies with a lifetime moment filter avoid track length")
   analog->check_estimator();
   REQUIRE(analog->estimator_ == TallyEstimator::ANALOG);
 
-  // A mesh surface tally does not use the estimator and is not changed
+  // check_estimator constrains only volume tallies, so a mesh surface tally is
+  // not changed
   Tally* surface = Tally::create();
   surface->add_filter(lifetime_filter);
   surface->type_ = TallyType::MESH_SURFACE;
@@ -838,4 +841,298 @@ TEST_CASE("Delayed group born filter bins by the birth delayed group")
   REQUIRE(tally->delayedgroup_filter_ == C_NONE);
   tally->set_scores({"nu-fission", "absorption"});
   REQUIRE(tally->scores_.size() == 2);
+}
+
+namespace {
+
+// Marks the simulation as initialized, as openmc_simulation_init() does, while
+// the object exists
+class SimulationInitialized {
+public:
+  SimulationInitialized() : saved_ {simulation::initialized}
+  {
+    simulation::initialized = true;
+  }
+  ~SimulationInitialized() { simulation::initialized = saved_; }
+
+private:
+  bool saved_;
+};
+
+EnergyFilter* three_group_filter()
+{
+  auto* filter = dynamic_cast<EnergyFilter*>(Filter::create("energy"));
+  vector<double> edges {0.0, 1.0, 1.0e3, 20.0e6};
+  filter->set_bins(edges);
+  return filter;
+}
+
+std::string err_msg()
+{
+  return openmc_get_err_msg();
+}
+
+} // namespace
+
+TEST_CASE("Lifetime moment order is fixed while a simulation is initialized")
+{
+  REQUIRE_FALSE(simulation::initialized);
+  const std::string refused = "The order of a lifetime moment filter cannot "
+                              "be changed while a simulation is initialized.";
+
+  // A filter of order 2 read from XML, used by a tally after an energy filter
+  pugi::xml_document doc;
+  REQUIRE(doc.load_string(
+    "<filter id=\"9101\" type=\"lifetimemoment\"><order>2</order></filter>"));
+  auto* xml_filter =
+    dynamic_cast<LifetimeMomentFilter*>(Filter::create(doc.child("filter")));
+  REQUIRE(xml_filter);
+  REQUIRE(xml_filter->order() == 2);
+  auto* energy = three_group_filter();
+  vector<Filter*> filters {energy, xml_filter};
+  Tally* tally = Tally::create();
+  tally->set_filters(filters);
+  tally->set_scores({"flux"});
+  tally->set_strides();
+  tally->init_results();
+  REQUIRE(tally->n_filter_bins() == 9);
+  REQUIRE(tally->results().shape() == vector<size_t> {9, 1, 3});
+
+  // A filter created through the C API and used by no tally
+  int32_t i_api = -1;
+  REQUIRE(openmc_new_filter("lifetimemoment", &i_api) == 0);
+  REQUIRE(openmc_lifetime_moment_filter_set_order(i_api, 1) == 0);
+  auto* api_filter =
+    dynamic_cast<LifetimeMomentFilter*>(model::tally_filters[i_api].get());
+  REQUIRE(api_filter);
+  REQUIRE(api_filter->n_bins() == 2);
+
+  int32_t i_xml = model::filter_map.at(xml_filter->id());
+  int32_t i_energy = model::filter_map.at(energy->id());
+  int32_t past_end = model::tally_filters.size();
+
+  // Input errors keep their codes in both states
+  auto check_input_errors = [&]() {
+    set_errmsg("");
+    REQUIRE(openmc_lifetime_moment_filter_set_order(i_xml, -1) ==
+            OPENMC_E_INVALID_ARGUMENT);
+    REQUIRE(err_msg() == "Lifetime moment order must be non-negative.");
+    for (int order : {0, 2, 3}) {
+      set_errmsg("");
+      REQUIRE(openmc_lifetime_moment_filter_set_order(i_energy, order) ==
+              OPENMC_E_INVALID_TYPE);
+      REQUIRE(err_msg() == "Not a lifetime moment filter.");
+    }
+    REQUIRE(openmc_lifetime_moment_filter_set_order(past_end, 3) ==
+            OPENMC_E_OUT_OF_BOUNDS);
+    REQUIRE(
+      openmc_lifetime_moment_filter_set_order(-1, 3) == OPENMC_E_OUT_OF_BOUNDS);
+  };
+
+  {
+    SimulationInitialized initialized;
+
+    // A change is refused with OPENMC_E_ALLOCATE and the message set, and the
+    // filter and the tally are unchanged
+    set_errmsg("");
+    REQUIRE(
+      openmc_lifetime_moment_filter_set_order(i_xml, 3) == OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == refused);
+    REQUIRE(xml_filter->order() == 2);
+    REQUIRE(xml_filter->n_bins() == 3);
+    set_errmsg("");
+    REQUIRE(
+      openmc_lifetime_moment_filter_set_order(i_api, 0) == OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == refused);
+    REQUIRE(api_filter->order() == 1);
+    REQUIRE(api_filter->n_bins() == 2);
+    REQUIRE(
+      openmc_lifetime_moment_filter_set_order(i_api, 4) == OPENMC_E_ALLOCATE);
+    int order = -1;
+    REQUIRE(openmc_lifetime_moment_filter_get_order(i_api, &order) == 0);
+    REQUIRE(order == 1);
+    tally->set_strides();
+    REQUIRE(tally->n_filter_bins() == 9);
+    REQUIRE(tally->results().shape() == vector<size_t> {9, 1, 3});
+
+    // Setting the current order is not a change
+    REQUIRE(openmc_lifetime_moment_filter_set_order(i_xml, 2) == 0);
+    REQUIRE(openmc_lifetime_moment_filter_set_order(i_api, 1) == 0);
+    REQUIRE(xml_filter->order() == 2);
+    REQUIRE(api_filter->order() == 1);
+
+    check_input_errors();
+    REQUIRE(xml_filter->order() == 2);
+    REQUIRE(xml_filter->n_bins() == 3);
+  }
+
+  // Before the simulation is initialized, or after it is finalized, the order
+  // may change, and the next initialization sizes the tally from it
+  REQUIRE_FALSE(simulation::initialized);
+  check_input_errors();
+  REQUIRE(openmc_lifetime_moment_filter_set_order(i_xml, 3) == 0);
+  REQUIRE(xml_filter->order() == 3);
+  REQUIRE(xml_filter->n_bins() == 4);
+  REQUIRE(openmc_lifetime_moment_filter_set_order(i_api, 0) == 0);
+  REQUIRE(api_filter->order() == 0);
+  REQUIRE(api_filter->n_bins() == 1);
+  tally->set_strides();
+  tally->init_results();
+  REQUIRE(tally->n_filter_bins() == 12);
+  REQUIRE(tally->results().shape() == vector<size_t> {12, 1, 3});
+}
+
+TEST_CASE("The estimator of a lifetime moment tally is fixed while a "
+          "simulation is initialized")
+{
+  REQUIRE_FALSE(simulation::initialized);
+  using TE = TallyEstimator;
+  const std::string refused =
+    "The estimator of a volume tally with a lifetime moment filter cannot be "
+    "changed while a simulation is initialized.";
+  auto* lifetime = Filter::create("lifetimemoment");
+  auto* energy = three_group_filter();
+
+  // A volume tally whose track-length estimator is replaced by a collision
+  // estimator when the simulation is initialized
+  vector<Filter*> energy_lifetime {energy, lifetime};
+  Tally* pointwise = Tally::create();
+  pointwise->set_filters(energy_lifetime);
+  pointwise->set_scores({"flux"});
+  REQUIRE(pointwise->estimator_ == TE::TRACKLENGTH);
+  check_estimator(pointwise);
+  REQUIRE(pointwise->estimator_ == TE::COLLISION);
+
+  // An analog tally, with the lifetime moment filter first
+  vector<Filter*> lifetime_energy {lifetime, energy};
+  Tally* analog = Tally::create();
+  analog->set_filters(lifetime_energy);
+  analog->set_scores({"flux"});
+
+  // A tally without a lifetime moment filter
+  vector<Filter*> energy_only {energy};
+  Tally* other = Tally::create();
+  other->set_filters(energy_only);
+  other->set_scores({"flux"});
+  REQUIRE(other->estimator_ == TE::TRACKLENGTH);
+
+  int32_t i_pointwise = model::tally_map.at(pointwise->id());
+  int32_t i_analog = model::tally_map.at(analog->id());
+  int32_t i_other = model::tally_map.at(other->id());
+  REQUIRE(openmc_tally_set_estimator(i_analog, "analog") == 0);
+  REQUIRE(analog->estimator_ == TE::ANALOG);
+  int32_t past_end = model::tallies.size();
+
+  // Input errors keep their codes in both states
+  auto check_input_errors = [&]() {
+    for (int32_t i : {i_pointwise, i_analog, i_other}) {
+      set_errmsg("");
+      REQUIRE(openmc_tally_set_estimator(i, "pointwise") ==
+              OPENMC_E_INVALID_ARGUMENT);
+      REQUIRE(err_msg() == "Unknown tally estimator: pointwise");
+    }
+    for (int32_t i : {past_end, -1}) {
+      set_errmsg("");
+      REQUIRE(
+        openmc_tally_set_estimator(i, "collision") == OPENMC_E_OUT_OF_BOUNDS);
+      REQUIRE(err_msg() == "Index in tallies array is out of bounds.");
+    }
+  };
+
+  {
+    SimulationInitialized initialized;
+
+    // Every change of the estimator of a tally with a lifetime moment filter
+    // is refused with OPENMC_E_ALLOCATE and the message set, and the estimator
+    // is unchanged
+    for (const char* estimator : {"tracklength", "analog"}) {
+      INFO("collision to " << estimator);
+      set_errmsg("");
+      REQUIRE(openmc_tally_set_estimator(i_pointwise, estimator) ==
+              OPENMC_E_ALLOCATE);
+      REQUIRE(err_msg() == refused);
+      REQUIRE(pointwise->estimator_ == TE::COLLISION);
+    }
+    for (const char* estimator : {"collision", "tracklength"}) {
+      INFO("analog to " << estimator);
+      set_errmsg("");
+      REQUIRE(
+        openmc_tally_set_estimator(i_analog, estimator) == OPENMC_E_ALLOCATE);
+      REQUIRE(err_msg() == refused);
+      REQUIRE(analog->estimator_ == TE::ANALOG);
+    }
+    int value = -1;
+    REQUIRE(openmc_tally_get_estimator(i_pointwise, &value) == 0);
+    REQUIRE(value == static_cast<int>(TE::COLLISION));
+
+    // Setting the current estimator is not a change
+    REQUIRE(openmc_tally_set_estimator(i_pointwise, "collision") == 0);
+    REQUIRE(openmc_tally_set_estimator(i_analog, "analog") == 0);
+    REQUIRE(pointwise->estimator_ == TE::COLLISION);
+    REQUIRE(analog->estimator_ == TE::ANALOG);
+
+    // Other tallies change their estimator as before
+    REQUIRE(openmc_tally_set_estimator(i_other, "collision") == 0);
+    REQUIRE(other->estimator_ == TE::COLLISION);
+    REQUIRE(openmc_tally_set_estimator(i_other, "analog") == 0);
+    REQUIRE(other->estimator_ == TE::ANALOG);
+    REQUIRE(openmc_tally_set_estimator(i_other, "tracklength") == 0);
+    REQUIRE(other->estimator_ == TE::TRACKLENGTH);
+
+    check_input_errors();
+    REQUIRE(pointwise->estimator_ == TE::COLLISION);
+    REQUIRE(analog->estimator_ == TE::ANALOG);
+  }
+
+  // Before the simulation is initialized, or after it is finalized, every
+  // estimator may be set, and the next initialization replaces a track-length
+  // estimator again
+  REQUIRE_FALSE(simulation::initialized);
+  check_input_errors();
+  REQUIRE(openmc_tally_set_estimator(i_pointwise, "analog") == 0);
+  REQUIRE(pointwise->estimator_ == TE::ANALOG);
+  REQUIRE(openmc_tally_set_estimator(i_analog, "collision") == 0);
+  REQUIRE(analog->estimator_ == TE::COLLISION);
+  REQUIRE(openmc_tally_set_estimator(i_pointwise, "tracklength") == 0);
+  REQUIRE(pointwise->estimator_ == TE::TRACKLENGTH);
+  check_estimator(pointwise);
+  REQUIRE(pointwise->estimator_ == TE::COLLISION);
+}
+
+TEST_CASE("Surface lifetime moment tallies may change their estimator while a "
+          "simulation is initialized")
+{
+  REQUIRE_FALSE(simulation::initialized);
+  using TE = TallyEstimator;
+  auto* lifetime = Filter::create("lifetimemoment");
+
+  // The estimator refusal applies only to volume tallies, the only ones
+  // Tally::check_estimator constrains, so surface and mesh surface current
+  // tallies with a lifetime moment filter may change estimator while the
+  // simulation is initialized
+  vector<Filter*> surface_filters {Filter::create("surface"), lifetime};
+  Tally* surface = Tally::create();
+  surface->set_filters(surface_filters);
+  surface->set_scores({"current"});
+  REQUIRE(surface->type_ == TallyType::SURFACE);
+  REQUIRE(surface->estimator_ == TE::ANALOG);
+  vector<Filter*> mesh_filters {Filter::create("meshsurface"), lifetime};
+  Tally* mesh_surface = Tally::create();
+  mesh_surface->set_filters(mesh_filters);
+  mesh_surface->set_scores({"current"});
+  REQUIRE(mesh_surface->type_ == TallyType::MESH_SURFACE);
+  REQUIRE(mesh_surface->estimator_ == TE::TRACKLENGTH);
+
+  const std::pair<const char*, TE> estimators[] {{"collision", TE::COLLISION},
+    {"tracklength", TE::TRACKLENGTH}, {"analog", TE::ANALOG}};
+  SimulationInitialized initialized;
+  for (Tally* tally : {surface, mesh_surface}) {
+    INFO("tally type " << static_cast<int>(tally->type_));
+    int32_t index = model::tally_map.at(tally->id());
+    for (const auto& [name, estimator] : estimators) {
+      INFO("estimator " << name);
+      REQUIRE(openmc_tally_set_estimator(index, name) == 0);
+      REQUIRE(tally->estimator_ == estimator);
+    }
+  }
 }

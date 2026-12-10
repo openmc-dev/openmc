@@ -22,13 +22,16 @@ class Macroscopic(str):
     """
 
     def __new__(cls, name):
+        check_type('name', name, str)
+        return super().__new__(cls, name)
+
+    def __init__(self, *args, **kwargs):
+        # Copying and unpickling reconstruct the string through __new__.
         warnings.warn(
             "The Macroscopic class is deprecated."
             "Use a str name of the MGXS object with :meth:`Material.add_macroscopic`.",
             category=DeprecationWarning, stacklevel=2
         )
-        check_type('name', name, str)
-        return super().__new__(cls, name)
 
     @property
     def name(self):

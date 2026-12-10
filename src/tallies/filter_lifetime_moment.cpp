@@ -4,6 +4,7 @@
 
 #include "openmc/capi.h"
 #include "openmc/error.h"
+#include "openmc/simulation.h"
 #include "openmc/xml_interface.h"
 
 namespace openmc {
@@ -97,6 +98,15 @@ extern "C" int openmc_lifetime_moment_filter_set_order(int32_t index, int order)
   if (!filt) {
     set_errmsg("Not a lifetime moment filter.");
     return OPENMC_E_INVALID_TYPE;
+  }
+
+  // The tally strides and results are sized when the simulation is
+  // initialized, so the number of bins cannot change after that. A negative
+  // order is refused by set_order below in every state.
+  if (simulation::initialized && order >= 0 && order != filt->order()) {
+    set_errmsg("The order of a lifetime moment filter cannot be changed while "
+               "a simulation is initialized.");
+    return OPENMC_E_ALLOCATE;
   }
 
   // Update the filter.

@@ -842,8 +842,8 @@ void Tally::init_triggers(pugi::xml_node node)
 void Tally::check_estimator()
 {
   // A lifetime moment weight varies along a track, so it cannot weight a
-  // track-length estimate (see the selection in the constructor). Surface and
-  // pulse-height tallies do not use the estimator.
+  // track-length estimate (see the selection in the constructor). Only volume
+  // tallies are checked here.
   if (type_ != TallyType::VOLUME || estimator_ != TallyEstimator::TRACKLENGTH ||
       !this->has_filter(FilterType::LIFETIME_MOMENT))
     return;
@@ -854,7 +854,10 @@ void Tally::check_estimator()
   // the rules below in sync with those two places. The choice of set_scores()
   // itself is not used: it may have been made before the filters of a tally
   // created at run time were set, and a track-length estimator can be set
-  // afterwards (e.g., through openmc_tally_set_estimator()).
+  // afterwards through openmc_tally_set_estimator() before the simulation is
+  // initialized or after it is finalized; it is then checked here again at the
+  // next initialization. While the simulation is initialized, that setter
+  // refuses to change the estimator of a volume tally with this filter.
   std::string selected_by; // filter or score that made the choice
   auto select = [&](TallyEstimator estimator, const std::string& by) {
     if (estimator_ != estimator || selected_by.empty()) {
@@ -1421,16 +1424,31 @@ extern "C" int openmc_tally_set_estimator(int32_t index, const char* estimator)
   auto& t {model::tallies[index]};
 
   std::string est = estimator;
+  TallyEstimator value;
   if (est == "analog") {
-    t->estimator_ = TallyEstimator::ANALOG;
+    value = TallyEstimator::ANALOG;
   } else if (est == "collision") {
-    t->estimator_ = TallyEstimator::COLLISION;
+    value = TallyEstimator::COLLISION;
   } else if (est == "tracklength") {
-    t->estimator_ = TallyEstimator::TRACKLENGTH;
+    value = TallyEstimator::TRACKLENGTH;
   } else {
     set_errmsg("Unknown tally estimator: " + est);
     return OPENMC_E_INVALID_ARGUMENT;
   }
+
+  // The estimator of a volume tally with a lifetime moment filter is checked
+  // when the simulation is initialized (see Tally::check_estimator), so it
+  // cannot change after that. Tally::check_estimator constrains only volume
+  // tallies, so the refusal is limited to them.
+  if (simulation::initialized && value != t->estimator_ &&
+      t->type_ == TallyType::VOLUME &&
+      t->has_filter(FilterType::LIFETIME_MOMENT)) {
+    set_errmsg("The estimator of a volume tally with a lifetime moment filter "
+               "cannot be changed while a simulation is initialized.");
+    return OPENMC_E_ALLOCATE;
+  }
+
+  t->estimator_ = value;
   return 0;
 }
 

@@ -88,8 +88,28 @@ std::string MeshFilter::text_label(int bin) const
   return label;
 }
 
+namespace {
+
+// Angular meshes may only be used on a MeshAngularFilter, and spatial meshes
+// only on the other mesh filter types
+bool mesh_fits_filter(const MeshFilter& f, int32_t mesh)
+{
+  bool mesh_is_angular =
+    dynamic_cast<const AngularMesh*>(model::meshes[mesh].get()) != nullptr;
+  return mesh_is_angular == (f.type() == FilterType::MESH_ANGULAR);
+}
+
+} // namespace
+
 void MeshFilter::set_mesh(int32_t mesh)
 {
+  if (!mesh_fits_filter(*this, mesh)) {
+    const auto& m = *model::meshes[mesh];
+    fatal_error(
+      fmt::format("Mesh {} of type '{}' cannot be used on a {} filter.", m.id(),
+        m.get_mesh_type(), type_str()));
+  }
+
   // perform any additional perparation for mesh tallies here
   mesh_ = mesh;
   n_bins_ = model::meshes[mesh_]->n_bins();
@@ -193,6 +213,12 @@ extern "C" int openmc_mesh_filter_set_mesh(int32_t index, int32_t index_mesh)
     return OPENMC_E_OUT_OF_BOUNDS;
   }
 
+  // Check that the mesh type (angular or spatial) matches the filter type
+  if (!mesh_fits_filter(*filt, index_mesh)) {
+    set_errmsg("Mesh type is incompatible with this mesh filter type.");
+    return OPENMC_E_INVALID_TYPE;
+  }
+
   // Update the filter.
   filt->set_mesh(index_mesh);
   return 0;
@@ -259,7 +285,8 @@ extern "C" int openmc_mesh_filter_get_rotation(
 
   // Check the filter type
   const auto& filter = model::tally_filters[index];
-  if (filter->type() != FilterType::MESH) {
+  if (filter->type() != FilterType::MESH &&
+      filter->type() != FilterType::MESH_ANGULAR) {
     set_errmsg("Tried to get a rotation from a non-mesh filter.");
     return OPENMC_E_INVALID_TYPE;
   }
@@ -281,7 +308,8 @@ extern "C" int openmc_mesh_filter_set_rotation(
 
   const auto& filter = model::tally_filters[index];
   // Check the filter type
-  if (filter->type() != FilterType::MESH) {
+  if (filter->type() != FilterType::MESH &&
+      filter->type() != FilterType::MESH_ANGULAR) {
     set_errmsg("Tried to set a rotation from a non-mesh filter.");
     return OPENMC_E_INVALID_TYPE;
   }

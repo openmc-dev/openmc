@@ -559,8 +559,17 @@ void RandomRay::attenuate_flux_flat_source(
   if (is_active) {
     // Accumulate delta psi into new estimate of source region flux for
     // this iteration
-    for (int g = 0; g < negroups_; g++) {
-      srh.scalar_flux_new(g) += delta_psi_[g];
+    if (srh.needs_angular_flux()) {
+      // Accumulate angular flux data in regions where it is tallied
+      int a = angular_bin();
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += delta_psi_[g];
+        srh.angular_flux_new(g, a) += delta_psi_[g];
+      }
+    } else {
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += delta_psi_[g];
+      }
     }
 
     // Accomulate volume (ray distance) into this iteration's estimate
@@ -600,8 +609,17 @@ void RandomRay::attenuate_flux_flat_source_void(
 
     // Accumulate delta psi into new estimate of source region flux for
     // this iteration
-    for (int g = 0; g < negroups_; g++) {
-      srh.scalar_flux_new(g) += angular_flux_[g] * distance;
+    if (srh.needs_angular_flux()) {
+      // Accumulate angular flux data in regions where it is tallied
+      int a = angular_bin();
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += angular_flux_[g] * distance;
+        srh.angular_flux_new(g, a) += angular_flux_[g] * distance;
+      }
+    } else {
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += angular_flux_[g] * distance;
+      }
     }
 
     // Accomulate volume (ray distance) into this iteration's estimate
@@ -730,9 +748,19 @@ void RandomRay::attenuate_flux_linear_source(
   if (is_active) {
     // Accumulate deltas into the new estimate of source region flux for this
     // iteration
-    for (int g = 0; g < negroups_; g++) {
-      srh.scalar_flux_new(g) += delta_psi_[g];
-      srh.flux_moments_new(g) += delta_moments_[g];
+    if (srh.needs_angular_flux()) {
+      // Accumulate angular flux data in regions where it is tallied
+      int a = angular_bin();
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += delta_psi_[g];
+        srh.flux_moments_new(g) += delta_moments_[g];
+        srh.angular_flux_new(g, a) += delta_psi_[g];
+      }
+    } else {
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += delta_psi_[g];
+        srh.flux_moments_new(g) += delta_moments_[g];
+      }
     }
 
     // Accumulate the volume (ray segment distance), centroid, and spatial
@@ -842,9 +870,19 @@ void RandomRay::attenuate_flux_linear_source_void(
 
     // Accumulate delta psi into new estimate of source region flux for
     // this iteration, and update flux momements
-    for (int g = 0; g < negroups_; g++) {
-      srh.scalar_flux_new(g) += angular_flux_[g] * distance;
-      srh.flux_moments_new(g) += delta_moments_[g];
+    if (srh.needs_angular_flux()) {
+      // Accumulate angular flux data in regions where it is tallied
+      int a = angular_bin();
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += angular_flux_[g] * distance;
+        srh.flux_moments_new(g) += delta_moments_[g];
+        srh.angular_flux_new(g, a) += angular_flux_[g] * distance;
+      }
+    } else {
+      for (int g = 0; g < negroups_; g++) {
+        srh.scalar_flux_new(g) += angular_flux_[g] * distance;
+        srh.flux_moments_new(g) += delta_moments_[g];
+      }
     }
 
     // Accumulate the volume (ray segment distance), centroid, and spatial
@@ -939,6 +977,7 @@ void RandomRay::restart_ray(FlatSourceDomain* domain, RayExchangeData& data,
   }
 
   u() = data.direction;
+  angular_bin_ = data.angular_bin;
 
   // The ray is now back at the point where it entered the cell it was in when
   // it left the previous subdomain. It is not moved to the point where it left:
@@ -1132,6 +1171,7 @@ void RandomRay::pack_ray_for_buffer(
   exchange_data_.position = r();
   exchange_data_.n_transfers = ++n_transfers_;
   exchange_data_.direction = u();
+  exchange_data_.angular_bin = angular_bin_;
   exchange_data_.angular_flux = angular_flux_;
   exchange_data_.distance_travelled = distance_travelled;
   exchange_data_.n_segments_done = n_segments_done_;
@@ -1204,6 +1244,14 @@ SourceSite RandomRay::sample_s2()
   site.u = {prn(current_seed()) < 0.5 ? -1.0 : 1.0, 0.0, 0.0};
 
   return site;
+}
+
+int RandomRay::angular_bin()
+{
+  if (angular_bin_ == C_NONE) {
+    angular_bin_ = domain_->lookup_angular_bin(u());
+  }
+  return angular_bin_;
 }
 
 } // namespace openmc

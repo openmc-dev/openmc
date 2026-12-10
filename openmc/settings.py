@@ -1468,6 +1468,10 @@ class Settings:
                 cv.check_type('source region meshes', value, Iterable)
                 for mesh, domains in value:
                     cv.check_type('mesh', mesh, MeshBase)
+                    if isinstance(mesh, openmc.AngularMesh):
+                        raise TypeError(
+                            'Angular meshes cannot be used to subdivide '
+                            'random ray source regions.')
                     cv.check_type('domains', domains, Iterable)
                     valid_types = (openmc.Material,
                                    openmc.Cell, openmc.Universe)

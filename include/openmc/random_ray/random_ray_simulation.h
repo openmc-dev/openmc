@@ -31,7 +31,7 @@ public:
   void print_results_random_ray(uint64_t total_geometric_intersections,
     double avg_miss_rate, int negroups, int64_t n_source_regions,
     int64_t n_external_source_regions, uint64_t avg_num_comms,
-    double max_load_imbalance) const;
+    double max_load_imbalance, const DemotionStats& total_demotion_stats) const;
   void transport_sweep();
   void transport_sweep_decomp(RayBank& RB);
 

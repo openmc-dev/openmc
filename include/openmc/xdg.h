@@ -213,19 +213,17 @@ public:
   //! \param[in] auto_mat_ids Whether or not to automatically assign
   //! material IDs
   explicit XDGUniverse(const std::string& filename,
-                       const std::string& library = "",
-                       bool auto_geom_ids = false,
-                       bool auto_mat_ids = false);
+    const std::string& library = "", bool auto_geom_ids = false,
+    bool auto_mat_ids = false);
 
   //! Alternative XDG universe constructor for external XDG instance
   explicit XDGUniverse(std::shared_ptr<xdg::XDG> external_xdg_ptr,
-                       const std::string& filename = "",
-                       const std::string& library = "",
-                       bool auto_geom_ids = false,
-                       bool auto_mat_ids = false);
+    const std::string& filename = "", const std::string& library = "",
+    bool auto_geom_ids = false, bool auto_mat_ids = false);
 
   //! Create a new XDGMesh instance
-  int32_t create_mesh(const std::string& filename, const std::string& library = "");
+  int32_t create_mesh(
+    const std::string& filename, const std::string& library = "");
 
   //! Initialize the XDG accel. data structures, indices, material
   //! assignments, etc.

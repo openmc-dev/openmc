@@ -1,20 +1,20 @@
-#include "openmc/xdg.h"
 #include "openmc/geometry.h"
 #include "openmc/geometry_aux.h"
 #include "openmc/universe.h"
+#include "openmc/xdg.h"
 
 using namespace openmc;
 
 void setup_cad_geometry()
 {
-  // Create XDG ptr
-  #if defined(OPENMC_XDG_TEST_LIBRARY_MOAB)
+// Create XDG ptr
+#if defined(OPENMC_XDG_TEST_LIBRARY_MOAB)
   std::string filename = "pincell.h5m";
   auto mesh_lib = xdg::MeshLibrary::MOAB;
-  #elif defined(OPENMC_XDG_TEST_LIBRARY_LIBMESH)
+#elif defined(OPENMC_XDG_TEST_LIBRARY_LIBMESH)
   std::string filename = "pincell-implicit.exo";
   auto mesh_lib = xdg::MeshLibrary::LIBMESH;
-  #endif
+#endif
 
   std::shared_ptr<xdg::XDG> xdg_ptr = xdg::XDG::create(mesh_lib);
 

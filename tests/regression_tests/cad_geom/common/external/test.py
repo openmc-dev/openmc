@@ -12,10 +12,10 @@ import pytest
 from tests.regression_tests import config
 from tests.testing_harness import PyAPITestHarness
 
-
-if not openmc.lib.feature_enabled('dagmc') and not openmc.lib.feature_enabled('xdg'):
-    pytest.skip("CAD geometry features are not enabled")
-
+pytestmark = pytest.mark.skipif(
+    not openmc.lib.feature_enabled('dagmc') and not openmc.lib.feature_enabled('xdg'),
+    reason="CAD geometry features are not enabled"
+)
 
 @pytest.fixture
 def cpp_driver(request):

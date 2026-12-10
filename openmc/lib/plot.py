@@ -85,6 +85,17 @@ _dll.openmc_slice_data.argtypes = [
 _dll.openmc_slice_data.restype = c_int
 _dll.openmc_slice_data.errcheck = _error_handler
 
+_dll.openmc_voxel_data.argtypes = [
+    POINTER(c_double * 3),   # origin
+    POINTER(c_double * 3),   # width
+    POINTER(c_size_t * 3),   # pixels
+    c_bool,                  # show_overlaps
+    c_int,                   # level
+    POINTER(c_int32),        # geom_data
+]
+_dll.openmc_voxel_data.restype = c_int
+_dll.openmc_voxel_data.errcheck = _error_handler
+
 
 def slice_data(origin, width=None, basis='xy', u_span=None, v_span=None,
                 pixels=None, show_overlaps=False, level=None, filter=None,
@@ -261,6 +272,71 @@ def property_map(plot):
     kwargs = _extract_slice_data_args(plot)
     _, prop_data = slice_data(include_properties=True, **kwargs)
     return prop_data
+
+
+def _voxel_data(origin, width, pixels, show_overlaps=False, level=-1):
+    """Generate a 3D raster of geometry IDs for voxel plotting.
+
+    Parameters
+    ----------
+    origin : sequence of float
+        Center position of the voxel region [x, y, z].
+    width : sequence of float
+        Width of the voxel region [x, y, z].
+    pixels : sequence of int
+        Number of voxels [x, y, z].
+    show_overlaps : bool, optional
+        Whether to mark overlapping cells in the ID data.
+    level : int, optional
+        Universe level to plot, or -1 for the deepest level.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array with shape (z, y, x, 3) and int32 dtype containing cell ID,
+        cell instance, and material ID for each voxel.
+    """
+    origin = np.asarray(origin, dtype=float)
+    width = np.asarray(width, dtype=float)
+    pixels = np.asarray(pixels)
+    if origin.shape != (3,):
+        raise ValueError("origin must be a length-3 sequence.")
+    if not np.all(np.isfinite(origin)):
+        raise ValueError("origin must contain finite values.")
+    if (width.shape != (3,) or not np.all(np.isfinite(width))
+            or np.any(width <= 0)):
+        raise ValueError("width must contain three positive values.")
+    if (pixels.shape != (3,) or not np.issubdtype(pixels.dtype, np.integer)
+            or np.any(pixels <= 0)):
+        raise ValueError("pixels must contain three positive integers.")
+    if not isinstance(show_overlaps, bool):
+        raise TypeError("show_overlaps must be a bool.")
+    if not isinstance(level, (int, np.integer)) or level < -1:
+        raise ValueError(
+            "level must be an integer greater than or equal to -1."
+        )
+    if level > np.iinfo(np.int32).max:
+        raise ValueError("level exceeds the supported range.")
+    level = int(level)
+    if any(int(pixel) > np.iinfo(np.uintp).max for pixel in pixels):
+        raise ValueError("pixels exceeds the supported size.")
+    pixels = pixels.astype(np.uintp)
+
+    origin_arr = (c_double * 3)(*origin)
+    width_arr = (c_double * 3)(*width)
+    pixels_arr = (c_size_t * 3)(*pixels)
+    geom_data = np.empty((*pixels[::-1], 3), dtype=np.int32)
+
+    _dll.openmc_voxel_data(
+        origin_arr,
+        width_arr,
+        pixels_arr,
+        show_overlaps,
+        level,
+        geom_data.ctypes.data_as(POINTER(c_int32)),
+    )
+
+    return geom_data
 
 
 _dll.openmc_slice_data_overlap_count.argtypes = [POINTER(c_size_t)]

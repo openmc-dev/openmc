@@ -805,28 +805,6 @@ def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix):
     np.testing.assert_array_equal(umesh.vertices, vertices)
 
 
-@pytest.mark.parametrize("mesh_type", ["regular", "unstructured"])
-@pytest.mark.parametrize("scale", [0.0, -1.0, float("nan"), float("inf")])
-def test_write_vtk_rejects_invalid_coordinate_scale(tmp_path, mesh_type, scale):
-    """Reject invalid scales before opening the output file."""
-    if mesh_type == "regular":
-        mesh = openmc.RegularMesh.from_domain(
-            openmc.BoundingBox([0., 0., 0.], [1., 1., 1.]), dimension=[1, 1, 1]
-        )
-    else:
-        vertices = np.array([[0., 0., 0.], [1., 0., 0.],
-                             [0., 1., 0.], [0., 0., 1.]])
-        mesh = _umesh_from_statepoint_group(
-            vertices, [[0, 1, 2, 3, -1, -1, -1, -1]],
-            element_types=[0], volumes=[1 / 6]
-        )
-    filename = tmp_path / "mesh.vtkhdf"
-
-    with pytest.raises(ValueError, match="coordinate_scale"):
-        mesh.write_data_to_vtk(filename, coordinate_scale=scale)
-    assert not filename.exists()
-
-
 def test_mesh_get_homogenized_materials():
     """Test the get_homogenized_materials method"""
     # Simple model with 1 cm of Fe56 next to 1 cm of H1

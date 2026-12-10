@@ -31,7 +31,7 @@ class Macroscopic(str):
         warnings.warn(
             "The Macroscopic class is deprecated. Pass the data set name "
             "directly to openmc.Material.add_macroscopic().",
-            category=DeprecationWarning, stacklevel=2
+            category=FutureWarning, stacklevel=2
         )
 
     @property

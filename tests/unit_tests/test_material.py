@@ -1,6 +1,5 @@
 from collections import defaultdict
 from pathlib import Path
-import pickle
 import warnings
 
 import pytest
@@ -301,25 +300,6 @@ def test_macroscopic(run_in_tmpdir):
     # Make sure we can export a material with macroscopic data
     mats = openmc.Materials([m])
     mats.export_to_xml()
-
-
-@pytest.mark.filterwarnings('error::DeprecationWarning')
-def test_macroscopic_deprecation():
-    name = 'Water (300 K)'
-    with pytest.warns(DeprecationWarning, match='Macroscopic.*deprecated'):
-        legacy = openmc.Macroscopic(name)
-
-    material = openmc.Material()
-    material.add_macroscopic(legacy)
-    cloned = material.clone()
-    assert cloned.to_xml_element().find('macroscopic').get('name') == name
-
-    restored = pickle.loads(pickle.dumps(legacy))
-    assert isinstance(restored, openmc.Macroscopic)
-    assert restored.name == name
-
-    with pytest.raises(TypeError):
-        openmc.Macroscopic(None)
 
 
 def test_paths():

@@ -3,6 +3,7 @@
 
 #include <cmath>   // for ceil, pow
 #include <cstring> // for strcmp
+#include <exception>
 #include <limits>  // for numeric_limits
 #include <string>
 
@@ -45,6 +46,8 @@ namespace openmc {
 //==============================================================================
 
 namespace settings {
+
+ExecutionControl execution_control;
 
 // Default values for boolean flags
 bool assume_separate {false};
@@ -597,6 +600,51 @@ void read_settings_xml(pugi::xml_node root)
         fatal_error("'ifp_n_generation' must be lower than or equal to the "
                     "number of inactive cycles.");
       }
+    }
+  }
+
+  // Optional native execution controls (all time values are in seconds).
+  execution_control = {};
+  if (auto control = root.child("execution_control")) {
+    auto seconds = [&](const char* key) {
+      if (!check_for_node(control, key))
+        return 0.0;
+      const auto text = get_node_value(control, key, false, true);
+      size_t pos = 0;
+      double value = 0.0;
+      try {
+        value = std::stod(text, &pos);
+      } catch (const std::exception&) {
+        fatal_error(std::string("Invalid execution-control value: ") + key);
+      }
+      if (pos != text.size() || !std::isfinite(value) || value < 0.0)
+        fatal_error(std::string("Invalid execution-control value: ") + key);
+      return value;
+    };
+    if (check_for_node(control, "stop_file"))
+      execution_control.stop_file =
+        get_node_value(control, "stop_file", false, true);
+    execution_control.max_walltime = seconds("max_walltime");
+    execution_control.checkpoint_interval = seconds("checkpoint_interval");
+    if (check_for_node(control, "keep_statepoints")) {
+      const auto text =
+        get_node_value(control, "keep_statepoints", false, true);
+      size_t pos = 0;
+      try {
+        execution_control.keep_statepoints = std::stoi(text, &pos);
+      } catch (const std::exception&) {
+        fatal_error("Invalid keep_statepoints value.");
+      }
+      if (pos != text.size() || execution_control.keep_statepoints < 0)
+        fatal_error("Invalid keep_statepoints value.");
+    }
+    for (auto child : control.children()) {
+      if (child.type() != pugi::node_element)
+        continue;
+      const std::string key = child.name();
+      if (key != "stop_file" && key != "max_walltime" &&
+          key != "checkpoint_interval" && key != "keep_statepoints")
+        fatal_error("Unknown execution-control option: " + key);
     }
   }
 
@@ -1437,6 +1485,7 @@ void read_settings_xml(pugi::xml_node root)
 
 void free_memory_settings()
 {
+  settings::execution_control = {};
   settings::statepoint_batch.clear();
   settings::sourcepoint_batch.clear();
   settings::source_write_surf_id.clear();

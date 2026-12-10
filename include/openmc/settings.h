@@ -48,6 +48,14 @@ struct CollisionTrackConfig {
 
 namespace settings {
 
+struct ExecutionControl {
+  std::string stop_file;
+  double max_walltime {0.0};
+  double checkpoint_interval {0.0};
+  int keep_statepoints {0};
+};
+extern ExecutionControl execution_control;
+
 // Boolean flags
 extern bool assume_separate;      //!< assume tallies are spatially separate?
 extern bool check_overlaps;       //!< check overlaps in geometry?

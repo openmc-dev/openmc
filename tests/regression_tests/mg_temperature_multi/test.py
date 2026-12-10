@@ -27,20 +27,30 @@ def create_library():
     scatter_matrix = np.rollaxis(scatter_matrix, 0, 3)
 
     # Original C5G7 data
-    uo2_xsdata.set_total([0.1779492, 0.3298048, 0.4803882, 0.5543674, 0.3118013, 0.3951678, 0.5644058], temperature=294.0)
-    uo2_xsdata.set_absorption([8.0248E-03, 3.7174E-03, 2.6769E-02, 9.6236E-02, 3.0020E-02, 1.1126E-01, 2.8278E-01], temperature=294.0)
+    uo2_xsdata.set_total([0.1779492, 0.3298048, 0.4803882, 0.5543674,
+                         0.3118013, 0.3951678, 0.5644058], temperature=294.0)
+    uo2_xsdata.set_absorption([8.0248E-03, 3.7174E-03, 2.6769E-02,
+                              9.6236E-02, 3.0020E-02, 1.1126E-01, 2.8278E-01], temperature=294.0)
     uo2_xsdata.set_scatter_matrix(scatter_matrix, temperature=294.0)
-    uo2_xsdata.set_fission([7.21206E-03, 8.19301E-04, 6.45320E-03, 1.85648E-02, 1.78084E-02, 8.30348E-02, 2.16004E-01], temperature=294.0)
-    uo2_xsdata.set_nu_fission([2.005998E-02, 2.027303E-03, 1.570599E-02, 4.518301E-02, 4.334208E-02, 2.020901E-01, 5.257105E-01], temperature=294.0)
-    uo2_xsdata.set_chi([5.8791E-01, 4.1176E-01, 3.3906E-04, 1.1761E-07, 0.0000E+00, 0.0000E+00, 0.0000E+00], temperature=294.0)
+    uo2_xsdata.set_fission([7.21206E-03, 8.19301E-04, 6.45320E-03, 1.85648E-02,
+                           1.78084E-02, 8.30348E-02, 2.16004E-01], temperature=294.0)
+    uo2_xsdata.set_nu_fission([2.005998E-02, 2.027303E-03, 1.570599E-02,
+                              4.518301E-02, 4.334208E-02, 2.020901E-01, 5.257105E-01], temperature=294.0)
+    uo2_xsdata.set_chi([5.8791E-01, 4.1176E-01, 3.3906E-04, 1.1761E-07,
+                       0.0000E+00, 0.0000E+00, 0.0000E+00], temperature=294.0)
 
     # Altered C5G7 data (permuted Chi)
-    uo2_xsdata.set_total([0.1779492, 0.3298048, 0.4803882, 0.5543674, 0.3118013, 0.3951678, 0.5644058], temperature=600.0)
-    uo2_xsdata.set_absorption([8.0248E-03, 3.7174E-03, 2.6769E-02, 9.6236E-02, 3.0020E-02, 1.1126E-01, 2.8278E-01], temperature=600.0)
+    uo2_xsdata.set_total([0.1779492, 0.3298048, 0.4803882, 0.5543674,
+                         0.3118013, 0.3951678, 0.5644058], temperature=600.0)
+    uo2_xsdata.set_absorption([8.0248E-03, 3.7174E-03, 2.6769E-02,
+                              9.6236E-02, 3.0020E-02, 1.1126E-01, 2.8278E-01], temperature=600.0)
     uo2_xsdata.set_scatter_matrix(scatter_matrix, temperature=600.0)
-    uo2_xsdata.set_fission([7.21206E-03, 8.19301E-04, 6.45320E-03, 1.85648E-02, 1.78084E-02, 8.30348E-02, 2.16004E-01], temperature=600.0)
-    uo2_xsdata.set_nu_fission([2.005998E-02, 2.027303E-03, 1.570599E-02, 4.518301E-02, 4.334208E-02, 2.020901E-01, 5.257105E-01], temperature=600.0)
-    uo2_xsdata.set_chi([4.1176E-01, 5.8791E-01, 3.3906E-04, 1.1761E-07, 0.0000E+00, 0.0000E+00, 0.0000E+00], temperature=600.0)
+    uo2_xsdata.set_fission([7.21206E-03, 8.19301E-04, 6.45320E-03, 1.85648E-02,
+                           1.78084E-02, 8.30348E-02, 2.16004E-01], temperature=600.0)
+    uo2_xsdata.set_nu_fission([2.005998E-02, 2.027303E-03, 1.570599E-02,
+                              4.518301E-02, 4.334208E-02, 2.020901E-01, 5.257105E-01], temperature=600.0)
+    uo2_xsdata.set_chi([4.1176E-01, 5.8791E-01, 3.3906E-04, 1.1761E-07,
+                       0.0000E+00, 0.0000E+00, 0.0000E+00], temperature=600.0)
 
     h2o_xsdata = openmc.XSdata('LWTR', groups)
     h2o_xsdata.order = 0
@@ -82,18 +92,14 @@ def test_mg_temperature_multi():
     ###############################################################################
     # Create materials for the problem
 
-    # Instantiate some Macroscopic Data
-    uo2_data = openmc.Macroscopic('UO2')
-    h2o_data = openmc.Macroscopic('LWTR')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic datasets
     uo2 = openmc.Material(name='UO2 fuel')
     uo2.set_density('macro', 1.0)
-    uo2.add_macroscopic(uo2_data)
+    uo2.add_macroscopic('UO2')
 
     water = openmc.Material(name='Water')
     water.set_density('macro', 1.0)
-    water.add_macroscopic(h2o_data)
+    water.add_macroscopic('LWTR')
 
     # Instantiate a Materials collection and export to XML
     materials = openmc.Materials([uo2, water])
@@ -108,14 +114,17 @@ def test_mg_temperature_multi():
 
     # Create a region represented as the inside of a rectangular prism
     pitch = 1.26
-    box = openmc.model.RectangularPrism(pitch, pitch, boundary_type='reflective')
+    box = openmc.model.RectangularPrism(
+        pitch, pitch, boundary_type='reflective')
 
     # Instantiate Cells
     fuel_inner = openmc.Cell(fill=uo2, region=-fuel_ir, name='fuel inner')
     fuel_inner.temperature = 600.0
-    fuel_outer = openmc.Cell(fill=uo2, region=+fuel_ir & -fuel_or, name='fuel outer')
+    fuel_outer = openmc.Cell(
+        fill=uo2, region=+fuel_ir & -fuel_or, name='fuel outer')
     fuel_outer.temperature = 294.0
-    moderator = openmc.Cell(fill=water, region=+fuel_or & -box, name='moderator')
+    moderator = openmc.Cell(fill=water, region=+
+                            fuel_or & -box, name='moderator')
 
     # Create a geometry with the two cells and export to XML
     geometry = openmc.Geometry([fuel_inner, fuel_outer, moderator])

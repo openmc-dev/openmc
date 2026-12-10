@@ -9,6 +9,7 @@
 #include "openmc/source.h"
 #include <unordered_map>
 #include <unordered_set>
+#include <type_traits>
 
 namespace openmc {
 
@@ -83,6 +84,14 @@ struct DemotionStats {
   int64_t n_rescued {0}; // rescued (batch volume)
   int64_t n_floored {0}; // floored (previous flux)
 };
+
+// DemotionStats is summed over MPI ranks as a flat int64_t array, 
+// so every member must be int64_t. The assertion checks conducts 
+// a basic check of the size but it does not guarantee that every 
+// member is int64_t.
+static_assert(sizeof(DemotionStats) % sizeof(int64_t) == 0 &&
+                std::has_unique_object_representations_v<DemotionStats>,
+  "All fields of DemotionStats must be int64_t. Any other types must be handled separately. ");
 
 /*
  * The FlatSourceDomain class encompasses data and methods for storing

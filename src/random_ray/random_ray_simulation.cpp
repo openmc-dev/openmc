@@ -601,14 +601,6 @@ void RandomRaySimulation::output_simulation_results()
   double max_load_imbalance = 0.0;
   DemotionStats total_demotion_stats = domain_->final_demotion_stats_;
 
-  // TEST
-  const auto& s = total_demotion_stats;
-  fmt::print(
-    "DemotionStats n_naive={} n_latch={} n_strong={} n_sign={} "
-    "n_small={} n_chronic={} n_rescued={} n_floored={}\n",
-    s.n_naive, s.n_latch, s.n_strong, s.n_sign,
-    s.n_small, s.n_chronic, s.n_rescued, s.n_floored);
-
 #ifdef OPENMC_MPI
   if (mpi::n_procs > 1) {
 
@@ -665,9 +657,11 @@ void RandomRaySimulation::output_simulation_results()
       constexpr int n = sizeof(DemotionStats) / sizeof(int64_t);
 
       if (mpi::master) {
-        MPI_Reduce(MPI_IN_PLACE, &total_demotion_stats, n, MPI_INT64_T, MPI_SUM, 0, mpi::intracomm);
+        MPI_Reduce(MPI_IN_PLACE, &total_demotion_stats, n, MPI_INT64_T, MPI_SUM,
+          0, mpi::intracomm);
       } else {
-        MPI_Reduce(&total_demotion_stats, nullptr, n, MPI_INT64_T, MPI_SUM, 0, mpi::intracomm);
+        MPI_Reduce(&total_demotion_stats, nullptr, n, MPI_INT64_T, MPI_SUM, 0,
+          mpi::intracomm);
       }
     }
   }
@@ -750,7 +744,8 @@ void RandomRaySimulation::instability_check(
 void RandomRaySimulation::print_results_random_ray(
   uint64_t total_geometric_intersections, double avg_miss_rate, int negroups,
   int64_t n_source_regions, int64_t n_external_source_regions,
-  uint64_t avg_num_communication_rounds, double max_load_imbalance, const DemotionStats& total_demotion_stats) const
+  uint64_t avg_num_communication_rounds, double max_load_imbalance,
+  const DemotionStats& total_demotion_stats) const
 {
   using namespace simulation;
 
@@ -864,11 +859,14 @@ void RandomRaySimulation::print_results_random_ray(
         if (FlatSourceDomain::resolved_volume_estimator_ ==
             RandomRayVolumeEstimator::STRICT_ADAPTIVE) {
           fmt::print("   Chronic negative (per batch)    = {} SRs ({:.4f}%)\n",
-            total_demotion_stats.n_chronic, total_demotion_stats.n_chronic * inv);
+            total_demotion_stats.n_chronic,
+            total_demotion_stats.n_chronic * inv);
           fmt::print("   Rescued (batch volume)          = {} SRs ({:.4f}%)\n",
-            total_demotion_stats.n_rescued, total_demotion_stats.n_rescued * inv);
+            total_demotion_stats.n_rescued,
+            total_demotion_stats.n_rescued * inv);
           fmt::print("   Floored (previous flux)         = {} SRs ({:.4f}%)\n",
-            total_demotion_stats.n_floored, total_demotion_stats.n_floored * inv);
+            total_demotion_stats.n_floored,
+            total_demotion_stats.n_floored * inv);
         }
       }
     }

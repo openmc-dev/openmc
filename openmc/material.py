@@ -1137,14 +1137,16 @@ class Material(IDManagerMixin):
                 self.nuclides.remove(nuc)
 
     def add_macroscopic(self, macroscopic: str):
-        """Add a macroscopic to the material.  This will also set the
-        density of the material to 1.0, unless it has been otherwise set,
-        as a default for Macroscopic cross sections.
+        """Associate the material with macroscopic cross section data.
+
+        The density multiplier defaults to 1.0 when no density is specified.
+        To migrate from the deprecated ``openmc.Macroscopic`` wrapper, pass the
+        data set name directly.
 
         Parameters
         ----------
         macroscopic : str
-            Macroscopic data to add
+            Name of the data set in the multigroup cross section library.
 
         """
 

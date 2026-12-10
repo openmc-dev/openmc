@@ -8,8 +8,9 @@
 
 using namespace openmc;
 
-void setup_cad_geometry() {
-   // Create DAGMC ptr
+void setup_cad_geometry()
+{
+  // Create DAGMC ptr
   std::string filename = "pincell.h5m";
   std::shared_ptr<moab::DagMC> dag_ptr = std::make_shared<moab::DagMC>();
   moab::ErrorCode rval = dag_ptr->load_file(filename.c_str());

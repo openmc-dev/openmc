@@ -1140,8 +1140,6 @@ class Material(IDManagerMixin):
         """Associate the material with macroscopic cross section data.
 
         The density multiplier defaults to 1.0 when no density is specified.
-        To migrate from the deprecated ``openmc.Macroscopic`` wrapper, pass the
-        data set name directly.
 
         Parameters
         ----------
@@ -1622,8 +1620,7 @@ class Material(IDManagerMixin):
 
         # Accumulate densities for each nuclide
         for nuclide, density in nuc_densities.items():
-            nuc_element = openmc.data.ATOMIC_SYMBOL[openmc.data.zam(nuclide)[
-                0]]
+            nuc_element = openmc.data.ATOMIC_SYMBOL[openmc.data.zam(nuclide)[0]]
             if element is None or element == nuc_element:
                 if nuc_element not in densities:
                     densities[nuc_element] = 0.0

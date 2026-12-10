@@ -1253,8 +1253,7 @@ class Library:
             production = xsdata.scatter_matrix[i][:, :, 0]
             if not all(np.all(np.isfinite(x))
                        for x in (total, absorption, production)):
-                raise ValueError(
-                    'Photon MGXS data contains non-finite values.')
+                raise ValueError('Photon MGXS data contains non-finite values.')
 
             scatter = total - absorption
             production_sum = np.sum(production, axis=1)
@@ -1355,8 +1354,7 @@ class Library:
                             elif representation == 'angle':
                                 xsdata._absorption[i] = \
                                     np.subtract(xsdata._total[i], np.sum(
-                                        xsdata._scatter_matrix[i][:,
-                                                                  :, :, :, 0],
+                                        xsdata._scatter_matrix[i][:, :, :, :, 0],
                                         axis=3))
                     elif xsdata.scatter_format == 'histogram':
                         for i in range(len(xsdata.temperatures)):
@@ -1368,8 +1366,7 @@ class Library:
                             elif representation == 'angle':
                                 xsdata._absorption[i] = \
                                     np.subtract(xsdata._total[i], np.sum(np.sum(
-                                        xsdata._scatter_matrix[i][:,
-                                                                  :, :, :, :],
+                                        xsdata._scatter_matrix[i][:, :, :, :, :],
                                         axis=4), axis=3))
             # if only scatter matrices have been tallied, multiplicity cannot
             # be accounted for
@@ -1382,11 +1379,9 @@ class Library:
                 if 'scatter matrix' in self.mgxs_types:
                     scatt_mgxs = self.get_mgxs(domain, 'scatter matrix')
                 elif 'consistent scatter matrix' in self.mgxs_types:
-                    scatt_mgxs = self.get_mgxs(
-                        domain, 'consistent scatter matrix')
+                    scatt_mgxs = self.get_mgxs(domain, 'consistent scatter matrix')
                 else:
-                    raise ValueError(
-                        f'No scatter matrix found for {xsdata_name}.')
+                    raise ValueError(f'No scatter matrix found for {xsdata_name}.')
 
                 xsdata.set_scatter_matrix_mgxs(scatt_mgxs, temperature=temperature,
                                                xs_type=xs_type,
@@ -1666,8 +1661,7 @@ class Library:
         if require_complete:
             missing = supported_types - set(self.mgxs_types)
             if missing:
-                errors.append(
-                    f'missing required MGXS types: {sorted(missing)}')
+                errors.append(f'missing required MGXS types: {sorted(missing)}')
 
         if errors:
             raise ValueError(
@@ -1711,7 +1705,7 @@ class Library:
         # otherwise total must be provided
         if self.correction == 'P0':
             if ('transport' not in self.mgxs_types and
-                    'nu-transport' not in self.mgxs_types):
+                'nu-transport' not in self.mgxs_types):
                 error_flag = True
                 warn('If the "correction" parameter is "P0", then a '
                      '"transport" or "nu-transport" MGXS type is required.')

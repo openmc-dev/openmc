@@ -592,7 +592,7 @@ def slab_mg(num_regions=1, mat_names=None, mgxslib_name='2g.h5') -> openmc.Model
     macros = []
     mats = []
     for i in range(len(mat_names)):
-        macros.append('mat_' + str(i + 1))
+        macros.append(f'mat_{i + 1}')
         mats.append(openmc.Material(name=mat_names[i]))
         mats[-1].set_density('macro', 1.0)
         mats[-1].add_macroscopic(macros[-1])
@@ -718,16 +718,11 @@ def _generate_c5g7_materials(second_temp=False) -> openmc.Materials:
                         1.5001e-02, 3.7239e-02])
     h2o_scatter_matrix = np.array(
         [[[0.0444777, 0.1134000, 0.0007235, 0.0000037, 0.0000001, 0.0000000, 0.0000000],
-          [0.0000000, 0.2823340, 0.1299400, 0.0006234,
-              0.0000480, 0.0000074, 0.0000010],
-          [0.0000000, 0.0000000, 0.3452560, 0.2245700,
-              0.0169990, 0.0026443, 0.0005034],
-          [0.0000000, 0.0000000, 0.0000000, 0.0910284,
-              0.4155100, 0.0637320, 0.0121390],
-          [0.0000000, 0.0000000, 0.0000000, 0.0000714,
-              0.1391380, 0.5118200, 0.0612290],
-          [0.0000000, 0.0000000, 0.0000000, 0.0000000,
-              0.0022157, 0.6999130, 0.5373200],
+          [0.0000000, 0.2823340, 0.1299400, 0.0006234, 0.0000480, 0.0000074, 0.0000010],
+          [0.0000000, 0.0000000, 0.3452560, 0.2245700, 0.0169990, 0.0026443, 0.0005034],
+          [0.0000000, 0.0000000, 0.0000000, 0.0910284, 0.4155100, 0.0637320, 0.0121390],
+          [0.0000000, 0.0000000, 0.0000000, 0.0000714, 0.1391380, 0.5118200, 0.0612290],
+          [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0022157, 0.6999130, 0.5373200],
           [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.1324400, 2.4807000]]])
     h2o_scatter_matrix = np.rollaxis(h2o_scatter_matrix, 0, 3)
 
@@ -781,8 +776,7 @@ def _generate_c5g7_materials(second_temp=False) -> openmc.Materials:
         uo2_xsdata.add_temperature(394.0)
         uo2_xsdata.set_total(0.5 * uo2_total, temperature=394.0)
         uo2_xsdata.set_absorption(0.5 * uo2_abs, temperature=394.0)
-        uo2_xsdata.set_scatter_matrix(
-            0.5 * uo2_scatter_matrix, temperature=394.0)
+        uo2_xsdata.set_scatter_matrix(0.5 * uo2_scatter_matrix, temperature=394.0)
         uo2_xsdata.set_fission(0.5 * uo2_fission, temperature=394.0)
         uo2_xsdata.set_nu_fission(0.5 * uo2_nu_fission, temperature=394.0)
         uo2_xsdata.set_chi(uo2_chi, temperature=394.0)
@@ -790,8 +784,7 @@ def _generate_c5g7_materials(second_temp=False) -> openmc.Materials:
         h2o_xsdata.add_temperature(394.0)
         h2o_xsdata.set_total(0.5 * h2o_total, temperature=394.0)
         h2o_xsdata.set_absorption(0.5 * h2o_abs, temperature=394.0)
-        h2o_xsdata.set_scatter_matrix(
-            0.5 * h2o_scatter_matrix, temperature=394.0)
+        h2o_xsdata.set_scatter_matrix(0.5 * h2o_scatter_matrix, temperature=394.0)
 
     mg_cross_sections = openmc.MGXSLibrary(groups)
     mg_cross_sections.add_xsdatas([uo2_xsdata, h2o_xsdata])
@@ -921,8 +914,7 @@ def random_ray_pin_cell(second_temp=False) -> openmc.Model:
     ########################################
     # Define cell containing lattice and other stuff
     pitch = PINCELL_PITCH
-    box = openmc.model.RectangularPrism(
-        pitch, pitch, boundary_type='reflective')
+    box = openmc.model.RectangularPrism(pitch, pitch, boundary_type='reflective')
 
     pincell = openmc.Cell(fill=pincell, region=-box, name='pincell')
 
@@ -1730,8 +1722,7 @@ def sphere_with_shielded_pocket() -> openmc.Model:
 
     source = openmc.IndependentSource()
     source.space = openmc.stats.Box(
-        [cavity_center_x - cavity_half_width, -
-            cavity_half_width, -cavity_half_width],
+        [cavity_center_x - cavity_half_width, -cavity_half_width, -cavity_half_width],
         [cavity_center_x + cavity_half_width, cavity_half_width, cavity_half_width])
     source.constraints = {'domains': [cavity_cell]}
     source.angle = openmc.stats.Isotropic()

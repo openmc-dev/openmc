@@ -333,7 +333,11 @@ Functions
 
    :param int32_t index: Index in the filters array
    :param int order: Highest moment order, which must be non-negative
-   :return: Return status (negative if an error occurred)
+   :return: Return status (negative if an error occurred). While a simulation
+            is initialized, a value that differs from the current order is
+            refused with OPENMC_E_ALLOCATE, because the tally results are
+            sized from the number of filter bins when the simulation is
+            initialized. The same value is accepted.
    :rtype: int
 
 .. c:function:: int openmc_load_nuclide(const char* name, const double* temps, int n)

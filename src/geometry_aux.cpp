@@ -298,6 +298,59 @@ void get_temperatures(
 
 //==============================================================================
 
+void check_geom_valid_for_delta()
+{
+  // To ensure that no errors are encountered when applying boundary conditions
+  // in delta tracking, we require that:
+  //   i)  There is a single cell in the root universe;
+  //   ii) The half-space of this root cell only contains boundary surfaces.
+  // This prevents external boundaries from cutting off other surfaces,
+  // potentially yielding erroneous boundary conditions.
+
+  const auto& root = model::universes[model::root_universe];
+  if (root->cells_.size() != 1) {
+    fatal_error(
+      "At present, delta tracking requires the root universe to contain a "
+      "single cell. Please reconstruct your geometry with a single cell "
+      "in the root universe.");
+  }
+
+  const auto root_surfaces = model::cells[root->cells_[0]]->surfaces();
+  for (auto token : root_surfaces) {
+    const auto s_idx = token < 0 ? (-token) - 1 : token - 1;
+    if (!model::surfaces[s_idx]->bc_) {
+      fatal_error(fmt::format(
+        "Surface {} in the root cell {} does not apply a boundary condition. "
+        "When using delta tracking, the root cell must be entirely composed of "
+        "boundary surfaces.",
+        model::surfaces[s_idx]->id_, model::cells[root->cells_[0]]->id_));
+    }
+  }
+
+  // Check to make sure there are no straggling boundary surfaces in the model.
+  for (int32_t surf_idx = 0; surf_idx < model::surfaces.size(); ++surf_idx) {
+    if (model::surfaces[surf_idx]->bc_) {
+      const bool pos = std::find(root_surfaces.begin(), root_surfaces.end(),
+                         surf_idx + 1) == root_surfaces.end();
+      const bool neg = std::find(root_surfaces.begin(), root_surfaces.end(),
+                         -(surf_idx + 1)) == root_surfaces.end();
+      if (pos && neg) {
+        fatal_error(fmt::format(
+          "Boundary surface {} is not included in the region definition of the "
+          "root cell {}. "
+          "When using delta tracking, all boundary surfaces must be included "
+          "in "
+          "the region definition of the single cell in the root universe.",
+          model::surfaces[surf_idx]->id_, model::cells[root->cells_[0]]->id_));
+      }
+    }
+  }
+
+  model::root_cell_delta = root->cells_[0];
+}
+
+//==============================================================================
+
 void finalize_geometry()
 {
   // Perform some final operations to set up the geometry
@@ -307,6 +360,12 @@ void finalize_geometry()
 
   // Assign temperatures to cells that don't have temperatures already assigned
   assign_temperatures();
+
+  // Check to make sure the geometry is valid for the application of boundary
+  // conditions in delta tracking.
+  if (settings::delta_tracking) {
+    check_geom_valid_for_delta();
+  }
 
   // Determine number of nested coordinate levels in the geometry
   model::n_coord_levels = maximum_levels(model::root_universe);
@@ -659,6 +718,7 @@ bool is_root_universe(int32_t univ_id)
 
 void free_memory_geometry()
 {
+  model::root_cell_delta = C_NONE;
   model::cells.clear();
   model::cell_map.clear();
 

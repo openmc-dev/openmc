@@ -3500,7 +3500,9 @@ double MOABMesh::tet_volume(moab::EntityHandle tet) const
     fatal_error("Failed to get tet coords");
   }
 
-  return 1.0 / 6.0 * (((p[1] - p[0]) * (p[2] - p[0])) % (p[3] - p[0]));
+  // A mirrored mesh keeps its node order, which makes this negative
+  return std::abs(
+    1.0 / 6.0 * (((p[1] - p[0]) * (p[2] - p[0])) % (p[3] - p[0])));
 }
 
 int MOABMesh::get_bin(Position r) const
@@ -4196,8 +4198,13 @@ const libMesh::Elem& LibMesh::get_element_from_bin(int bin) const
 
 double LibMesh::volume(int bin) const
 {
-  return this->get_element_from_bin(bin).volume() * length_multiplier_ *
-         length_multiplier_ * length_multiplier_;
+  // Positive whatever the element's node order, and the length multiplier is
+  // negative when it is not set
+  double volume = std::abs(this->get_element_from_bin(bin).volume());
+  if (length_multiplier_ > 0.0) {
+    volume *= length_multiplier_ * length_multiplier_ * length_multiplier_;
+  }
+  return volume;
 }
 
 AdaptiveLibMesh::AdaptiveLibMesh(libMesh::MeshBase& input_mesh,

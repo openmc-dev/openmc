@@ -67,6 +67,151 @@ instance through the :attr:`Tally.filters` attribute::
           tally. This can be useful if you want to know, for example, a reaction
           rate over your entire model.
 
+.. _usersguide_lifetime_moments:
+
+Time Moments Since Birth
+------------------------
+
+The :class:`openmc.LifetimeMomentFilter` multiplies the scores of a tally by
+the powers :math:`\tau^n`, :math:`n = 0, 1, \ldots, N`, of the time
+:math:`\tau` that has elapsed since the scoring particle was born, where
+:math:`N` is the order of the filter. Bin :math:`n` of the filter therefore
+estimates the :math:`n`-th moment of the score with respect to the time since
+birth, in units of the score multiplied by :math:`\text{s}^n`. Bin 0 is the
+score itself. All bins are obtained with the same estimator from the same
+events, so their statistical errors are correlated, which generally makes
+ratios of bins more precise than ratios of independent tallies.
+
+The time since birth, :math:`\tau`, is measured in seconds from the moment the
+particle was started from its source site, except that a neutron produced by an
+:math:`(n,xn)` reaction or by weight-window splitting continues the clock of the
+neutron that produced it (see the note below). For a source particle in a
+fixed-source calculation this is the time elapsed since its emission, and the
+fission neutrons transported in a fixed-source calculation are likewise
+started from their fission sites. In an eigenvalue calculation, a neutron is
+started from the fission site that produced it, so for a delayed neutron
+:math:`\tau` counts from its emission rather than from the fission that created
+its precursor.
+
+.. note:: The additional neutrons of :math:`(n,xn)` reactions and the neutrons
+   created by weight-window splitting continue the clock of the neutron that
+   produced them: their :math:`\tau` is not reset at the collision or split
+   that created them. Fission neutrons, external source particles, and
+   particles other than neutrons, such as photons produced by neutron
+   reactions or created by splitting, start from :math:`\tau = 0`. By
+   default, the birth position and birth cell used by
+   :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter` still
+   restart at the collision or split, so in a tally that combines either of
+   these filters with this one, an :math:`(n,xn)` or split neutron is binned by
+   the position or cell of that collision or split, while its :math:`\tau`
+   continues the clock of the neutron that produced it. With
+   :attr:`openmc.Settings.secondary_birth_inheritance` set to True, such a
+   neutron also keeps the birth position and birth cell of the neutron that
+   produced it, so that all of these filters refer to the birth of the
+   source or fission neutron that started its chain.
+
+Because the filter weight changes along a track, a tally with this filter
+cannot use a track-length estimator. A tally read from ``tallies.xml`` gets the
+estimator that it would get without this filter, except that a collision
+estimator replaces the default track-length one. For example, a tally with
+only this filter and a ``flux`` score uses a collision estimator, and one with
+this filter, an :class:`openmc.EnergyoutFilter`, and a ``nu-fission`` score
+uses an analog estimator. Requesting a track-length estimator for such a tally
+in ``tallies.xml`` results in an error. A volume tally created at run time
+through :mod:`openmc.lib` that has a track-length estimator, whether by default
+or set explicitly, is instead switched, with a warning, when the simulation is
+initialized, to the estimator that the same tally gets from ``tallies.xml``.
+The exception is a ``flux`` tally whose :class:`openmc.SurfaceFilter`,
+:class:`openmc.CellFromFilter`, or :class:`openmc.MaterialFromFilter` was set
+after its scores: it stays a volume tally, whereas ``tallies.xml`` makes it a
+surface tally with an analog estimator. Since collision and analog estimators
+only score at collisions, a tally with this filter scores nothing in void
+regions. In surface current tallies on a mesh
+(:class:`openmc.MeshSurfaceFilter`), :math:`\tau` is the time since birth at
+the end of the flight that crossed the mesh surface rather than at the
+crossing, as for :class:`openmc.TimeFilter`.
+
+A typical use is to obtain fission-to-fission time moments in an eigenvalue
+calculation by combining the filter with a fission production score. The
+following tallies give, for each pair of mesh elements, the number of fission
+neutrons produced in one element by neutrons born in another one, together
+with the first and second moments of the time from the birth of the incident
+neutron to the fission event::
+
+  born = openmc.MeshBornFilter(mesh)
+  where = openmc.MeshFilter(mesh)
+  moments = openmc.LifetimeMomentFilter(2)
+
+  tally = openmc.Tally(name='fission time moments')
+  tally.filters = [born, where, moments]
+  tally.scores = ['nu-fission', 'prompt-nu-fission']
+
+  delayed = openmc.Tally(name='delayed fission time moments')
+  delayed.filters = [born, where,
+                     openmc.DelayedGroupFilter([1, 2, 3, 4, 5, 6]), moments]
+  delayed.scores = ['delayed-nu-fission']
+
+For each element pair, the ratio of bin 1 to bin 0 is the mean time from the
+birth of a neutron to a fission that it causes, weighted by the number of
+fission neutrons produced, and bin 2 provides the second moment needed, for
+example, for the variance of that time. The time ends at the fission event:
+for the delayed neutrons produced, the decay time of their precursors is not
+included.
+
+.. _usersguide_delayed_group_born:
+
+Events by Birth Delayed Group
+-----------------------------
+
+The :class:`openmc.DelayedGroupBornFilter` bins the events of a tally by the
+delayed group of the scoring particle: bin value 0 selects neutrons born
+prompt, and a value :math:`g \ge 1` selects delayed neutrons emitted by
+precursors of delayed group :math:`g`. A particle takes its delayed group from
+the source site that it was started from and keeps it along its history, and a
+neutron produced by an :math:`(n,xn)` reaction or by weight-window splitting
+takes the delayed group of the neutron that it comes from. In an eigenvalue
+calculation, the source sites are the fission sites banked in the previous
+generation, so the filter separates the contributions of the prompt neutrons
+from those of the delayed neutrons of each precursor group. The delayed group
+does not change along a history, so the filter works with any estimator and
+with any score except ``pulse-height``, which accepts only cell and energy
+filters. A filter that lists all groups, from 0 to the number of delayed groups
+in the data, has bins that add up to the tally without the filter, unless a
+source site has a delayed group outside that range: such a site is in no bin,
+so the sum then falls short of the tally without the filter.
+
+:class:`openmc.DelayedGroupFilter`, in contrast, bins the delayed neutrons
+*produced* in an event by their precursor group. The two filters can be
+combined. For example, the following tallies give the fission matrix between
+mesh elements separately for neutrons born prompt and from each delayed group,
+and the delayed production of each precursor group by each birth group::
+
+  born_group = openmc.DelayedGroupBornFilter([0, 1, 2, 3, 4, 5, 6])
+  born = openmc.MeshBornFilter(mesh)
+  where = openmc.MeshFilter(mesh)
+
+  tally = openmc.Tally(name='fission matrix by birth group')
+  tally.filters = [born_group, born, where]
+  tally.scores = ['nu-fission', 'prompt-nu-fission']
+
+  delayed = openmc.Tally(name='delayed production by birth group')
+  delayed.filters = [born_group, born, where,
+                     openmc.DelayedGroupFilter([1, 2, 3, 4, 5, 6])]
+  delayed.scores = ['delayed-nu-fission']
+
+.. note:: External source particles and secondary particles other than
+   neutrons, such as photons, count as born prompt (group 0): their sites
+   carry group 0, unless a source file gives another group. In a coupled
+   neutron-photon calculation, all photon, electron and positron
+   contributions are therefore in bin 0. Fission neutrons keep the delayed
+   group of their fission site, also when a fixed-source calculation
+   transports them as secondary particles or starts from a source file of
+   fission sites. The birth position and birth cell used by
+   :class:`openmc.MeshBornFilter` and :class:`openmc.CellBornFilter`, in
+   contrast, are those of the collision or split that created a neutron,
+   unless :attr:`openmc.Settings.secondary_birth_inheritance` is set to True,
+   in which case they are also kept.
+
 .. _usersguide_scores:
 
 ------

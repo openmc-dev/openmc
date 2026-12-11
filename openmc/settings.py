@@ -269,6 +269,17 @@ class Settings:
         elastic scattering data present.
     run_mode : {'eigenvalue', 'fixed source', 'plot', 'volume', 'particle restart'}
         The type of calculation to perform (default is 'eigenvalue')
+    secondary_birth_inheritance : bool
+        Whether a neutron produced by an (n,xn) reaction or by weight-window
+        splitting keeps the birth position and birth cell of the neutron that
+        produced it, as it keeps its time since birth and its delayed group.
+        This affects :class:`openmc.MeshBornFilter` and
+        :class:`openmc.CellBornFilter`. Fission neutrons, external source
+        particles and particles other than neutrons never inherit. If not
+        specified, the birth position and cell restart at the collision or
+        split that created the neutron.
+
+        .. versionadded:: 0.16.1
     seed : int
         Seed for the linear congruential pseudorandom number generator
     shared_secondary_bank : bool
@@ -500,6 +511,7 @@ class Settings:
 
         self._create_fission_neutrons = None
         self._create_delayed_neutrons = None
+        self._secondary_birth_inheritance = None
         self._delayed_photon_scaling = None
         self._material_cell_offsets = None
         self._log_grid_bins = None
@@ -1206,6 +1218,15 @@ class Settings:
         cv.check_length('UFS mesh lower-left corner', ufs_mesh.lower_left, 3)
         cv.check_length('UFS mesh upper-right corner', ufs_mesh.upper_right, 3)
         self._ufs_mesh = ufs_mesh
+
+    @property
+    def secondary_birth_inheritance(self) -> bool:
+        return self._secondary_birth_inheritance
+
+    @secondary_birth_inheritance.setter
+    def secondary_birth_inheritance(self, value: bool):
+        cv.check_type('secondary birth inheritance', value, bool)
+        self._secondary_birth_inheritance = value
 
     @property
     def resonance_scattering(self) -> dict:
@@ -1918,6 +1939,11 @@ class Settings:
             if mesh_memo is not None:
                 mesh_memo.add(self.ufs_mesh.id)
 
+    def _create_secondary_birth_inheritance_subelement(self, root):
+        if self._secondary_birth_inheritance is not None:
+            elem = ET.SubElement(root, "secondary_birth_inheritance")
+            elem.text = str(self._secondary_birth_inheritance).lower()
+
     def _create_use_decay_photons_subelement(self, root):
         if self._use_decay_photons is not None:
             element = ET.SubElement(root, "use_decay_photons")
@@ -2455,6 +2481,11 @@ class Settings:
             raise ValueError(f'Could not locate mesh with ID "{mesh_id}"')
         self.ufs_mesh = meshes[mesh_id]
 
+    def _secondary_birth_inheritance_from_xml_element(self, root):
+        text = get_text(root, 'secondary_birth_inheritance')
+        if text is not None:
+            self.secondary_birth_inheritance = text in ('true', '1')
+
     def _resonance_scattering_from_xml_element(self, root):
         elem = root.find('resonance_scattering')
         if elem is not None:
@@ -2695,6 +2726,7 @@ class Settings:
         self._create_trace_subelement(element)
         self._create_track_subelement(element)
         self._create_ufs_mesh_subelement(element, mesh_memo)
+        self._create_secondary_birth_inheritance_subelement(element)
         self._create_resonance_scattering_subelement(element)
         self._create_volume_calcs_subelement(element)
         self._create_create_fission_neutrons_subelement(element)
@@ -2815,6 +2847,7 @@ class Settings:
         settings._trace_from_xml_element(elem)
         settings._track_from_xml_element(elem)
         settings._ufs_mesh_from_xml_element(elem, meshes)
+        settings._secondary_birth_inheritance_from_xml_element(elem)
         settings._resonance_scattering_from_xml_element(elem)
         settings._create_fission_neutrons_from_xml_element(elem)
         settings._create_delayed_neutrons_from_xml_element(elem)

@@ -317,6 +317,32 @@ Functions
    :return: Return status (negative if an error occurs)
    :rtype: int
 
+.. c:function:: int openmc_lifetime_moment_filter_get_order(int32_t index, int* order)
+
+   Get the highest moment order of a lifetime moment filter
+
+   :param int32_t index: Index in the filters array
+   :param order: Highest moment order
+   :type order: int*
+   :return: Return status (negative if an error occurred)
+   :rtype: int
+
+.. c:function:: int openmc_lifetime_moment_filter_set_order(int32_t index, int order)
+
+   Set the highest moment order of a lifetime moment filter
+
+   :param int32_t index: Index in the filters array
+   :param int order: Highest moment order, which must be non-negative and
+                     less than INT_MAX
+   :return: Return status (negative if an error occurred). An order of INT_MAX
+            is refused with OPENMC_E_INVALID_ARGUMENT, because its number of
+            bins does not fit in an int. While a simulation
+            is initialized, a value that differs from the current order is
+            refused with OPENMC_E_ALLOCATE, because the tally results are
+            sized from the number of filter bins when the simulation is
+            initialized. The same value is accepted.
+   :rtype: int
+
 .. c:function:: int openmc_load_nuclide(const char* name, const double* temps, int n)
 
    Load data for a nuclide from the HDF5 data library.

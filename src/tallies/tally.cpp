@@ -156,7 +156,8 @@ Tally::Tally(pugi::xml_node node)
     if (pf)
       particle_filter_index = i_filter;
 
-    // Change the tally estimator if a filter demands it
+    // Change the tally estimator if a filter demands it. Keep these rules in
+    // sync with Tally::check_estimator().
     FilterType filt_type = f->type();
     if (filt_type == FilterType::ENERGY_OUT ||
         filt_type == FilterType::LEGENDRE) {
@@ -172,7 +173,13 @@ Tally::Tally(pugi::xml_node node)
       estimator_ = TallyEstimator::COLLISION;
     } else if (filt_type == FilterType::PARTICLE_PRODUCTION) {
       estimator_ = TallyEstimator::ANALOG;
-    } else if (filt_type == FilterType::REACTION) {
+    } else if (filt_type == FilterType::REACTION ||
+               filt_type == FilterType::LIFETIME_MOMENT) {
+      // These filters need information that is only defined at a collision
+      // (the reaction that occurred, or the time since birth, which varies
+      // along a track), so they cannot be used with a track-length estimator.
+      // Collision and analog estimators are both valid, so only the default
+      // track-length estimator is replaced.
       if (estimator_ == TallyEstimator::TRACKLENGTH) {
         estimator_ = TallyEstimator::COLLISION;
       }
@@ -575,6 +582,8 @@ void Tally::set_scores(const vector<std::string>& scores)
     // Determine integer code for score
     int score = reaction_tally_mt(score_str);
 
+    // The estimator rules of this switch for volume tallies are repeated in
+    // Tally::check_estimator(); keep them in sync.
     switch (score) {
     case SCORE_FLUX:
       if (!nuclides_.empty())
@@ -828,6 +837,116 @@ void Tally::init_triggers(pugi::xml_node node)
       }
     }
   }
+}
+
+void Tally::check_estimator()
+{
+  // A lifetime moment weight varies along a track, so it cannot weight a
+  // track-length estimate (see the selection in the constructor). Only volume
+  // tallies are checked here.
+  if (type_ != TallyType::VOLUME || estimator_ != TallyEstimator::TRACKLENGTH ||
+      !this->has_filter(FilterType::LIFETIME_MOMENT))
+    return;
+
+  // The estimator is chosen with the rules of tallies.xml: the filters select
+  // one in their order, as in the constructor, and then the scores in their
+  // order, as in set_scores(), so that the last rule that applies decides. Keep
+  // the rules below in sync with those two places. The choice of set_scores()
+  // itself is not used: it may have been made before the filters of a tally
+  // created at run time were set, and a track-length estimator can be set
+  // afterwards through openmc_tally_set_estimator() before the simulation is
+  // initialized or after it is finalized; it is then checked here again at the
+  // next initialization. While the simulation is initialized, that setter
+  // refuses to change the estimator of a volume tally with this filter.
+  std::string selected_by; // filter or score that made the choice
+  auto select = [&](TallyEstimator estimator, const std::string& by) {
+    if (estimator_ != estimator || selected_by.empty()) {
+      estimator_ = estimator;
+      selected_by = by;
+    }
+  };
+
+  bool legendre_present = false;
+  bool neutron_only = false;
+  for (auto i_filt : filters_) {
+    const auto* filt = model::tally_filters[i_filt].get();
+    switch (filt->type()) {
+    case FilterType::LEGENDRE:
+      legendre_present = true;
+      select(TallyEstimator::ANALOG, filt->type_str() + " filter");
+      break;
+    case FilterType::ENERGY_OUT:
+    case FilterType::PARTICLE_PRODUCTION:
+      select(TallyEstimator::ANALOG, filt->type_str() + " filter");
+      break;
+    case FilterType::SPHERICAL_HARMONICS:
+      if (dynamic_cast<const SphericalHarmonicsFilter*>(filt)->cosine() ==
+          SphericalHarmonicsCosine::scatter)
+        select(TallyEstimator::ANALOG, filt->type_str() + " filter");
+      break;
+    case FilterType::SPATIAL_LEGENDRE:
+    case FilterType::ZERNIKE:
+    case FilterType::ZERNIKE_RADIAL:
+      select(TallyEstimator::COLLISION, filt->type_str() + " filter");
+      break;
+    case FilterType::REACTION:
+    case FilterType::LIFETIME_MOMENT:
+      if (estimator_ == TallyEstimator::TRACKLENGTH)
+        estimator_ = TallyEstimator::COLLISION;
+      break;
+    case FilterType::PARTICLE: {
+      const auto& particles =
+        dynamic_cast<const ParticleFilter*>(filt)->particles();
+      if (particles.size() == 1 && particles[0].is_neutron())
+        neutron_only = true;
+      break;
+    }
+    default:
+      break;
+    }
+  }
+
+  bool energyout_present = energyout_filter_ != C_NONE;
+  for (auto score : scores_) {
+    std::string by = reaction_name(score) + " score";
+    switch (score) {
+    case SCORE_SCATTER:
+      if (legendre_present || energyout_present)
+        select(TallyEstimator::ANALOG, by);
+      break;
+    case SCORE_NU_FISSION:
+    case SCORE_DELAYED_NU_FISSION:
+    case SCORE_PROMPT_NU_FISSION:
+      if (energyout_present)
+        select(TallyEstimator::ANALOG, by);
+      break;
+    case SCORE_NU_SCATTER:
+      // In continuous-energy mode, only an analog estimator scores nu-scatter
+      if (settings::run_CE || energyout_present || legendre_present)
+        select(TallyEstimator::ANALOG, by);
+      break;
+    case HEATING:
+      if (settings::photon_transport && !neutron_only)
+        select(TallyEstimator::COLLISION, by);
+      break;
+    case SCORE_IFP_TIME_NUM:
+    case SCORE_IFP_BETA_NUM:
+    case SCORE_IFP_DENOM:
+      select(TallyEstimator::COLLISION, by);
+      break;
+    default:
+      break;
+    }
+  }
+
+  warning(fmt::format("Tally {} has a lifetime moment filter, which cannot be "
+                      "used with a track-length estimator. {}{} is used "
+                      "instead.",
+    id_,
+    estimator_ == TallyEstimator::ANALOG ? "An analog estimator"
+                                         : "A collision estimator",
+    selected_by.empty() ? ""
+                        : fmt::format(", which its {} selects,", selected_by)));
 }
 
 void Tally::init_results()
@@ -1305,16 +1424,31 @@ extern "C" int openmc_tally_set_estimator(int32_t index, const char* estimator)
   auto& t {model::tallies[index]};
 
   std::string est = estimator;
+  TallyEstimator value;
   if (est == "analog") {
-    t->estimator_ = TallyEstimator::ANALOG;
+    value = TallyEstimator::ANALOG;
   } else if (est == "collision") {
-    t->estimator_ = TallyEstimator::COLLISION;
+    value = TallyEstimator::COLLISION;
   } else if (est == "tracklength") {
-    t->estimator_ = TallyEstimator::TRACKLENGTH;
+    value = TallyEstimator::TRACKLENGTH;
   } else {
     set_errmsg("Unknown tally estimator: " + est);
     return OPENMC_E_INVALID_ARGUMENT;
   }
+
+  // The estimator of a volume tally with a lifetime moment filter is checked
+  // when the simulation is initialized (see Tally::check_estimator), so it
+  // cannot change after that. Tally::check_estimator constrains only volume
+  // tallies, so the refusal is limited to them.
+  if (simulation::initialized && value != t->estimator_ &&
+      t->type_ == TallyType::VOLUME &&
+      t->has_filter(FilterType::LIFETIME_MOMENT)) {
+    set_errmsg("The estimator of a volume tally with a lifetime moment filter "
+               "cannot be changed while a simulation is initialized.");
+    return OPENMC_E_ALLOCATE;
+  }
+
+  t->estimator_ = value;
   return 0;
 }
 
@@ -1358,6 +1492,19 @@ extern "C" int openmc_tally_set_type(int32_t index, const char* type)
     return OPENMC_E_OUT_OF_BOUNDS;
   }
   if (strcmp(type, "volume") == 0) {
+    // A volume tally with a lifetime moment filter cannot use a track-length
+    // estimator (see Tally::check_estimator), which openmc_tally_set_estimator
+    // keeps while a simulation is initialized. A tally of another type may
+    // have one, so it cannot become a volume tally then.
+    const auto& t {model::tallies[index]};
+    if (simulation::initialized && t->type_ != TallyType::VOLUME &&
+        t->estimator_ == TallyEstimator::TRACKLENGTH &&
+        t->has_filter(FilterType::LIFETIME_MOMENT)) {
+      set_errmsg("A tally with a lifetime moment filter and a track-length "
+                 "estimator cannot be changed to a volume tally while a "
+                 "simulation is initialized.");
+      return OPENMC_E_ALLOCATE;
+    }
     model::tallies[index]->type_ = TallyType::VOLUME;
   } else if (strcmp(type, "mesh-surface") == 0) {
     model::tallies[index]->type_ = TallyType::MESH_SURFACE;

@@ -207,11 +207,8 @@ void create_fission_sites(Particle& p)
       p.n_secondaries()++;
     }
 
-    // Set the delayed group on the particle as well
-    p.delayed_group() = dg + 1;
-
     // Increment the number of neutrons born delayed
-    if (p.delayed_group() > 0) {
+    if (dg != -1) {
       nu_d[dg]++;
     }
 

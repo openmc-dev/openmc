@@ -460,11 +460,21 @@ extern "C" int openmc_statepoint_load(const char* filename)
   read_dataset(file_id, "current_batch", simulation::restart_batch);
 
   // Continue the particle IDs of shared secondary bank mode where the
-  // statepoint left them, so the restarted batches don't repeat earlier ones
-  if (settings::use_shared_secondary_bank &&
-      object_exists(file_id, "tracks_completed")) {
-    read_dataset(
-      file_id, "tracks_completed", simulation::previous_tracks_completed);
+  // statepoint left them, so the restarted batches don't repeat earlier ones.
+  // Never move backwards: runs already made in this session keep their IDs.
+  if (settings::use_shared_secondary_bank) {
+    if (object_exists(file_id, "tracks_completed")) {
+      int64_t tracks_completed;
+      read_dataset(file_id, "tracks_completed", tracks_completed);
+      simulation::previous_tracks_completed =
+        std::max(simulation::previous_tracks_completed, tracks_completed);
+    } else if (settings::restart_run) {
+      warning("The statepoint file does not store the number of tracks "
+              "completed, so with the shared secondary bank the restarted "
+              "batches will reuse the random number streams of its first "
+              "batches. Their results are not independent of the ones "
+              "already in the statepoint.");
+    }
   }
 
   if (settings::restart_run &&

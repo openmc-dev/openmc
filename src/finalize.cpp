@@ -248,6 +248,14 @@ int openmc_reset()
   settings::cmfd_run = false;
 
   simulation::n_lost_particles = 0;
+
+  // In shared secondary bank mode the number of tracks completed sets the
+  // particle IDs, and so the random number seeds. Carry it over so that
+  // whatever is simulated after the reset does not repeat them.
+  if (settings::use_shared_secondary_bank) {
+    simulation::previous_tracks_completed +=
+      simulation::simulation_tracks_completed;
+  }
   simulation::simulation_tracks_completed = 0;
 
   return 0;

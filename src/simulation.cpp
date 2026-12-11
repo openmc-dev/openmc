@@ -195,13 +195,6 @@ int openmc_simulation_finalize()
   // Increment total number of generations
   simulation::total_gen += simulation::current_batch * settings::gen_per_batch;
 
-  // Keep particle IDs of the next run, which may follow openmc_reset(), from
-  // repeating the ones used in this run
-  if (settings::use_shared_secondary_bank) {
-    simulation::previous_tracks_completed +=
-      simulation::simulation_tracks_completed;
-  }
-
 #ifdef OPENMC_MPI
   broadcast_results();
 #endif

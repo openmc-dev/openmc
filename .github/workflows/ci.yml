@@ -201,7 +201,7 @@ jobs:
             ~/endf-b-vii.1
           key: ${{ runner.os }}-build-xs-cache-${{ hashFiles('tools/ci/download-xs.sh') }}
 
-      - name: get cache keys from commits, scripts, and mpi-dep versions
+      - name: Get cache keys from commits, scripts, and mpi-dep versions
         shell: bash
         run: $GITHUB_WORKSPACE/tools/ci/gha-cache-keys.sh
 

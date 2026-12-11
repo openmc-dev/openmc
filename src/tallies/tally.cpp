@@ -1492,6 +1492,19 @@ extern "C" int openmc_tally_set_type(int32_t index, const char* type)
     return OPENMC_E_OUT_OF_BOUNDS;
   }
   if (strcmp(type, "volume") == 0) {
+    // A volume tally with a lifetime moment filter cannot use a track-length
+    // estimator (see Tally::check_estimator), which openmc_tally_set_estimator
+    // keeps while a simulation is initialized. A tally of another type may
+    // have one, so it cannot become a volume tally then.
+    const auto& t {model::tallies[index]};
+    if (simulation::initialized && t->type_ != TallyType::VOLUME &&
+        t->estimator_ == TallyEstimator::TRACKLENGTH &&
+        t->has_filter(FilterType::LIFETIME_MOMENT)) {
+      set_errmsg("A tally with a lifetime moment filter and a track-length "
+                 "estimator cannot be changed to a volume tally while a "
+                 "simulation is initialized.");
+      return OPENMC_E_ALLOCATE;
+    }
     model::tallies[index]->type_ = TallyType::VOLUME;
   } else if (strcmp(type, "mesh-surface") == 0) {
     model::tallies[index]->type_ = TallyType::MESH_SURFACE;

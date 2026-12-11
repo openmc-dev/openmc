@@ -3,9 +3,11 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 import itertools
 import random
+import shutil
 
 import h5py
 import numpy as np
+from scipy.io import netcdf_file
 from scipy.stats import chi2
 import pytest
 import openmc
@@ -666,6 +668,58 @@ def test_write_vtkhdf(mesh_file, mesh_library, request, run_in_tmpdir):
     arr = reader.GetOutput().GetCellData().GetArray("std_dev")
     std_dev = np.array([arr.GetTuple1(i) for i in range(my_tally.std_dev.size)])
     np.testing.assert_almost_equal(std_dev, my_tally.std_dev.flatten()/umesh_from_sp.volumes)
+
+
+@pytest.mark.parametrize(
+    'mesh_library, mesh_file, flip, multiplier',
+    [
+        # 6600 of the 12000 tets in this file list their nodes in reverse order
+        ('moab', UMESH_DIR.parent / 'external_moab' / 'test_mesh_tets.h5m',
+         False, 1.0),
+        ('libmesh', UMESH_DIR / 'test_mesh_tets.exo', False, 1.0),
+        ('libmesh', UMESH_DIR / 'test_mesh_tets.exo', True, 2.0),
+    ],
+    ids=['moab-reversed', 'libmesh', 'libmesh-reversed-scaled']
+)
+def test_umesh_volumes(
+        mesh_library, mesh_file, flip, multiplier, run_in_tmpdir):
+    """Element volumes are positive whatever the node order of the elements,
+    and are scaled by the length multiplier only if one is set. Each mesh
+    fills a cube with sides of 20 cm.
+    """
+    if mesh_library == 'moab' and not openmc.lib.feature_enabled('dagmc'):
+        pytest.skip("DAGMC not enabled.")
+    if mesh_library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
+        pytest.skip("LibMesh not enabled.")
+
+    if flip:
+        # Reverse the node order of every element in a copy of the mesh
+        shutil.copy(mesh_file, 'flipped.exo')
+        with netcdf_file('flipped.exo', 'a', mmap=False) as exodus:
+            connect = exodus.variables['connect1']
+            connect[:] = connect[:][:, [1, 0, 2, 3]]
+        mesh_file = 'flipped.exo'
+
+    umesh = openmc.UnstructuredMesh(
+        mesh_file, mesh_library, length_multiplier=multiplier)
+    tally = openmc.Tally()
+    tally.filters = [openmc.MeshFilter(umesh)]
+    tally.scores = ['flux']
+    tally.estimator = 'collision'
+
+    model = openmc.Model()
+    sphere = openmc.Sphere(r=1000.0, boundary_type='vacuum')
+    model.geometry = openmc.Geometry([openmc.Cell(region=-sphere)])
+    model.tallies = [tally]
+    model.settings.run_mode = 'fixed source'
+    model.settings.batches = 1
+    model.settings.particles = 10
+
+    with openmc.StatePoint(model.run()) as statepoint:
+        volumes = statepoint.meshes[umesh.id].volumes
+
+    assert np.all(volumes > 0.0)
+    assert volumes.sum() == pytest.approx(8000.0 * multiplier**3)
 
 
 def _umesh_from_statepoint_group(vertices, connectivity, element_types,

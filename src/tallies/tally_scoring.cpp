@@ -539,10 +539,6 @@ double get_nuclide_xs(const Particle& p, int i_nuclide, int score_bin)
 
   auto i_temp = micro.index_temp;
   if (i_temp >= 0) { // Can be false due to multipole
-    // Get index on energy grid and interpolation factor
-    auto i_grid = micro.index_grid;
-    auto f = micro.interp_factor;
-
     // Calculate interpolated cross section
     double xs = rx.xs(micro);
 
@@ -613,7 +609,7 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
         continue;
 
       // Score inverse velocity in units of s/cm.
-      score = flux / p.speed();
+      score = flux / p.speed(E);
       break;
 
     case SCORE_SCATTER:
@@ -886,7 +882,7 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
         const auto& nuc {*data::nuclides[i_nuclide]};
         if (nuc.fissionable_) {
           const auto& rxn {*nuc.fission_rx_[0]};
-          score = rxn.q_value_ * p.neutron_xs(i_nuclide).fission *
+          score = rxn.q_reaction_ * p.neutron_xs(i_nuclide).fission *
                   atom_density * flux;
         }
       } else if (p.material() != MATERIAL_VOID) {
@@ -897,7 +893,7 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
           const auto& nuc {*data::nuclides[j_nuclide]};
           if (nuc.fissionable_) {
             const auto& rxn {*nuc.fission_rx_[0]};
-            score += rxn.q_value_ * p.neutron_xs(j_nuclide).fission *
+            score += rxn.q_reaction_ * p.neutron_xs(j_nuclide).fission *
                      atom_density * flux;
           }
         }
@@ -941,9 +937,9 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
       break;
 
     case SCORE_IFP_TIME_NUM:
-      if (settings::ifp_on) {
+      if (settings::ifp_on()) {
         if (p.type().is_neutron() && p.fission()) {
-          if (is_generation_time_or_both()) {
+          if (settings::ifp_lifetime_on) {
             const auto& lifetimes =
               simulation::ifp_source_lifetime_bank[p.current_work()];
             if (lifetimes.size() == settings::ifp_n_generation) {
@@ -955,9 +951,9 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
       break;
 
     case SCORE_IFP_BETA_NUM:
-      if (settings::ifp_on) {
+      if (settings::ifp_on()) {
         if (p.type().is_neutron() && p.fission()) {
-          if (is_beta_effective_or_both()) {
+          if (settings::ifp_delayed_group_on) {
             const auto& delayed_groups =
               simulation::ifp_source_delayed_group_bank[p.current_work()];
             if (delayed_groups.size() == settings::ifp_n_generation) {
@@ -968,8 +964,13 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
                   const DelayedGroupFilter& filt {
                     *dynamic_cast<DelayedGroupFilter*>(
                       model::tally_filters[i_dg_filt].get())};
-                  score_fission_delayed_dg(i_tally, delayed_groups[0] - 1,
-                    score, score_index, p.filter_matches());
+                  for (int d_bin = 0; d_bin < filt.n_bins(); ++d_bin) {
+                    if (filt.groups()[d_bin] == delayed_groups[0]) {
+                      score_fission_delayed_dg(
+                        i_tally, d_bin, score, score_index, p.filter_matches());
+                      break;
+                    }
+                  }
                   continue;
                 }
               }
@@ -980,10 +981,10 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
       break;
 
     case SCORE_IFP_DENOM:
-      if (settings::ifp_on) {
+      if (settings::ifp_on()) {
         if (p.type().is_neutron() && p.fission()) {
           int ifp_data_size;
-          if (is_beta_effective_or_both()) {
+          if (settings::ifp_delayed_group_on) {
             ifp_data_size = static_cast<int>(
               simulation::ifp_source_delayed_group_bank[p.current_work()]
                 .size());
@@ -1120,8 +1121,11 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
   // Get the pre-collision energy of the particle.
   auto E = p.E_last();
 
-  // Determine how much weight was absorbed due to survival biasing
-  double wgt_absorb = settings::survival_biasing
+  // Survival biasing only applies to neutron transport. In particular, do not
+  // access the neutron cross section cache while scoring a photon collision.
+  const bool neutron_survival_biasing =
+    settings::survival_biasing && p.type().is_neutron();
+  double wgt_absorb = neutron_survival_biasing
                         ? p.wgt_last() *
                             p.neutron_xs(p.event_nuclide()).absorption /
                             p.neutron_xs(p.event_nuclide()).total
@@ -1157,7 +1161,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
       // All events score to an inverse velocity bin. We actually use a
       // collision estimator in place of an analog one since there is no way
       // to count 'events' exactly for the inverse velocity
-      score = flux * p.wgt_last() / (p.macro_xs().total * p.speed());
+      score = flux * p.wgt_last() / (p.macro_xs().total * p.speed(E));
       break;
 
     case SCORE_SCATTER:
@@ -1201,7 +1205,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
       if (!p.type().is_neutron() && !p.type().is_photon())
         continue;
 
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No absorption events actually occur if survival biasing is on --
         // just use weight absorbed in survival biasing
         score = wgt_absorb * flux;
@@ -1218,7 +1222,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- use collision
         // estimator instead
         if (p.neutron_xs(p.event_nuclide()).total > 0) {
@@ -1242,7 +1246,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_NU_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing || p.fission()) {
+      if (neutron_survival_biasing || p.fission()) {
         if (tally.energyout_filter_ != C_NONE) {
           // Fission has multiple outgoing neutrons so this helper function
           // is used to handle scoring the multiple filter bins.
@@ -1250,7 +1254,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
           continue;
         }
       }
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- use collision
         // estimator instead
         if (p.neutron_xs(p.event_nuclide()).total > 0) {
@@ -1275,7 +1279,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_PROMPT_NU_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing || p.fission()) {
+      if (neutron_survival_biasing || p.fission()) {
         if (tally.energyout_filter_ != C_NONE) {
           // Fission has multiple outgoing neutrons so this helper function
           // is used to handle scoring the multiple filter bins.
@@ -1283,7 +1287,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
           continue;
         }
       }
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // prompt-nu-fission
@@ -1314,7 +1318,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_DELAYED_NU_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing || p.fission()) {
+      if (neutron_survival_biasing || p.fission()) {
         if (tally.energyout_filter_ != C_NONE) {
           // Fission has multiple outgoing neutrons so this helper function
           // is used to handle scoring the multiple filter bins.
@@ -1322,7 +1326,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
           continue;
         }
       }
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // delayed-nu-fission
@@ -1391,7 +1395,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_DECAY_RATE:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // delayed-nu-fission
@@ -1483,14 +1487,14 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
       score = 0.;
       // Kappa-fission values are determined from the Q-value listed for the
       // fission cross section.
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // fission scaled by the Q-value
         const auto& nuc {*data::nuclides[p.event_nuclide()]};
         if (p.neutron_xs(p.event_nuclide()).total > 0 && nuc.fissionable_) {
           const auto& rxn {*nuc.fission_rx_[0]};
-          score = p.wgt_last() * rxn.q_value_ *
+          score = p.wgt_last() * rxn.q_reaction_ *
                   p.neutron_xs(p.event_nuclide()).fission /
                   p.neutron_xs(p.event_nuclide()).total * flux;
         }
@@ -1505,7 +1509,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
         if (p.neutron_xs(p.event_nuclide()).absorption > 0 &&
             nuc.fissionable_) {
           const auto& rxn {*nuc.fission_rx_[0]};
-          score = p.wgt_last() * rxn.q_value_ *
+          score = p.wgt_last() * rxn.q_reaction_ *
                   p.neutron_xs(p.event_nuclide()).fission /
                   p.neutron_xs(p.event_nuclide()).absorption * flux;
         }
@@ -1740,61 +1744,52 @@ void score_general_mg(Particle& p, int i_tally, int start_index,
       break;
 
     case SCORE_SCATTER:
+    case SCORE_NU_SCATTER: {
+      bool production = score_bin == SCORE_NU_SCATTER;
+      auto xs_type = production ? MgxsType::NU_SCATTER : MgxsType::SCATTER;
       if (tally.estimator_ == TallyEstimator::ANALOG) {
-        // Skip any event where the particle didn't scatter
         if (p.event() != TallyEvent::SCATTER)
           continue;
-        // Since only scattering events make it here, again we can use the
-        // weight entering the collision as the estimator for the reaction rate
-        score = (p.wgt_last() - wgt_absorb) * flux;
-        if (i_nuclide >= 0) {
-          score *= atom_density *
-                   nuc_xs.get_xs(MgxsType::SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, nuc_t, nuc_a) /
-                   macro_xs.get_xs(MgxsType::SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, macro_t, macro_a);
-        }
-      } else {
-        if (i_nuclide >= 0) {
-          score = atom_density * flux *
-                  nuc_xs.get_xs(MgxsType::SCATTER, p_g, nullptr, &p.mu(),
-                    nullptr, nuc_t, nuc_a);
-        } else {
-          score = flux * macro_xs.get_xs(MgxsType::SCATTER, p_g, nullptr,
-                           &p.mu(), nullptr, macro_t, macro_a);
-        }
-      }
-      break;
 
-    case SCORE_NU_SCATTER:
-      if (tally.estimator_ == TallyEstimator::ANALOG) {
-        // Skip any event where the particle didn't scatter
-        if (p.event() != TallyEvent::SCATTER)
+        int gin = p.g_last();
+        int a = p.mg_xs_cache().a;
+        double scatt = macro_xs.get_xs(MgxsType::SCATTER, gin, macro_t, a);
+        if (scatt <= 0.0)
           continue;
-        // For scattering production, we need to use the pre-collision weight
-        // times the multiplicity as the estimate for the number of neutrons
-        // exiting a reaction with neutrons in the exit channel
-        score = (p.wgt_last() - wgt_absorb) * flux;
-        // Since we transport based on material data, the angle selected
-        // was not selected from the f(mu) for the nuclide.  Therefore
-        // adjust the score by the actual probability for that nuclide.
+
+        // Scattering samples the outgoing group from the production matrix.
+        // Apply the same incoming-group weight multiplier as scatter().
+        double nu_scatt =
+          macro_xs.get_xs(MgxsType::NU_SCATTER, gin, macro_t, a);
+        score = (p.wgt_last() - wgt_absorb) * flux * (nu_scatt / scatt);
         if (i_nuclide >= 0) {
-          score *= atom_density *
-                   nuc_xs.get_xs(MgxsType::NU_SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, nuc_t, nuc_a) /
-                   macro_xs.get_xs(MgxsType::NU_SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, macro_t, macro_a);
+          // Reweight the sampled group and angle to the nuclide cross section.
+          auto xs_fmu =
+            production ? MgxsType::NU_SCATTER_FMU : MgxsType::SCATTER_FMU;
+          double sampled_xs = macro_xs.get_xs(MgxsType::NU_SCATTER_FMU, gin,
+            &p.g(), &p.mu(), nullptr, macro_t, a);
+          if (sampled_xs <= 0.0)
+            continue;
+          double nuclide_xs = nuc_xs.get_xs(xs_fmu, gin, &p.g(), &p.mu(),
+            nullptr, nuc_t, nuc_xs.get_angle_index(p.u_last()));
+          score *= atom_density * nuclide_xs / sampled_xs;
+        } else if (!production) {
+          // Undo the multiplicity of the sampled transfer for scatter scores.
+          double sampled_xs = macro_xs.get_xs(
+            MgxsType::NU_SCATTER, gin, &p.g(), nullptr, nullptr, macro_t, a);
+          if (sampled_xs <= 0.0)
+            continue;
+          double transfer_xs = macro_xs.get_xs(
+            MgxsType::SCATTER, gin, &p.g(), nullptr, nullptr, macro_t, a);
+          score *= transfer_xs / sampled_xs;
         }
+      } else if (i_nuclide >= 0) {
+        score = atom_density * flux * nuc_xs.get_xs(xs_type, p_g, nuc_t, nuc_a);
       } else {
-        if (i_nuclide >= 0) {
-          score = atom_density * flux *
-                  nuc_xs.get_xs(MgxsType::NU_SCATTER, p_g, nuc_t, nuc_a);
-        } else {
-          score =
-            flux * macro_xs.get_xs(MgxsType::NU_SCATTER, p_g, macro_t, macro_a);
-        }
+        score = flux * macro_xs.get_xs(xs_type, p_g, macro_t, macro_a);
       }
       break;
+    }
 
     case SCORE_ABSORPTION:
       if (tally.estimator_ == TallyEstimator::ANALOG) {
@@ -2730,6 +2725,9 @@ void score_pulse_height_tally(Particle& p, const vector<int>& tallies)
   int orig_cell = p.coord(0).cell();
   double orig_E_last = p.E_last();
 
+  // Set particle in top level
+  p.n_coord() = 1;
+
   for (auto i_tally : tallies) {
     auto& tally {*model::tallies[i_tally]};
 
@@ -2740,7 +2738,6 @@ void score_pulse_height_tally(Particle& p, const vector<int>& tallies)
 
     for (auto cell_id : cells) {
       // Temporarily change cell of particle
-      p.n_coord() = 1;
       p.coord(0).cell() = cell_id;
 
       // Determine index of cell in model::pulse_height_cells
@@ -2756,20 +2753,20 @@ void score_pulse_height_tally(Particle& p, const vector<int>& tallies)
       // we skip the assume_separate break below.
       auto filter_iter = FilterBinIter(tally, p);
       auto end = FilterBinIter(tally, true, &p.filter_matches());
-      if (filter_iter == end)
-        continue;
+      if (filter_iter != end) {
 
-      // Loop over filter bins.
-      for (; filter_iter != end; ++filter_iter) {
-        auto filter_index = filter_iter.index_;
-        auto filter_weight = filter_iter.weight_;
+        // Loop over filter bins.
+        for (; filter_iter != end; ++filter_iter) {
+          auto filter_index = filter_iter.index_;
+          auto filter_weight = filter_iter.weight_;
 
-        // Loop over scores.
-        for (auto score_index = 0; score_index < tally.scores_.size();
-             ++score_index) {
+          // Loop over scores.
+          for (auto score_index = 0; score_index < tally.scores_.size();
+               ++score_index) {
 #pragma omp atomic
-          tally.results_(filter_index, score_index, TallyResult::VALUE) +=
-            filter_weight;
+            tally.results_(filter_index, score_index, TallyResult::VALUE) +=
+              filter_weight;
+          }
         }
       }
 
@@ -2777,10 +2774,10 @@ void score_pulse_height_tally(Particle& p, const vector<int>& tallies)
       for (auto& match : p.filter_matches())
         match.bins_present_ = false;
     }
-    // Restore cell/energy
-    p.n_coord() = orig_n_coord;
-    p.coord(0).cell() = orig_cell;
-    p.E_last() = orig_E_last;
   }
+  // Restore cell/energy
+  p.n_coord() = orig_n_coord;
+  p.coord(0).cell() = orig_cell;
+  p.E_last() = orig_E_last;
 }
 } // namespace openmc

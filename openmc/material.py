@@ -2,13 +2,15 @@ from __future__ import annotations
 from collections import defaultdict, namedtuple, Counter
 from collections.abc import Iterable
 from copy import deepcopy
-from functools import reduce
+from functools import cache, reduce
+from importlib import resources
+import json
 from numbers import Real
 from pathlib import Path
 import re
 import sys
 import tempfile
-from typing import Sequence, Dict
+from typing import TYPE_CHECKING, Literal, Sequence, Dict
 import warnings
 
 import lxml.etree as ET
@@ -20,13 +22,16 @@ import openmc.data
 import openmc.checkvalue as cv
 from ._xml import clean_indentation, get_elem_list, get_text
 from .mixin import IDManagerMixin
-from .utility_funcs import input_path
+from .utility_funcs import input_path, set_xml_input_path
 from . import waste
 from openmc.checkvalue import PathLike
 from openmc.stats import Univariate, Discrete, Mixture, Tabular
 from openmc.data.data import _get_element_symbol, JOULE_PER_EV
 from openmc.data.function import Tabulated1D
 from openmc.data import mass_energy_absorption_coefficient, dose_coefficients
+
+if TYPE_CHECKING:
+    from openmc.deplete import Chain
 
 
 # Units for density supported by OpenMC
@@ -38,7 +43,67 @@ _SMALLEST_NORMAL = sys.float_info.min
 
 _BECQUEREL_PER_CURIE = 3.7e10
 
+# Minimum mass fraction of nuclides without photon attenuation data that
+# results in a warning from Material.get_photon_contact_dose_rate()
+_MIN_ATTENUATION_MASS_FRACTION = 1e-6
+
+_MATERIAL_LIBRARIES = {
+    'pnnl_v2': 'material_libraries/pnnl_v2.json',
+}
+
 NuclideTuple = namedtuple('NuclideTuple', ['name', 'percent', 'percent_type'])
+
+
+def _normalize_material_name(name):
+    """Normalize whitespace for material-library name lookup."""
+    return ' '.join(name.split())
+
+
+@cache
+def _load_material_library(library):
+    """Load a registered material library."""
+    try:
+        location = _MATERIAL_LIBRARIES[library]
+    except KeyError:
+        available = ', '.join(sorted(_MATERIAL_LIBRARIES))
+        raise ValueError(
+            f"Unknown material library '{library}'. Available libraries: "
+            f"{available}"
+        ) from None
+
+    if isinstance(location, Path):
+        path = location
+    else:
+        path = resources.files('openmc.data').joinpath(location)
+    return _read_material_library(library, path)
+
+
+def _read_material_library(library, path):
+    """Read and validate material library data from a path."""
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"Could not load material library '{library}'"
+        ) from exc
+
+    if not isinstance(data, dict):
+        raise RuntimeError(
+            f"Material library '{library}' does not contain a JSON object"
+        )
+    if data.get('schema_version') != 1:
+        raise RuntimeError(
+            f"Material library '{library}' has an unsupported schema version"
+        )
+    if not isinstance(data.get('materials'), dict):
+        raise RuntimeError(
+            f"Material library '{library}' does not contain valid materials"
+        )
+    data['materials'] = {
+        _normalize_material_name(name): material
+        for name, material in data['materials'].items()
+    }
+    return data
 
 
 class Material(IDManagerMixin):
@@ -178,7 +243,6 @@ class Material(IDManagerMixin):
         if components is not None:
             self.add_components(components, percent_type=percent_type)
 
-
     def __repr__(self) -> str:
         string = 'Material\n'
         string += '{: <16}=\t{}\n'.format('\tID', self._id)
@@ -194,7 +258,8 @@ class Material(IDManagerMixin):
         string += '{: <16}\n'.format('\tS(a,b) Tables')
 
         if self._ncrystal_cfg:
-            string += '{: <16}=\t{}\n'.format('\tNCrystal conf', self._ncrystal_cfg)
+            string += '{: <16}=\t{}\n'.format('\tNCrystal conf',
+                                              self._ncrystal_cfg)
 
         for sab in self._sab:
             string += '{: <16}=\t{}\n'.format('\tS(a,b)', sab)
@@ -297,7 +362,8 @@ class Material(IDManagerMixin):
 
         # Compute and return the molar mass
         if moles == 0.0:
-            raise ValueError("Material has no nuclides; cannot compute molar mass")
+            raise ValueError(
+                "Material has no nuclides; cannot compute molar mass")
         return mass / moles
 
     @property
@@ -323,7 +389,7 @@ class Material(IDManagerMixin):
             Z = openmc.data.zam(nuc)[0]
             if Z >= 90:
                 density += 1e24 * atoms_per_bcm * openmc.data.atomic_mass(nuc) \
-                           / openmc.data.AVOGADRO
+                    / openmc.data.AVOGADRO
         return density*self.volume
 
     @property
@@ -369,10 +435,12 @@ class Material(IDManagerMixin):
             the total intensity of the photon source in the requested units.
 
         """
-        cv.check_value('units', units, {'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3', 'Bq/m3'})
+        cv.check_value('units', units, {
+                       'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3', 'Bq/m3'})
 
         if exclude_nuclides is not None and include_nuclides is not None:
-            raise ValueError("Cannot specify both exclude_nuclides and include_nuclides")
+            raise ValueError(
+                "Cannot specify both exclude_nuclides and include_nuclides")
 
         if units == 'Bq':
             multiplier = volume if volume is not None else self.volume
@@ -470,6 +538,9 @@ class Material(IDManagerMixin):
         relevant at close distances.
         In addition, it computes the gamma contact dose rate only for the unstable nuclides
         for which the radiation source specification is present in the chain file.
+        Photon attenuation data is only tabulated up to Z=100; nuclides with a
+        higher atomic number are neglected when building the material
+        attenuation coefficient.
 
         Returns
         -------
@@ -481,25 +552,58 @@ class Material(IDManagerMixin):
 
         cv.check_type("by_nuclide", by_nuclide, bool)
         cv.check_type("dose_quantity", dose_quantity, str)
-        cv.check_value("dose_quantity", dose_quantity, {'absorbed-air', 'effective'})
+        cv.check_value("dose_quantity", dose_quantity,
+                       {'absorbed-air', 'effective'})
         cv.check_type("build_up", build_up, Real)
         cv.check_greater_than("build_up", build_up, 0.0)
 
         nuc_densities = self.get_nuclide_atom_densities()
         if not nuc_densities:
-            raise ValueError("Material has no nuclides; cannot compute mass attenuation")
+            raise ValueError(
+                "Material has no nuclides; cannot compute mass attenuation")
 
         # Collect partial mass densities ρ_i [g/cm³] and elemental mass
-        # attenuation coefficients µ_i/ρ_i [cm²/g] per nuclide
+        # attenuation coefficients µ_i/ρ_i [cm²/g] per nuclide. Attenuation
+        # data is only tabulated up to Z=100, so nuclides beyond that -- which
+        # show up in trace quantities after depletion -- are left out of
+        # µ_material(E) instead of aborting the calculation.
         nuc_attenuation = []
+        missing_data = {}
+        total_rho = 0.0
         for nuc, atom_density_bcm in nuc_densities.items():
-            Z = openmc.data.zam(nuc)[0]
-            mu_over_rho = openmc.data.mass_attenuation_coefficient(Z)
             rho_i = (
                 atom_density_bcm * 1.0e24
                 * openmc.data.atomic_mass(nuc) / openmc.data.AVOGADRO
             )
+            total_rho += rho_i
+
+            Z = openmc.data.zam(nuc)[0]
+            try:
+                mu_over_rho = openmc.data.mass_attenuation_coefficient(Z)
+            except ValueError:
+                missing_data[nuc] = rho_i
+                continue
+
             nuc_attenuation.append((rho_i, mu_over_rho))
+
+        if not nuc_attenuation:
+            raise ValueError(
+                "No photon attenuation data is available for any nuclide in "
+                f"material ID={self.id}; cannot compute the contact dose rate."
+            )
+
+        # Only warn about neglected nuclides if they are more than a trace
+        if missing_data and total_rho > 0.0:
+            missing_frac = sum(missing_data.values()) / total_rho
+            if missing_frac > _MIN_ATTENUATION_MASS_FRACTION:
+                warnings.warn(
+                    'No photon attenuation data available for '
+                    f'{", ".join(sorted(missing_data))} in material '
+                    f'ID={self.id}. These nuclides make up a mass fraction of '
+                    f'{missing_frac:.3e} and are neglected in the material '
+                    'attenuation coefficient.',
+                    stacklevel=2,
+                )
 
         # Build union energy grid across all nuclides
         mu_e_vals = reduce(np.union1d, [t.x for _, t in nuc_attenuation])
@@ -524,7 +628,8 @@ class Material(IDManagerMixin):
 
         if dose_quantity == 'absorbed-air':
             # mu_en/rho for air [cm²/g] as a function of energy [eV]
-            response_f = mass_energy_absorption_coefficient("air", data_source="nist126")
+            response_f = mass_energy_absorption_coefficient(
+                "air", data_source="nist126")
 
             # Factor to convert [eV cm²/(b g s)] to [Gy/h]
             multiplier = (build_up * geometry_factor_slab * seconds_per_hour
@@ -573,13 +678,16 @@ class Material(IDManagerMixin):
             if isinstance(photon_source_per_atom, Tabular):
                 # limit the computation to the tabulated mu_en_air range
                 e_union = reduce(np.union1d, e_lists)
-                e_union = e_union[(e_union >= left_bound) & (e_union <= right_bound)]
+                e_union = e_union[(e_union >= left_bound) &
+                                  (e_union <= right_bound)]
                 if len(e_union) < 2:
-                    raise ValueError("Not enough overlapping energy points to compute CDR")
+                    raise ValueError(
+                        "Not enough overlapping energy points to compute CDR")
 
                 # Histogram interpolation: each new point inherits the value of
                 # the nearest original point to its left
-                p_vals = p_vals[np.searchsorted(e_vals, e_union, side='right') - 1]
+                p_vals = p_vals[np.searchsorted(
+                    e_vals, e_union, side='right') - 1]
                 e_vals = e_union
 
             mu_vals = mu_material(e_vals)
@@ -655,6 +763,142 @@ class Material(IDManagerMixin):
 
         return material
 
+    @staticmethod
+    def get_library_material_names(
+        library: str = 'pnnl_v2'
+    ) -> tuple[str, ...]:
+        """Return the material names available in a registered library.
+
+        .. versionadded:: 0.16.1
+
+        Parameters
+        ----------
+        library : str, optional
+            Name of the material library. Defaults to ``'pnnl_v2'``.
+
+        Returns
+        -------
+        tuple of str
+            Material names in alphabetical order.
+
+        Raises
+        ------
+        ValueError
+            If `library` is not registered.
+
+        """
+        cv.check_type('material library', library, str)
+        library_data = _load_material_library(library)
+        return tuple(sorted(library_data['materials']))
+
+    @staticmethod
+    def register_library(library: str, path: PathLike):
+        """Register a material library from a JSON file.
+
+        The registration applies to the current Python process. The file and
+        its top-level schema are validated before the library is registered.
+
+        .. versionadded:: 0.16.1
+
+        Parameters
+        ----------
+        library : str
+            Name used to identify the material library.
+        path : path-like
+            Path to a material library JSON file.
+
+        Raises
+        ------
+        ValueError
+            If `library` is empty or already registered.
+        RuntimeError
+            If the file cannot be read or has an unsupported schema.
+
+        """
+        cv.check_type('material library', library, str)
+        cv.check_type('material library path', path, PathLike)
+        if not library.strip():
+            raise ValueError('Material library name cannot be empty')
+        if library in _MATERIAL_LIBRARIES:
+            raise ValueError(
+                f"Material library '{library}' is already registered"
+            )
+
+        path = Path(path).resolve()
+        _read_material_library(library, path)
+        _MATERIAL_LIBRARIES[library] = path
+        _load_material_library.cache_clear()
+
+    @classmethod
+    def from_library(
+        cls, material_name: str, library: str = 'pnnl_v2', **kwargs
+    ) -> Material:
+        """Create a material from a registered material library.
+
+        Natural elements in a library are expanded according to the nuclides
+        available in the cross section library indicated by
+        :data:`openmc.config`. Compositions that are explicitly isotopic in the
+        source library retain their specified nuclides.
+
+        .. versionadded:: 0.16.1
+
+        Parameters
+        ----------
+        material_name : str
+            Name of the material in the library. Names are case sensitive, but
+            whitespace is normalized for lookup.
+        library : str, optional
+            Name of the material library. Defaults to ``'pnnl_v2'``, the `PNNL
+            Compendium of Material Composition Data for Radiation Transport
+            Modeling <https://doi.org/10.2172/1782721>`_.
+        **kwargs
+            Keyword arguments passed to :class:`openmc.Material`. The material
+            name, composition, density, density units, and percent type from the
+            library are used as defaults.
+
+        Returns
+        -------
+        openmc.Material
+            Material with the library composition and density.
+
+        Raises
+        ------
+        ValueError
+            If `library` or `material_name` is not found.
+
+        Notes
+        -----
+        For the 'pnnl_v2' library, the bundled values are taken from the
+        machine-readable JSON download provided by the PNNL Materials Compendium
+        website. The one exception is Lutetium Yttrium OxyorthoSilicate (LYSO),
+        whose density and elemental composition are taken from the published
+        Revision 2 PDF so that the material includes its cerium dopant.
+
+        """
+        cv.check_type('material name', material_name, str)
+        cv.check_type('material library', library, str)
+
+        library_data = _load_material_library(library)
+        requested_name = material_name
+        normalized_name = _normalize_material_name(material_name)
+        try:
+            material_data = library_data['materials'][normalized_name]
+        except KeyError:
+            raise ValueError(
+                f"Material '{requested_name}' not found in library '{library}'"
+            ) from None
+
+        components = {
+            **material_data.get('elements', {}),
+            **material_data.get('nuclides', {}),
+        }
+        kwargs.setdefault('name', requested_name)
+        kwargs.setdefault('components', components)
+        kwargs.setdefault('percent_type', library_data['percent_type'])
+        kwargs.setdefault('density', material_data['density'])
+        kwargs.setdefault('density_units', library_data['density_units'])
+        return cls(**kwargs)
+
     @classmethod
     def from_ncrystal(cls, cfg, **kwargs) -> Material:
         """Create material from NCrystal configuration string.
@@ -688,12 +932,12 @@ class Material(IDManagerMixin):
         nc_mat = NCrystal.createInfo(cfg)
 
         def openmc_natabund(Z):
-            #nc_mat.getFlattenedComposition might need natural abundancies.
-            #This call-back function is used so NCrystal can flatten composition
-            #using OpenMC's natural abundancies. In practice this function will
-            #only get invoked in the unlikely case where a material is specified
-            #by referring both to natural elements and specific isotopes of the
-            #same element.
+            # nc_mat.getFlattenedComposition might need natural abundancies.
+            # This call-back function is used so NCrystal can flatten composition
+            # using OpenMC's natural abundancies. In practice this function will
+            # only get invoked in the unlikely case where a material is specified
+            # by referring both to natural elements and specific isotopes of the
+            # same element.
             elem_name = openmc.data.ATOMIC_SYMBOL[Z]
             return [
                 (int(iso_name[len(elem_name):]), abund)
@@ -736,7 +980,8 @@ class Material(IDManagerMixin):
                 raise ValueError('No volume information found for material ID={}.'
                                  .format(self.id))
         else:
-            raise ValueError(f'No volume information found for material ID={self.id}.')
+            raise ValueError(
+                f'No volume information found for material ID={self.id}.')
 
     def set_density(self, units: str, density: float | None = None):
         """Set the density of the material
@@ -790,7 +1035,8 @@ class Material(IDManagerMixin):
 
         if self._macroscopic is not None:
             msg = 'Unable to add a Nuclide to Material ID="{}" as a ' \
-                  'macroscopic data-set has already been added'.format(self._id)
+                  'macroscopic data-set has already been added'.format(
+                      self._id)
             raise ValueError(msg)
 
         if self._ncrystal_cfg is not None:
@@ -891,36 +1137,36 @@ class Material(IDManagerMixin):
                 self.nuclides.remove(nuc)
 
     def add_macroscopic(self, macroscopic: str):
-        """Add a macroscopic to the material.  This will also set the
-        density of the material to 1.0, unless it has been otherwise set,
-        as a default for Macroscopic cross sections.
+        """Associate the material with macroscopic cross section data.
+
+        The density multiplier defaults to 1.0 when no density is specified.
 
         Parameters
         ----------
         macroscopic : str
-            Macroscopic to add
+            Name of the data set in the multigroup cross section library.
 
         """
 
         # Ensure no nuclides, elements, or sab are added since these would be
         # incompatible with macroscopics
         if self._nuclides or self._sab:
-            msg = 'Unable to add a Macroscopic data set to Material ID="{}" ' \
+            msg = 'Unable to add a macroscopic data set to Material ID="{}" ' \
                   'with a macroscopic value "{}" as an incompatible data ' \
                   'member (i.e., nuclide or S(a,b) table) ' \
                   'has already been added'.format(self._id, macroscopic)
             raise ValueError(msg)
 
         if not isinstance(macroscopic, str):
-            msg = 'Unable to add a Macroscopic to Material ID="{}" with a ' \
+            msg = 'Unable to add a macroscopic data set to Material ID="{}" with a ' \
                   'non-string value "{}"'.format(self._id, macroscopic)
             raise ValueError(msg)
 
         if self._macroscopic is None:
             self._macroscopic = macroscopic
         else:
-            msg = 'Unable to add a Macroscopic to Material ID="{}". ' \
-                  'Only one Macroscopic allowed per ' \
+            msg = 'Unable to add a macroscopic data set to Material ID="{}". ' \
+                  'Only one macroscopic data set allowed per ' \
                   'Material.'.format(self._id)
             raise ValueError(msg)
 
@@ -943,7 +1189,7 @@ class Material(IDManagerMixin):
         """
 
         if not isinstance(macroscopic, str):
-            msg = 'Unable to remove a Macroscopic "{}" in Material ID="{}" ' \
+            msg = 'Unable to remove a macroscopic "{}" in Material ID="{}" ' \
                   'since it is not a string'.format(self._id, macroscopic)
             raise ValueError(msg)
 
@@ -1027,7 +1273,8 @@ class Material(IDManagerMixin):
 
         if self._macroscopic is not None:
             msg = 'Unable to add an Element to Material ID="{}" as a ' \
-                  'macroscopic data-set has already been added'.format(self._id)
+                  'macroscopic data-set has already been added'.format(
+                      self._id)
             raise ValueError(msg)
 
         if enrichment is not None and enrichment_target is None:
@@ -1116,10 +1363,10 @@ class Material(IDManagerMixin):
                         msg = f'Formula entry {token} not an element symbol.'
                         raise ValueError(msg)
                 elif token not in ['(', ')', ''] and not token.isdigit():
-                        msg = 'Formula must be made from a sequence of ' \
-                              'element symbols, integers, and brackets. ' \
-                              '{} is not an allowable entry.'.format(token)
-                        raise ValueError(msg)
+                    msg = 'Formula must be made from a sequence of ' \
+                          'element symbols, integers, and brackets. ' \
+                          '{} is not an allowable entry.'.format(token)
+                    raise ValueError(msg)
 
         # Checks that the number of opening and closing brackets are equal
         if formula.count('(') != formula.count(')'):
@@ -1181,12 +1428,13 @@ class Material(IDManagerMixin):
 
         if self._macroscopic is not None:
             msg = 'Unable to add an S(a,b) table to Material ID="{}" as a ' \
-                  'macroscopic data-set has already been added'.format(self._id)
+                  'macroscopic data-set has already been added'.format(
+                      self._id)
             raise ValueError(msg)
 
         if not isinstance(name, str):
             msg = 'Unable to add an S(a,b) table to Material ID="{}" with a ' \
-                        'non-string table name "{}"'.format(self._id, name)
+                'non-string table name "{}"'.format(self._id, name)
             raise ValueError(msg)
 
         cv.check_type('S(a,b) fraction', fraction, Real)
@@ -1269,7 +1517,7 @@ class Material(IDManagerMixin):
 
         Parameters
         ----------
-        nuclides : str, optional
+        nuclide : str, optional
             Nuclide for which atom density is desired. If not specified, the
             atom density for each nuclide in the material is given.
 
@@ -1323,7 +1571,7 @@ class Material(IDManagerMixin):
         if not percent_in_atom:
             for n, nuc in enumerate(nucs):
                 nuc_densities[n] *= self.average_molar_mass / \
-                                    openmc.data.atomic_mass(nuc)
+                    openmc.data.atomic_mass(nuc)
 
         # Now that we have the atomic amounts, lets finish calculating densities
         sum_percent = np.sum(nuc_densities)
@@ -1332,7 +1580,7 @@ class Material(IDManagerMixin):
         # Convert the mass density to an atom density
         if not density_in_atom:
             density = -density / self.average_molar_mass * 1.e-24 \
-                      * openmc.data.AVOGADRO
+                * openmc.data.AVOGADRO
 
         nuc_densities = density * nuc_densities
 
@@ -1380,13 +1628,17 @@ class Material(IDManagerMixin):
 
         # If specific element was requested, make sure it is present
         if element is not None and element not in densities:
-                raise ValueError(f'Element {element} not found in material.')
+            raise ValueError(f'Element {element} not found in material.')
 
         return densities
 
-
-    def get_activity(self, units: str = 'Bq/cm3', by_nuclide: bool = False,
-                     volume: float | None = None) -> dict[str, float] | float:
+    def get_activity(
+        self,
+        units: str = 'Bq/cm3',
+        by_nuclide: bool = False,
+        volume: float | None = None,
+        chain_file: Literal[False] | None | PathLike | Chain = None
+    ) -> dict[str, float] | float:
         """Return the activity of the material or each nuclide within.
 
         .. versionadded:: 0.13.1
@@ -1405,23 +1657,34 @@ class Material(IDManagerMixin):
             :attr:`Material.volume` attribute.
 
             .. versionadded:: 0.13.3
+        chain_file : False, None, PathLike, or openmc.deplete.Chain, optional
+            Source of half-life values. If ``False``, only ENDF/B-VIII.0 data is
+            used. If ``None``, the chain specified by
+            ``openmc.config['chain_file']`` is used when available. If a path or
+            :class:`openmc.deplete.Chain` is given, that chain is used. For
+            ``None`` or an explicit chain, nuclides absent from the chain fall
+            back to ENDF/B-VIII.0 data.
+
+            .. versionadded:: 0.16.0
 
         Returns
         -------
         Union[dict, float]
-            If by_nuclide is True then a dictionary whose keys are nuclide
-            names and values are activity is returned. Otherwise the activity
-            of the material is returned as a float.
+            If by_nuclide is True then a dictionary whose keys are nuclide names
+            and values are activity is returned. Otherwise the activity of the
+            material is returned as a float.
         """
 
-        cv.check_value('units', units, {'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3', 'Bq/m3', 'Ci', 'Ci/m3'})
+        cv.check_value('units', units, {
+                       'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3', 'Bq/m3', 'Ci', 'Ci/m3'})
         cv.check_type('by_nuclide', by_nuclide, bool)
 
         if volume is None:
             volume = self.volume
 
         if units in {'Bq', 'Ci'} and volume is None:
-            raise ValueError(f"Volume must be set in order to compute activity in '{units}'.")
+            raise ValueError(
+                f"Volume must be set in order to compute activity in '{units}'.")
 
         if units == 'Bq':
             multiplier = volume
@@ -1438,9 +1701,16 @@ class Material(IDManagerMixin):
         elif units == 'Ci/m3':
             multiplier = 1e6 / _BECQUEREL_PER_CURIE
 
+        # Resolve chain to avoid repeated lookups for each nuclide
+        from openmc.deplete.chain import _get_chain
+        if chain_file is not False:
+            if chain_file is not None or openmc.config.get('chain_file') is not None:
+                chain_file = _get_chain(chain_file)
+
         activity = {}
         for nuclide, atoms_per_bcm in self.get_nuclide_atom_densities().items():
-            inv_seconds = openmc.data.decay_constant(nuclide)
+            inv_seconds = openmc.data.decay_constant(
+                nuclide, chain_file=chain_file)
             activity[nuclide] = inv_seconds * 1e24 * atoms_per_bcm * multiplier
 
         return activity if by_nuclide else sum(activity.values())
@@ -1480,7 +1750,8 @@ class Material(IDManagerMixin):
         if units == 'W':
             multiplier = volume if volume is not None else self.volume
             if multiplier is None:
-                raise ValueError("Volume must be set in order to compute total decay heat.")
+                raise ValueError(
+                    "Volume must be set in order to compute total decay heat.")
         elif units == 'W/cm3':
             multiplier = 1
         elif units == 'W/m3':
@@ -1495,7 +1766,8 @@ class Material(IDManagerMixin):
             decay_erg = openmc.data.decay_energy(nuclide)
             inv_seconds = openmc.data.decay_constant(nuclide)
             decay_erg *= openmc.data.JOULE_PER_EV
-            decayheat[nuclide] = inv_seconds * decay_erg * 1e24 * atoms_per_bcm * multiplier
+            decayheat[nuclide] = inv_seconds * decay_erg * \
+                1e24 * atoms_per_bcm * multiplier
 
         return decayheat if by_nuclide else sum(decayheat.values())
 
@@ -1533,7 +1805,7 @@ class Material(IDManagerMixin):
 
         Parameters
         ----------
-        nuclides : str, optional
+        nuclide : str, optional
             Nuclide for which density is desired. If not specified, the density
             for the entire material is given.
 
@@ -1546,7 +1818,7 @@ class Material(IDManagerMixin):
         mass_density = 0.0
         for nuc, atoms_per_bcm in self.get_nuclide_atom_densities(nuclide=nuclide).items():
             density_i = 1e24 * atoms_per_bcm * openmc.data.atomic_mass(nuc) \
-                        / openmc.data.AVOGADRO
+                / openmc.data.AVOGADRO
             mass_density += density_i
         return mass_density
 
@@ -1558,7 +1830,7 @@ class Material(IDManagerMixin):
 
         Parameters
         ----------
-        nuclides : str, optional
+        nuclide : str, optional
             Nuclide for which mass is desired. If not specified, the density
             for the entire material is given.
         volume : float, optional
@@ -1729,12 +2001,13 @@ class Material(IDManagerMixin):
 
     def _get_nuclides_xml(
             self, nuclides: Iterable[NuclideTuple],
-            nuclides_to_ignore: Iterable[str] | None = None)-> list[ET.Element]:
+            nuclides_to_ignore: Iterable[str] | None = None) -> list[ET.Element]:
         xml_elements = []
 
         # Remove any nuclides to ignore from the XML export
         if nuclides_to_ignore:
-            nuclides = [nuclide for nuclide in nuclides if nuclide.name not in nuclides_to_ignore]
+            nuclides = [
+                nuclide for nuclide in nuclides if nuclide.name not in nuclides_to_ignore]
 
         xml_elements = [self._get_nuclide_xml(nuclide) for nuclide in nuclides]
 
@@ -1771,9 +2044,11 @@ class Material(IDManagerMixin):
 
         if self._ncrystal_cfg:
             if self._sab:
-                raise ValueError("NCrystal materials are not compatible with S(a,b).")
+                raise ValueError(
+                    "NCrystal materials are not compatible with S(a,b).")
             if self._macroscopic is not None:
-                raise ValueError("NCrystal materials are not compatible with macroscopic cross sections.")
+                raise ValueError(
+                    "NCrystal materials are not compatible with macroscopic cross sections.")
 
             element.set("cfg", str(self._ncrystal_cfg))
 
@@ -1788,7 +2063,8 @@ class Material(IDManagerMixin):
                 subelement.set("value", str(self._density))
             subelement.set("units", self._density_units)
         else:
-            raise ValueError(f'Density has not been set for material {self.id}!')
+            raise ValueError(
+                f'Density has not been set for material {self.id}!')
 
         if self._macroscopic is None:
             # Create nuclide XML subelements
@@ -1888,17 +2164,18 @@ class Material(IDManagerMixin):
                 nuc_per_cc = wgt*1.e24*atoms_per_bcm
                 nuclides_per_cc[nuc] += nuc_per_cc
                 mass_per_cc[nuc] += nuc_per_cc*openmc.data.atomic_mass(nuc) / \
-                                    openmc.data.AVOGADRO
+                    openmc.data.AVOGADRO
 
         # Create the new material with the desired name
         if "name" not in kwargs:
             kwargs["name"] = '-'.join([f'{m.name}({f})' for m, f in
-                             zip(materials, fracs)])
+                                       zip(materials, fracs)])
 
         new_mat = cls(**kwargs)
 
         # Compute atom fractions of nuclides and add them to the new material
-        tot_nuclides_per_cc = np.sum([dens for dens in nuclides_per_cc.values()])
+        tot_nuclides_per_cc = np.sum(
+            [dens for dens in nuclides_per_cc.values()])
         for nuc, atom_dens in nuclides_per_cc.items():
             new_mat.add_nuclide(nuc, atom_dens/tot_nuclides_per_cc, 'ao')
 
@@ -2040,7 +2317,6 @@ class Material(IDManagerMixin):
 
         return depleted_materials_dict[self.id]
 
-
     def mean_free_path(self, energy: float) -> float:
         """Calculate the mean free path of neutrons in the material at a given
         energy.
@@ -2160,7 +2436,7 @@ class Materials(cv.CheckedList):
             Indentation level of materials element
         spaces_per_level : int
             Number of spaces per indentation
-        trailing_indentation : bool
+        trailing_indent : bool
             Whether or not to write a trailing indentation for the materials element
         nuclides_to_ignore : list of str
             Nuclides to ignore when exporting to XML.
@@ -2183,7 +2459,8 @@ class Materials(cv.CheckedList):
 
         # Write the <material> elements.
         for material in sorted(set(self), key=lambda x: x.id):
-            element = material.to_xml_element(nuclides_to_ignore=nuclides_to_ignore)
+            element = material.to_xml_element(
+                nuclides_to_ignore=nuclides_to_ignore)
             clean_indentation(element, level=level+1)
             element.tail = element.tail.strip(' ')
             file.write((level+1)*spaces_per_level*' ')
@@ -2263,12 +2540,12 @@ class Materials(cv.CheckedList):
             Materials collection
 
         """
-        parser = ET.XMLParser(huge_tree=True)
-        tree = ET.parse(path, parser=parser)
-        root = tree.getroot()
+        with set_xml_input_path(path):
+            parser = ET.XMLParser(huge_tree=True)
+            tree = ET.parse(path, parser=parser)
+            root = tree.getroot()
 
-        return cls.from_xml_element(root)
-
+            return cls.from_xml_element(root)
 
     def deplete(
         self,
@@ -2325,9 +2602,11 @@ class Materials(cv.CheckedList):
             mat.depletable = True
 
         if len(multigroup_fluxes) != len(self):
-            raise ValueError("multigroup_fluxes length must match number of materials")
+            raise ValueError(
+                "multigroup_fluxes length must match number of materials")
         if len(energy_group_structures) != len(self):
-            raise ValueError("energy_group_structures length must match number of materials")
+            raise ValueError(
+                "energy_group_structures length must match number of materials")
 
         chain = _get_chain(chain_file)
 

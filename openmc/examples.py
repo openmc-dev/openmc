@@ -4,7 +4,8 @@ import numpy as np
 
 import openmc
 
-PINCELL_PITCH = 1.26 # cm
+PINCELL_PITCH = 1.26  # cm
+
 
 def pwr_pin_cell() -> openmc.Model:
     """Create a PWR pin-cell model.
@@ -591,7 +592,7 @@ def slab_mg(num_regions=1, mat_names=None, mgxslib_name='2g.h5') -> openmc.Model
     macros = []
     mats = []
     for i in range(len(mat_names)):
-        macros.append(openmc.Macroscopic('mat_' + str(i + 1)))
+        macros.append(f'mat_{i + 1}')
         mats.append(openmc.Material(name=mat_names[i]))
         mats[-1].set_density('macro', 1.0)
         mats[-1].add_macroscopic(macros[-1])
@@ -656,7 +657,7 @@ def slab_mg(num_regions=1, mat_names=None, mgxslib_name='2g.h5') -> openmc.Model
     return model
 
 
-def _generate_c5g7_materials(second_temp = False) -> openmc.Materials:
+def _generate_c5g7_materials(second_temp=False) -> openmc.Materials:
     """Generate materials utilizing multi-group cross sections based on the
     the C5G7 Benchmark.
 
@@ -691,11 +692,16 @@ def _generate_c5g7_materials(second_temp = False) -> openmc.Materials:
                         1.1126e-01, 2.8278e-01])
     uo2_scatter_matrix = np.array(
         [[[0.1275370, 0.0423780, 0.0000094, 0.0000000, 0.0000000, 0.0000000, 0.0000000],
-          [0.0000000, 0.3244560, 0.0016314, 0.0000000, 0.0000000, 0.0000000, 0.0000000],
-          [0.0000000, 0.0000000, 0.4509400, 0.0026792, 0.0000000, 0.0000000, 0.0000000],
-          [0.0000000, 0.0000000, 0.0000000, 0.4525650, 0.0055664, 0.0000000, 0.0000000],
-          [0.0000000, 0.0000000, 0.0000000, 0.0001253, 0.2714010, 0.0102550, 0.0000000],
-          [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0012968, 0.2658020, 0.0168090],
+          [0.0000000, 0.3244560, 0.0016314, 0.0000000,
+              0.0000000, 0.0000000, 0.0000000],
+          [0.0000000, 0.0000000, 0.4509400, 0.0026792,
+              0.0000000, 0.0000000, 0.0000000],
+          [0.0000000, 0.0000000, 0.0000000, 0.4525650,
+              0.0055664, 0.0000000, 0.0000000],
+          [0.0000000, 0.0000000, 0.0000000, 0.0001253,
+              0.2714010, 0.0102550, 0.0000000],
+          [0.0000000, 0.0000000, 0.0000000, 0.0000000,
+              0.0012968, 0.2658020, 0.0168090],
           [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0085458, 0.2730800]]])
     uo2_scatter_matrix = np.rollaxis(uo2_scatter_matrix, 0, 3)
     uo2_fission = np.array([7.21206e-03, 8.19301e-04, 6.45320e-03, 1.85648e-02, 1.78084e-02,
@@ -872,9 +878,11 @@ def _generate_subdivided_pin_cell(uo2, water) -> openmc.Universe:
     return pincell
 
 
-def random_ray_pin_cell(second_temp = False) -> openmc.Model:
+def random_ray_pin_cell(second_temp=False) -> openmc.Model:
     """Create a PWR pin cell example using C5G7 cross section data.
     cross section data.
+
+    .. versionadded:: 0.16.0
 
     Parameters
     ----------
@@ -955,7 +963,7 @@ def random_ray_pin_cell(second_temp = False) -> openmc.Model:
     return model
 
 
-def random_ray_lattice(second_temp = False) -> openmc.Model:
+def random_ray_lattice(second_temp=False) -> openmc.Model:
     """Create a 2x2 PWR pin cell asymmetrical lattice example.
 
     This model is a 2x2 reflective lattice of fuel pins with one of the lattice
@@ -1022,7 +1030,8 @@ def random_ray_lattice(second_temp = False) -> openmc.Model:
 
     ########################################
     # Define cell containing lattice and other stuff
-    box = openmc.model.RectangularPrism(pitch*2, pitch*2, boundary_type='reflective')
+    box = openmc.model.RectangularPrism(
+        pitch*2, pitch*2, boundary_type='reflective')
 
     assembly = openmc.Cell(fill=lattice2x2, region=-box, name='assembly')
 
@@ -1162,23 +1171,18 @@ def random_ray_three_region_cube() -> openmc.Model:
     ###########################################################################
     # Create materials for the problem
 
-    # Instantiate some Macroscopic Data
-    source_data = openmc.Macroscopic('source')
-    void_data = openmc.Macroscopic('void')
-    absorber_data = openmc.Macroscopic('absorber')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic data
     source_mat = openmc.Material(name='source')
     source_mat.set_density('macro', 1.0)
-    source_mat.add_macroscopic(source_data)
+    source_mat.add_macroscopic('source')
 
     void_mat = openmc.Material(name='void')
     void_mat.set_density('macro', 1.0)
-    void_mat.add_macroscopic(void_data)
+    void_mat.add_macroscopic('void')
 
     absorber_mat = openmc.Material(name='absorber')
     absorber_mat.set_density('macro', 1.0)
-    absorber_mat.add_macroscopic(absorber_data)
+    absorber_mat.add_macroscopic('absorber')
 
     # Instantiate a Materials collection and export to XML
     materials_file = openmc.Materials([source_mat, void_mat, absorber_mat])
@@ -1311,21 +1315,24 @@ def random_ray_three_region_cube() -> openmc.Model:
 
     return model
 
+
 def random_ray_three_region_cube_with_detectors() -> openmc.Model:
     """Create a three region cube model with two external tally regions.
 
-    This is an adaptation of the simple monoenergetic problem of a cube with 
-    three concentric cubic regions. The innermost region is near void (with 
-    Sigma_t around 10^-5) and contains an external isotropic source term, the 
-    middle region is a mild scatterer (with Sigma_t around 10^-3), and the 
-    outer region of the cube is a scatterer and absorber (with Sigma_t around 
+    This is an adaptation of the simple monoenergetic problem of a cube with
+    three concentric cubic regions. The innermost region is near void (with
+    Sigma_t around 10^-5) and contains an external isotropic source term, the
+    middle region is a mild scatterer (with Sigma_t around 10^-3), and the
+    outer region of the cube is a scatterer and absorber (with Sigma_t around
     1).
 
-    Two cubic "detector" regions are found outside this geometry, one along the 
-    y-axis near z=0, and the other in the upper right corner of the system. 
-    The size of each detector is scaled to be equal to that of the source 
-    region. The model returned by this function contains cell tallies on each 
+    Two cubic "detector" regions are found outside this geometry, one along the
+    y-axis near z=0, and the other in the upper right corner of the system.
+    The size of each detector is scaled to be equal to that of the source
+    region. The model returned by this function contains cell tallies on each
     detector.
+
+    .. versionadded:: 0.16.0
 
     Returns
     -------
@@ -1394,23 +1401,18 @@ def random_ray_three_region_cube_with_detectors() -> openmc.Model:
     ###########################################################################
     # Create materials for the problem
 
-    # Instantiate some Macroscopic Data
-    source_data = openmc.Macroscopic('source')
-    cavity_data = openmc.Macroscopic('cavity')
-    absorber_data = openmc.Macroscopic('absorber')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic data
     source_mat = openmc.Material(name='source')
     source_mat.set_density('macro', 1.0)
-    source_mat.add_macroscopic(source_data)
+    source_mat.add_macroscopic('source')
 
     cavity_mat = openmc.Material(name='cavity')
     cavity_mat.set_density('macro', 1.0)
-    cavity_mat.add_macroscopic(cavity_data)
+    cavity_mat.add_macroscopic('cavity')
 
     absorber_mat = openmc.Material(name='absorber')
     absorber_mat.set_density('macro', 1.0)
-    absorber_mat.add_macroscopic(absorber_data)
+    absorber_mat.add_macroscopic('absorber')
 
     # Instantiate a Materials collection
     materials_file = openmc.Materials([source_mat, cavity_mat, absorber_mat])
@@ -1498,29 +1500,29 @@ def random_ray_three_region_cube_with_detectors() -> openmc.Model:
         fill=absorber_mat,
         region=detector2_region
     )
-    
+
     external_x = (
-        +x_high & +y_low & +z_low & -x_outer & 
+        +x_high & +y_low & +z_low & -x_outer &
         ((-y_outer & -z_high) | (-y_high & +z_high & -z_outer))
     )
     external_y = (
-        +y_high & -y_outer & 
+        +y_high & -y_outer &
         (
-            (+detector1_right & -x_high & +z_low & -z_outer) | 
-            (-detector1_right & +x_low & +detector1_top & -z_outer) | 
+            (+detector1_right & -x_high & +z_low & -z_outer) |
+            (-detector1_right & +x_low & +detector1_top & -z_outer) |
             (+x_high & -x_outer & +z_low & -z_high)
         )
     )
     external_z = (
-        +x_low & +y_low & +z_high & -z_outer & 
+        +x_low & +y_low & +z_high & -z_outer &
         ((-y_outer & -x_high) | (-y_high & +x_high & -x_outer))
     )
-    external_cell = openmc.Cell(fill=cavity_mat, 
-                                region=(external_x | external_y | external_z), 
+    external_cell = openmc.Cell(fill=cavity_mat,
+                                region=(external_x | external_y | external_z),
                                 name='outside cube')
 
     root = openmc.Universe(
-        name='root universe', 
+        name='root universe',
         cells=[cube_domain, detector1, detector2, external_cell]
     )
 
@@ -1604,8 +1606,8 @@ def random_ray_three_region_cube_with_detectors() -> openmc.Model:
     source_tally.estimator = estimator
 
     # Instantiate a Tallies collection and export to XML
-    tallies = openmc.Tallies([detector1_tally, 
-                              detector2_tally, 
+    tallies = openmc.Tallies([detector1_tally,
+                              detector2_tally,
                               absorber_tally,
                               cavity_tally,
                               source_tally])
@@ -1617,5 +1619,118 @@ def random_ray_three_region_cube_with_detectors() -> openmc.Model:
     model.materials = materials_file
     model.settings = settings
     model.tallies = tallies
+
+    return model
+
+
+def sphere_with_shielded_pocket() -> openmc.Model:
+    """Create a continuous energy deep-shielding model with a far detector pocket.
+
+    .. versionadded:: 0.16.0
+
+    A concrete sphere is centered at the origin. A 2 MeV isotropic neutron
+    source sits in a small air cavity just inside the sphere surface on the -x
+    side, and a small steel pocket is embedded flush with the surface on the
+    +x axis, so roughly a meter of concrete separates the source from the
+    pocket while only a few centimeters of concrete back the cavity. The
+    sphere is enclosed in a vacuum-bounded box, with a void gap in between, so
+    that solvers that sample uniformly over a rectangular domain (e.g.,
+    random ray) can be applied directly. The geometry is designed for testing
+    weight window and variance reduction workflows:
+
+    - The probability that an analog source neutron reaches the steel pocket is
+      ~4e-5 (the product of the concrete attenuation and the pocket's small
+      solid angle), so an analog simulation with a few hundred histories
+      essentially never tallies the steel, while even crude global weight
+      windows allow particles to reach it reliably.
+    - Because the cavity sits near the surface, deep shielding (and thus a wide
+      weight window dynamic range) exists only within the small solid angle
+      subtended by the pocket, which keeps weight window splitting cheap and
+      convergent and the whole model fast enough for regression testing.
+
+    Returns
+    -------
+    model : openmc.Model
+        A deep-shielding model with a steel pocket behind a thick concrete
+        shield
+
+    """
+    model = openmc.Model()
+
+    ###########################################################################
+    # Materials (few nuclides, to keep data loading cheap in multi-solve tests)
+
+    air = openmc.Material(name='Air')
+    air.set_density('g/cm3', 0.001225)
+    air.add_nuclide('N14', 0.79, 'ao')
+    air.add_nuclide('O16', 0.21, 'ao')
+
+    concrete = openmc.Material(name='Concrete')
+    concrete.set_density('g/cm3', 2.3)
+    concrete.add_nuclide('H1', 0.168759, 'ao')
+    concrete.add_nuclide('O16', 0.562489, 'ao')
+    concrete.add_nuclide('Si28', 0.203031, 'ao')
+    concrete.add_nuclide('Ca40', 0.044849, 'ao')
+    concrete.add_nuclide('Al27', 0.020872, 'ao')
+
+    steel = openmc.Material(name='Steel')
+    steel.set_density('g/cm3', 7.87)
+    steel.add_nuclide('Fe56', 1.0)
+
+    ###########################################################################
+    # Geometry
+
+    # ~92 cm of concrete separates the cavity from the pocket face, while only
+    # ~6 cm of concrete backs the cavity on the -x side, so deep shielding is
+    # confined to the solid angle subtended by the pocket.
+    r_sphere = 66.0
+    box_half_width = 70.0
+    cavity_center_x = -54.0
+    cavity_half_width = 6.0
+    pocket_inner_face = 44.0
+    pocket_half_width = 4.0
+
+    sphere = openmc.Sphere(r=r_sphere)
+    outer_box = openmc.model.RectangularParallelepiped(
+        -box_half_width, box_half_width,
+        -box_half_width, box_half_width,
+        -box_half_width, box_half_width, boundary_type='vacuum')
+    cavity_box = openmc.model.RectangularParallelepiped(
+        cavity_center_x - cavity_half_width, cavity_center_x + cavity_half_width,
+        -cavity_half_width, cavity_half_width,
+        -cavity_half_width, cavity_half_width)
+    # The pocket box extends past the sphere surface and is clipped by it, so
+    # the pocket sits flush with (and just inside) the outer surface.
+    pocket_box = openmc.model.RectangularParallelepiped(
+        pocket_inner_face, r_sphere + 1.0,
+        -pocket_half_width, pocket_half_width,
+        -pocket_half_width, pocket_half_width)
+
+    cavity_cell = openmc.Cell(name='cavity', fill=air, region=-cavity_box)
+    pocket_cell = openmc.Cell(name='pocket', fill=steel,
+                              region=-pocket_box & -sphere)
+    concrete_cell = openmc.Cell(
+        name='concrete', fill=concrete,
+        region=-sphere & +cavity_box & ~(-pocket_box & -sphere))
+    void_cell = openmc.Cell(name='void', region=+sphere & -outer_box)
+
+    model.geometry = openmc.Geometry(
+        [cavity_cell, pocket_cell, concrete_cell, void_cell])
+
+    ###########################################################################
+    # Source and settings
+
+    source = openmc.IndependentSource()
+    source.space = openmc.stats.Box(
+        [cavity_center_x - cavity_half_width, -cavity_half_width, -cavity_half_width],
+        [cavity_center_x + cavity_half_width, cavity_half_width, cavity_half_width])
+    source.constraints = {'domains': [cavity_cell]}
+    source.angle = openmc.stats.Isotropic()
+    source.energy = openmc.stats.delta_function(2.0e6)
+
+    model.settings.run_mode = 'fixed source'
+    model.settings.source = source
+    model.settings.particles = 1000
+    model.settings.batches = 10
 
     return model

@@ -55,6 +55,7 @@ struct SourceSite {
   double wgt_born {1.0};
   double wgt_ww_born {-1.0};
   int64_t n_split {0};
+  int n_collision {0};
 };
 
 struct CollisionTrackSite {
@@ -297,6 +298,7 @@ public:
       cell = C_NONE;
     }
     n_coord_last_ = 1;
+    temperature_field_bin_ = C_NONE;
   }
 
   //! moves the particle by the specified distance to its next location
@@ -415,6 +417,10 @@ public:
   const double& density_mult() const { return density_mult_; }
   double& density_mult_last() { return density_mult_last_; }
 
+  // Current temperature field mesh bin
+  int& temperature_field_bin() { return temperature_field_bin_; }
+  const int& temperature_field_bin() const { return temperature_field_bin_; }
+
 private:
   int64_t id_ {-1}; //!< Unique ID
 
@@ -440,11 +446,13 @@ private:
   int material_ {-1};      //!< index for current material
   int material_last_ {-1}; //!< index for last material
 
-  double sqrtkT_ {-1.0};     //!< sqrt(k_Boltzmann * temperature) in eV
-  double sqrtkT_last_ {0.0}; //!< last temperature
+  double sqrtkT_ {-1.0};      //!< sqrt(k_Boltzmann * temperature) in eV
+  double sqrtkT_last_ {-1.0}; //!< last temperature
 
   double density_mult_ {1.0};      //!< density multiplier
   double density_mult_last_ {1.0}; //!< last density multiplier
+
+  int temperature_field_bin_ {C_NONE}; //!< Current temperature field mesh bin
 
 #ifdef OPENMC_DAGMC_ENABLED
   moab::DagMC::RayHistory history_;
@@ -582,10 +590,8 @@ public:
   // Methods and accessors
 
   // Cross section caches
-  NuclideMicroXS& neutron_xs(int i)
-  {
-    return neutron_xs_[i];
-  } // Microscopic neutron cross sections
+  // Microscopic neutron cross sections
+  NuclideMicroXS& neutron_xs(int i) { return neutron_xs_[i]; }
   const NuclideMicroXS& neutron_xs(int i) const { return neutron_xs_[i]; }
 
   // Microscopic photon cross sections

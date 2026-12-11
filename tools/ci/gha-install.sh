@@ -11,14 +11,10 @@ if [[ "$NJOY_HIT" != "true" ]]; then
     ./tools/ci/gha-install-njoy.sh
 fi
 
-# Install DAGMC if needed
-if [[ "$DAGMC" == "y" ]]; then
+# Install MOAB if needed
+if [[ "$DAGMC" == "y" || $XDG = "y" ]]; then
     if [[ "$MOAB_HIT" != "true" ]]; then
-        ./tools/ci/gha-install-moab.sh
-    fi
-
-    if [[ "$DAGMC_HIT" != "true" ]]; then
-        ./tools/ci/gha-install-dagmc.sh
+        ./tools/ci/gha-build-moab.sh
     fi
 fi
 
@@ -26,10 +22,24 @@ fi
 pip install 'ncrystal>=4.1.0'
 nctool --test
 
+# Install DAGMC if needed
+if [[ $DAGMC = 'y' ]]; then
+    if [[ "$DAGMC_HIT" != "true" ]]; then
+        ./tools/ci/gha-install-dagmc.sh
+    fi
+fi
+
 # Install libMesh if needed
-if [[ "$LIBMESH" == "y" ]]; then
+if [[ "$LIBMESH" == "y" || "$XDG" == "y" ]]; then
     if [[ "$LIBMESH_HIT" != "true" ]]; then
         ./tools/ci/gha-install-libmesh.sh
+    fi
+fi
+
+# Install XDG if needed
+if [[ $XDG = 'y' ]]; then
+    if [[ "$XDG_HIT" != "true" ]]; then
+        ./tools/ci/gha-install-xdg.sh
     fi
 fi
 
@@ -53,4 +63,4 @@ fi
 python tools/ci/gha-install.py
 
 # Install Python API in editable mode
-pip install -e .[test,vtk,ci]
+pip install -e '.[test,vtk,ci,desc]'

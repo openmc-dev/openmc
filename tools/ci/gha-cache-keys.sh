@@ -17,6 +17,11 @@ if [[ "$LIBMESH" == 'y' ]]; then
     --tags v1.7.1 )" >> $GITHUB_ENV
 fi
 
+if [[ "$XDG" == 'y' ]]; then
+    echo "XDG_HASH=$(git ls-remote https://github.com/xdg-org/xdg.git \
+    --branches main )" >> $GITHUB_ENV
+fi
+
 if [[ "$MPI" == 'y' ]]; then
     dpkg-query -W libmpich-dev libhdf5-mpich-dev > $GITHUB_WORKSPACE/tools/ci/mpi-deps.txt
     cat $GITHUB_WORKSPACE/tools/ci/mpi-deps.txt

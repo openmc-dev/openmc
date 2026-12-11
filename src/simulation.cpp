@@ -355,6 +355,7 @@ vector<double> k_generation;
 vector<int64_t> work_index;
 
 int64_t simulation_tracks_completed {0};
+int64_t previous_tracks_completed {0};
 
 } // namespace simulation
 
@@ -793,6 +794,7 @@ int64_t compute_particle_id(int64_t index_source)
 {
   if (settings::use_shared_secondary_bank) {
     return simulation::work_index[mpi::rank] + index_source +
+           simulation::previous_tracks_completed +
            simulation::simulation_tracks_completed;
   } else {
     return simulation::work_index[mpi::rank] + index_source;

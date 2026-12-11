@@ -182,6 +182,7 @@ int openmc_finalize()
   simulation::need_depletion_rx = false;
   simulation::ssw_current_file = 1;
   simulation::total_gen = 0;
+  simulation::previous_tracks_completed = 0;
 
   simulation::entropy_mesh = nullptr;
   simulation::ufs_mesh = nullptr;
@@ -247,6 +248,14 @@ int openmc_reset()
   settings::cmfd_run = false;
 
   simulation::n_lost_particles = 0;
+
+  // In shared secondary bank mode the number of tracks completed sets the
+  // particle IDs, and so the random number seeds. Carry it over so that
+  // whatever is simulated after the reset does not repeat them.
+  if (settings::use_shared_secondary_bank) {
+    simulation::previous_tracks_completed +=
+      simulation::simulation_tracks_completed;
+  }
   simulation::simulation_tracks_completed = 0;
 
   return 0;
@@ -267,6 +276,7 @@ int openmc_hard_reset()
   // Reset total generations and keff guess
   simulation::keff = 1.0;
   simulation::total_gen = 0;
+  simulation::previous_tracks_completed = 0;
 
   // Reset the random number generator state
   openmc::openmc_set_seed(DEFAULT_SEED);

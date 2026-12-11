@@ -53,6 +53,12 @@ extern vector<int64_t> work_index;
 extern int64_t
   simulation_tracks_completed; //!< Number of tracks completed on this rank
 
+//! Tracks completed in shared secondary bank mode before the last call to
+//! openmc_reset(), or before the batch a run restarted from. Keeps particle
+//! IDs, and so random number seeds, unique across resets and restarts. Cleared
+//! by openmc_hard_reset().
+extern int64_t previous_tracks_completed;
+
 } // namespace simulation
 
 //==============================================================================

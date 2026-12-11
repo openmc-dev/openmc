@@ -397,7 +397,7 @@ void RandomRay::attenuate_flux(double distance, bool is_active, double offset)
     // we just attenuate the flux as normal, and set
     // the mesh bin to 0 (unless the rank this ray came from already did so)
     if (n_segments_done_ >= n_segments_to_skip_) {
-      attenuate_flux_inner(distance, is_active, sr, 0, r(), distance);
+      attenuate_flux_inner(distance, is_active, sr, 0, r());
     }
     if (!has_left_subdomain()) {
       n_segments_done_++;
@@ -445,8 +445,8 @@ void RandomRay::attenuate_flux(double distance, bool is_active, double offset)
         continue;
       }
 
-      attenuate_flux_inner(physical_length, is_active, sr, mesh_bins_[b], start,
-        offset + distance);
+      attenuate_flux_inner(
+        physical_length, is_active, sr, mesh_bins_[b], start);
 
       // If the ray has left the MPI subdomain, stop transport here
       if (has_left_subdomain()) {
@@ -469,8 +469,8 @@ void RandomRay::attenuate_flux(double distance, bool is_active, double offset)
   }
 }
 
-void RandomRay::attenuate_flux_inner(double distance, bool is_active,
-  int64_t sr, int mesh_bin, Position r, double segment_length)
+void RandomRay::attenuate_flux_inner(
+  double distance, bool is_active, int64_t sr, int mesh_bin, Position r)
 {
   SourceRegionKey sr_key {sr, mesh_bin};
   Position midpoint = r + u() * (distance / 2.0);
@@ -483,21 +483,6 @@ void RandomRay::attenuate_flux_inner(double distance, bool is_active,
 
     // If current rank is not the owner return and mark as not local.
     if (owner != mpi::rank) {
-      // A segment can run slightly past a lattice plane, as the distance to a
-      // boundary keeps a higher-level one within a relative tolerance. A piece
-      // short enough to have its midpoint past the plane is not in this source
-      // region, and a ray restarted there can be lost, so it is skipped, as a
-      // new source region there would be in
-      // get_subdivided_source_region_handle.
-      if (distance <= 2.0 * FP_REL_PRECISION * segment_length) {
-        GeometryState gs;
-        gs.r() = midpoint;
-        gs.u() = {1.0, 0.0, 0.0};
-        if (!exhaustive_find_cell(gs) ||
-            domain_->lookup_base_source_region_idx(gs) != sr) {
-          return;
-        }
-      }
       is_local_ = false;
       owner_rank_ = owner;
       return;

@@ -112,24 +112,8 @@ public:
   // Methods
   void event_advance_ray();
   void attenuate_flux(double distance, bool is_active, double offset = 0.0);
-
-  //! Attenuate the flux along one piece of a track through a cell: the part
-  //! of it in one bin of the cell's source region mesh, or all of it if the
-  //! cell has no such mesh
-  //
-  //! \param distance Length of the piece
-  //! \param is_active Whether the ray is past its dead zone
-  //! \param sr Base source region the track is in
-  //! \param mesh_bin Mesh bin the piece is in (C_NONE outside of the mesh, 0
-  //!   with no mesh)
-  //! \param r Start of the piece
-  //! \param segment_length Length of the whole track through the cell, from
-  //!   one surface crossing to the next. A track can run past a lattice plane
-  //!   by a small fraction of this length, so it sets how short a piece has
-  //!   to be before a hand-off to another rank checks that the piece is still
-  //!   in this source region.
-  void attenuate_flux_inner(double distance, bool is_active, int64_t sr,
-    int mesh_bin, Position r, double segment_length);
+  void attenuate_flux_inner(
+    double distance, bool is_active, int64_t sr, int mesh_bin, Position r);
   void attenuate_flux_flat_source(
     SourceRegionHandle& srh, double distance, bool is_active, Position r);
   void attenuate_flux_flat_source_void(

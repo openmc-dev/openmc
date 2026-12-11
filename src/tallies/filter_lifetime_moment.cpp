@@ -1,5 +1,6 @@
 #include "openmc/tallies/filter_lifetime_moment.h"
 
+#include <limits>    // for numeric_limits
 #include <stdexcept> // for invalid_argument
 
 #include "openmc/capi.h"
@@ -22,6 +23,11 @@ void LifetimeMomentFilter::set_order(int order)
 {
   if (order < 0) {
     throw std::invalid_argument {"Lifetime moment order must be non-negative."};
+  }
+  // The number of bins, order + 1, must fit in an int
+  if (order == std::numeric_limits<int>::max()) {
+    throw std::invalid_argument {
+      "Lifetime moment order must be less than " + std::to_string(order) + "."};
   }
   order_ = order;
   n_bins_ = order_ + 1;
@@ -101,9 +107,10 @@ extern "C" int openmc_lifetime_moment_filter_set_order(int32_t index, int order)
   }
 
   // The tally strides and results are sized when the simulation is
-  // initialized, so the number of bins cannot change after that. A negative
+  // initialized, so the number of bins cannot change after that. An invalid
   // order is refused by set_order below in every state.
-  if (simulation::initialized && order >= 0 && order != filt->order()) {
+  if (simulation::initialized && order >= 0 &&
+      order < std::numeric_limits<int>::max() && order != filt->order()) {
     set_errmsg("The order of a lifetime moment filter cannot be changed while "
                "a simulation is initialized.");
     return OPENMC_E_ALLOCATE;

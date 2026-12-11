@@ -27,6 +27,7 @@ classifiers = [
 ]
 dependencies = [
     "numpy",
+    "libcst",
     "h5py",
     "scipy",
     "ipython",

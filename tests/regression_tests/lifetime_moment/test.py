@@ -33,12 +33,17 @@ filter, which are scored by a separate routine for each banked fission neutron
 (with and without a delayed group filter), agree with the same tallies without
 that filter to round-off.
 
-The last test checks that a tally created through openmc.lib after
+The runtime tally test checks that a tally created through openmc.lib after
 initialization, with the default track-length estimator, scores the same
-events as the same tally read from tallies.xml.
+events as the same tally read from tallies.xml. The tests after it run a
+simulation through openmc.lib after changes of the order of a filter, of the
+estimator, or of the type of a tally. A change refused while a simulation is
+initialized leaves the results of that simulation unchanged, and a change made
+after the simulation is finalized applies to the next one.
 
 """
 from math import factorial
+import re
 
 import numpy as np
 import openmc
@@ -300,5 +305,202 @@ def test_lifetime_moment_runtime_tally(run_in_tmpdir):
         np.testing.assert_allclose(runtime.mean, xml_tally.mean,
                                    rtol=1e-12, atol=0.0)
         assert np.all(runtime.mean > 0.0)
+    finally:
+        model.finalize_lib()
+
+
+ORDER_REFUSED = ('The order of a lifetime moment filter cannot be changed '
+                 'while a simulation is initialized.')
+TYPE_REFUSED = ('A tally with a lifetime moment filter and a track-length '
+                'estimator cannot be changed to a volume tally while a '
+                'simulation is initialized.')
+
+
+def exactly(message):
+    return '^' + re.escape(message) + '$'
+
+
+def lifetime_tallies_model():
+    """The model of runtime_tally_model with lifetime moment tallies of the
+    flux with an energy filter, one of them analog, and a tally without a
+    lifetime moment filter"""
+    model = runtime_tally_model()
+    energy = openmc.EnergyFilter([0.0, 1.0, 1.0e3, 20.0e6], filter_id=12)
+    pointwise = openmc.Tally(tally_id=8)
+    pointwise.filters = [energy, openmc.LifetimeMomentFilter(0, filter_id=13)]
+    pointwise.scores = ['flux']
+    analog = openmc.Tally(tally_id=9)
+    analog.filters = [openmc.LifetimeMomentFilter(1, filter_id=14), energy]
+    analog.scores = ['flux']
+    analog.estimator = 'analog'
+    other = openmc.Tally(tally_id=10)
+    other.filters = [energy]
+    other.scores = ['flux']
+    model.tallies.extend([pointwise, analog, other])
+    return model
+
+
+def init_lib(model):
+    # One thread, so that two runs from the same random number state score
+    # the same events in the same order
+    model.init_lib(output=False, threads=1, event_based=config['event'])
+
+
+def run_simulation(change=None):
+    """Run a simulation from the initial random number state, calling change
+    after it is initialized, and return copies of the tally results"""
+    openmc.lib.hard_reset()
+    openmc.lib.simulation_init()
+    try:
+        if change is not None:
+            change()
+        for _ in openmc.lib.iter_batches():
+            pass
+    finally:
+        openmc.lib.simulation_finalize()
+    return {t.id: t.results.copy() for t in openmc.lib.tallies.values()}
+
+
+def test_lifetime_moment_refused_order_run(run_in_tmpdir):
+    # The simulation runs to its end after a refused change of order, with the
+    # results of the same simulation without it
+    model = lifetime_tallies_model()
+    init_lib(model)
+    try:
+        def change_order():
+            with pytest.raises(openmc.exceptions.AllocationError,
+                               match=exactly(ORDER_REFUSED)):
+                openmc.lib.filters[13].order = 2
+
+        reference = run_simulation()
+        results = run_simulation(change_order)
+        assert openmc.lib.filters[13].order == 0
+        assert reference[8].shape == (3, 1, 3)
+        assert reference[8][:, 0, 1].sum() > 0.0
+        assert set(results) == set(reference) == {7, 8, 9, 10}
+        for i in reference:
+            assert np.array_equal(results[i], reference[i])
+    finally:
+        model.finalize_lib()
+
+
+def test_lifetime_moment_order_after_finalize(run_in_tmpdir):
+    # An order changed after the simulation is finalized applies to the next
+    # simulation, whose moments of the orders of the previous one are the same
+    model = lifetime_tallies_model()
+    init_lib(model)
+    try:
+        reference = run_simulation()
+        assert reference[7].shape == (3, 1, 3)
+        openmc.lib.filters[11].order = 3
+        assert openmc.lib.filters[11].n_bins == 4
+        results = run_simulation()
+        tally = openmc.lib.tallies[7]
+        assert tally.num_realizations == 2
+        assert results[7].shape == (4, 1, 3)
+        assert np.all(np.isfinite(results[7]))
+        assert np.all(results[7][:, 0, 1] > 0.0)
+        assert np.array_equal(results[7][:3], reference[7])
+    finally:
+        model.finalize_lib()
+
+
+def test_lifetime_moment_estimator_after_finalize(run_in_tmpdir):
+    # Estimators changed after the simulation is finalized are checked at the
+    # next initialization: a track-length estimator is replaced by a collision
+    # estimator, and a collision estimator is kept
+    model = lifetime_tallies_model()
+    init_lib(model)
+    try:
+        pointwise, analog = openmc.lib.tallies[8], openmc.lib.tallies[9]
+        run_simulation()
+        pointwise.estimator = 'tracklength'
+        analog.estimator = 'collision'
+
+        def check_estimators():
+            assert pointwise.estimator == 'collision'
+            assert analog.estimator == 'collision'
+
+        results = run_simulation(check_estimators)
+        for tally in (pointwise, analog):
+            assert tally.num_realizations == 2
+            assert np.all(np.isfinite(results[tally.id]))
+            assert results[tally.id][:, 0, 1].sum() > 0.0
+
+        # Both collision tallies score the flux in the same energy bins, the
+        # zeroth moment of the analog tally first
+        assert results[9].shape == (6, 1, 3)
+        assert np.array_equal(results[9][:3], results[8])
+    finally:
+        model.finalize_lib()
+
+
+def test_lifetime_moment_refused_type_run(run_in_tmpdir):
+    # A volume tally with a lifetime moment filter changed to a mesh surface
+    # tally with a track-length estimator cannot become a volume tally again
+    # while the simulation is initialized; once its estimator is a collision
+    # estimator again it can, and the simulation gives the results of the same
+    # simulation without these changes
+    model = lifetime_tallies_model()
+    init_lib(model)
+    try:
+        pointwise = openmc.lib.tallies[8]
+
+        def change_type():
+            assert pointwise.estimator == 'collision'
+            pointwise.type = 'mesh-surface'
+            pointwise.estimator = 'tracklength'
+            with pytest.raises(openmc.exceptions.AllocationError,
+                               match=exactly(TYPE_REFUSED)):
+                pointwise.type = 'volume'
+            assert pointwise.type == 'mesh-surface'
+            assert pointwise.estimator == 'tracklength'
+            pointwise.estimator = 'collision'
+            pointwise.type = 'volume'
+
+        reference = run_simulation()
+        results = run_simulation(change_type)
+        assert (pointwise.type, pointwise.estimator) == ('volume', 'collision')
+        assert reference[8][:, 0, 1].sum() > 0.0
+        assert set(results) == set(reference)
+        for i in reference:
+            assert np.array_equal(results[i], reference[i])
+    finally:
+        model.finalize_lib()
+
+
+def test_lifetime_moment_surface_estimator_run(run_in_tmpdir):
+    # Surface and mesh surface current tallies with a lifetime moment filter
+    # may change their estimator while the simulation is initialized, and the
+    # simulation runs to its end
+    model = runtime_tally_model()
+    surfaces = list(model.geometry.get_all_surfaces().values())
+    mesh = openmc.RegularMesh()
+    mesh.lower_left = (-1.0, -1.0, -1.0)
+    mesh.upper_right = (1.0, 1.0, 1.0)
+    mesh.dimension = (2, 1, 1)
+    surface = openmc.Tally(tally_id=15)
+    surface.filters = [openmc.SurfaceFilter(surfaces),
+                       openmc.LifetimeMomentFilter(1, filter_id=16)]
+    surface.scores = ['current']
+    mesh_surface = openmc.Tally(tally_id=17)
+    mesh_surface.filters = [openmc.MeshSurfaceFilter(mesh),
+                            openmc.LifetimeMomentFilter(1, filter_id=18)]
+    mesh_surface.scores = ['current']
+    model.tallies.extend([surface, mesh_surface])
+
+    init_lib(model)
+    try:
+        def change_estimators():
+            for tally_id in (15, 17):
+                tally = openmc.lib.tallies[tally_id]
+                for estimator in ('collision', 'tracklength', 'analog'):
+                    tally.estimator = estimator
+                    assert tally.estimator == estimator
+
+        results = run_simulation(change_estimators)
+        assert openmc.lib.tallies[17].num_realizations == 2
+        assert np.all(np.isfinite(results[17]))
+        assert results[17][:, 0, 1].sum() > 0.0
     finally:
         model.finalize_lib()

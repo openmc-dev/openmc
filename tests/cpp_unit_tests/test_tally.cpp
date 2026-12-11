@@ -16,6 +16,7 @@
 #include <pugixml.hpp>
 
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1135,4 +1136,244 @@ TEST_CASE("Surface lifetime moment tallies may change their estimator while a "
       REQUIRE(tally->estimator_ == estimator);
     }
   }
+}
+
+TEST_CASE("A lifetime moment tally with a track-length estimator cannot become "
+          "a volume tally while a simulation is initialized")
+{
+  REQUIRE_FALSE(simulation::initialized);
+  using TE = TallyEstimator;
+  using TT = TallyType;
+  const std::string refused =
+    "A tally with a lifetime moment filter and a track-length estimator "
+    "cannot be changed to a volume tally while a simulation is initialized.";
+  auto* lifetime = Filter::create("lifetimemoment");
+  auto* energy = three_group_filter();
+
+  // A volume tally whose track-length estimator is replaced by a collision
+  // estimator when the simulation is initialized
+  vector<Filter*> energy_lifetime {energy, lifetime};
+  Tally* volume = Tally::create();
+  volume->set_filters(energy_lifetime);
+  volume->set_scores({"flux"});
+  check_estimator(volume);
+  REQUIRE(volume->type_ == TT::VOLUME);
+  REQUIRE(volume->estimator_ == TE::COLLISION);
+
+  // Mesh surface current tallies with a lifetime moment filter, with a
+  // track-length, a collision and an analog estimator
+  vector<Filter*> mesh_lifetime {Filter::create("meshsurface"), lifetime};
+  Tally* track = Tally::create();
+  track->set_filters(mesh_lifetime);
+  track->set_scores({"current"});
+  REQUIRE(track->type_ == TT::MESH_SURFACE);
+  REQUIRE(track->estimator_ == TE::TRACKLENGTH);
+  Tally* collision = Tally::create();
+  collision->set_filters(mesh_lifetime);
+  collision->set_scores({"current"});
+  collision->estimator_ = TE::COLLISION;
+  Tally* analog = Tally::create();
+  analog->set_filters(mesh_lifetime);
+  analog->set_scores({"current"});
+  analog->estimator_ = TE::ANALOG;
+
+  // A surface tally with a track-length estimator and no lifetime moment
+  // filter
+  vector<Filter*> surface_only {Filter::create("surface")};
+  Tally* other = Tally::create();
+  other->set_filters(surface_only);
+  other->set_scores({"current"});
+  other->estimator_ = TE::TRACKLENGTH;
+  REQUIRE(other->type_ == TT::SURFACE);
+
+  // A volume tally with a lifetime moment filter that kept a track-length
+  // estimator, as a tally does until the simulation is initialized
+  Tally* unchecked = Tally::create();
+  unchecked->set_filters(energy_lifetime);
+  unchecked->set_scores({"flux"});
+  REQUIRE(unchecked->type_ == TT::VOLUME);
+  REQUIRE(unchecked->estimator_ == TE::TRACKLENGTH);
+
+  int32_t i_volume = model::tally_map.at(volume->id());
+  int32_t i_track = model::tally_map.at(track->id());
+  int32_t i_collision = model::tally_map.at(collision->id());
+  int32_t i_analog = model::tally_map.at(analog->id());
+  int32_t i_other = model::tally_map.at(other->id());
+  int32_t i_unchecked = model::tally_map.at(unchecked->id());
+  int32_t past_end = model::tallies.size();
+
+  auto require_state = [](const Tally* tally, TT type, TE estimator) {
+    REQUIRE(tally->type_ == type);
+    REQUIRE(tally->estimator_ == estimator);
+    int value = -1;
+    int32_t index = model::tally_map.at(tally->id());
+    REQUIRE(openmc_tally_get_type(index, &value) == 0);
+    REQUIRE(value == static_cast<int>(type));
+    REQUIRE(openmc_tally_get_estimator(index, &value) == 0);
+    REQUIRE(value == static_cast<int>(estimator));
+  };
+
+  // Input errors keep their codes and messages in both states, and leave the
+  // tallies unchanged
+  auto check_input_errors = [&]() {
+    for (int32_t i : {i_volume, i_track, i_other}) {
+      const auto* tally = model::tallies[i].get();
+      TT type = tally->type_;
+      TE estimator = tally->estimator_;
+      set_errmsg("");
+      REQUIRE(openmc_tally_set_type(i, "cell") == OPENMC_E_INVALID_ARGUMENT);
+      REQUIRE(err_msg() == "Unknown tally type: cell");
+      set_errmsg("");
+      REQUIRE(openmc_tally_set_type(i, "Volume") == OPENMC_E_INVALID_ARGUMENT);
+      REQUIRE(err_msg() == "Unknown tally type: Volume");
+      require_state(tally, type, estimator);
+    }
+    for (int32_t i : {past_end, -1}) {
+      for (const char* type : {"volume", "mesh-surface"}) {
+        set_errmsg("");
+        REQUIRE(openmc_tally_set_type(i, type) == OPENMC_E_OUT_OF_BOUNDS);
+        REQUIRE(err_msg() == "Index in tallies array is out of bounds.");
+      }
+    }
+  };
+
+  check_input_errors();
+  {
+    SimulationInitialized initialized;
+    check_input_errors();
+
+    // The volume tally may become a mesh surface tally, which may then take a
+    // track-length estimator, but it cannot become a volume tally again with
+    // that estimator. The refusal leaves the type and the estimator unchanged.
+    REQUIRE(openmc_tally_set_type(i_volume, "mesh-surface") == 0);
+    REQUIRE(openmc_tally_set_estimator(i_volume, "tracklength") == 0);
+    require_state(volume, TT::MESH_SURFACE, TE::TRACKLENGTH);
+    set_errmsg("");
+    REQUIRE(openmc_tally_set_type(i_volume, "volume") == OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == refused);
+    require_state(volume, TT::MESH_SURFACE, TE::TRACKLENGTH);
+
+    // From a surface tally as well; other changes of type are accepted
+    REQUIRE(openmc_tally_set_type(i_volume, "surface") == 0);
+    require_state(volume, TT::SURFACE, TE::TRACKLENGTH);
+    set_errmsg("");
+    REQUIRE(openmc_tally_set_type(i_volume, "volume") == OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == refused);
+    require_state(volume, TT::SURFACE, TE::TRACKLENGTH);
+    REQUIRE(openmc_tally_set_type(i_volume, "mesh-surface") == 0);
+    require_state(volume, TT::MESH_SURFACE, TE::TRACKLENGTH);
+    check_input_errors();
+
+    // Once the estimator is no longer track length, the tally may become a
+    // volume tally again
+    REQUIRE(openmc_tally_set_estimator(i_volume, "collision") == 0);
+    REQUIRE(openmc_tally_set_type(i_volume, "volume") == 0);
+    require_state(volume, TT::VOLUME, TE::COLLISION);
+
+    // The same for a mesh surface tally given a track-length estimator before
+    // the simulation was initialized
+    set_errmsg("");
+    REQUIRE(openmc_tally_set_type(i_track, "volume") == OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == refused);
+    require_state(track, TT::MESH_SURFACE, TE::TRACKLENGTH);
+
+    // A tally with a lifetime moment filter and a collision or analog
+    // estimator may become a volume tally
+    REQUIRE(openmc_tally_set_type(i_collision, "volume") == 0);
+    require_state(collision, TT::VOLUME, TE::COLLISION);
+    REQUIRE(openmc_tally_set_type(i_analog, "volume") == 0);
+    require_state(analog, TT::VOLUME, TE::ANALOG);
+
+    // A tally with a track-length estimator and no lifetime moment filter may
+    // become a volume tally
+    REQUIRE(openmc_tally_set_type(i_other, "volume") == 0);
+    require_state(other, TT::VOLUME, TE::TRACKLENGTH);
+
+    // Setting the current type of a volume tally is not a change
+    REQUIRE(openmc_tally_set_type(i_unchecked, "volume") == 0);
+    require_state(unchecked, TT::VOLUME, TE::TRACKLENGTH);
+    REQUIRE(openmc_tally_set_type(i_volume, "volume") == 0);
+    require_state(volume, TT::VOLUME, TE::COLLISION);
+    check_input_errors();
+  }
+
+  // Before the simulation is initialized, or after it is finalized, every
+  // change of type is accepted, and the next initialization replaces a
+  // track-length estimator of a volume tally again
+  REQUIRE_FALSE(simulation::initialized);
+  REQUIRE(openmc_tally_set_type(i_volume, "mesh-surface") == 0);
+  REQUIRE(openmc_tally_set_estimator(i_volume, "tracklength") == 0);
+  REQUIRE(openmc_tally_set_type(i_volume, "volume") == 0);
+  require_state(volume, TT::VOLUME, TE::TRACKLENGTH);
+  REQUIRE(openmc_tally_set_type(i_track, "volume") == 0);
+  require_state(track, TT::VOLUME, TE::TRACKLENGTH);
+  check_input_errors();
+  check_estimator(volume);
+  require_state(volume, TT::VOLUME, TE::COLLISION);
+}
+
+TEST_CASE("A lifetime moment order whose number of bins overflows an int is "
+          "refused")
+{
+  REQUIRE_FALSE(simulation::initialized);
+  constexpr int int_max = std::numeric_limits<int>::max();
+  const std::string invalid =
+    "Lifetime moment order must be less than 2147483647.";
+  REQUIRE(int_max == 2147483647);
+
+  // The setter of the filter throws and leaves the filter unchanged
+  auto* filter =
+    dynamic_cast<LifetimeMomentFilter*>(Filter::create("lifetimemoment"));
+  REQUIRE(filter);
+  filter->set_order(2);
+  try {
+    filter->set_order(int_max);
+    FAIL("set_order(INT_MAX) did not throw");
+  } catch (const std::invalid_argument& e) {
+    REQUIRE(std::string(e.what()) == invalid);
+  }
+  REQUIRE(filter->order() == 2);
+  REQUIRE(filter->n_bins() == 3);
+
+  int32_t index = model::filter_map.at(filter->id());
+  auto check_refused = [&](int order) {
+    set_errmsg("");
+    REQUIRE(openmc_lifetime_moment_filter_set_order(index, int_max) ==
+            OPENMC_E_INVALID_ARGUMENT);
+    REQUIRE(err_msg() == invalid);
+    int value = -1;
+    REQUIRE(openmc_lifetime_moment_filter_get_order(index, &value) == 0);
+    REQUIRE(value == order);
+    REQUIRE(filter->n_bins() == order + 1);
+  };
+
+  // Through the C API, before the simulation is initialized
+  check_refused(2);
+  {
+    // While it is initialized the order is not reported as a change
+    SimulationInitialized initialized;
+    check_refused(2);
+
+    // The largest order with a number of bins that fits is a change
+    set_errmsg("");
+    REQUIRE(openmc_lifetime_moment_filter_set_order(index, int_max - 1) ==
+            OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == "The order of a lifetime moment filter cannot be "
+                         "changed while a simulation is initialized.");
+    REQUIRE(filter->order() == 2);
+  }
+
+  // The largest order with a number of bins that fits is accepted
+  REQUIRE(openmc_lifetime_moment_filter_set_order(index, int_max - 1) == 0);
+  REQUIRE(filter->order() == int_max - 1);
+  REQUIRE(filter->n_bins() == int_max);
+  {
+    SimulationInitialized initialized;
+    check_refused(int_max - 1);
+    REQUIRE(openmc_lifetime_moment_filter_set_order(index, int_max - 1) == 0);
+    REQUIRE(filter->n_bins() == int_max);
+  }
+  check_refused(int_max - 1);
+  REQUIRE(openmc_lifetime_moment_filter_set_order(index, 0) == 0);
+  REQUIRE(filter->n_bins() == 1);
 }

@@ -364,7 +364,17 @@ IndependentSource::IndependentSource(pugi::xml_node node) : Source(node)
     // Determine external source energy distribution
     if (check_for_node(node, "energy")) {
       pugi::xml_node node_dist = node.child("energy");
-      energy_ = distribution_from_xml(node_dist);
+      if (settings::solver_type == SolverType::RANDOM_RAY &&
+          check_for_node(node_dist, "bias") &&
+          check_for_node(node_dist, "type") &&
+          get_node_value(node_dist, "type", true, true) == "discrete") {
+        // Random ray bins the physical energy probabilities directly.
+        auto params = get_node_array<double>(node_dist, "parameters");
+        size_t n = params.size() / 2;
+        energy_ = make_unique<Discrete>(params.data(), params.data() + n, n);
+      } else {
+        energy_ = distribution_from_xml(node_dist);
+      }
 
       // For decay photon sources, use the absolute photon emission rate in
       // [photons/s] as the source strength
@@ -437,12 +447,13 @@ SourceSite IndependentSource::sample(uint64_t* seed) const
   if (settings::solver_type != SolverType::RANDOM_RAY) {
     // Check for monoenergetic source above maximum particle energy
     auto p = particle_.transport_index();
+    double E_max = data::energy_max[p];
     auto energy_ptr = dynamic_cast<Discrete*>(energy_.get());
     auto decay_spectrum = dynamic_cast<DecaySpectrum*>(energy_.get());
     if (energy_ptr) {
       auto energies =
         tensor::Tensor<double>(energy_ptr->x().data(), energy_ptr->x().size());
-      if ((energies > data::energy_max[p]).any()) {
+      if ((energies > E_max).any()) {
         fatal_error("Source energy above range of energies of at least "
                     "one cross section table");
       }
@@ -462,9 +473,9 @@ SourceSite IndependentSource::sample(uint64_t* seed) const
         E_wgt = E_wgt_temp;
       }
 
-      // Resample if energy falls above maximum particle energy
-      if (site.E < data::energy_max[p] &&
-          (satisfies_energy_constraints(site.E)))
+      // The highest energy group includes its upper edge.
+      bool in_range = settings::run_CE ? site.E < E_max : site.E <= E_max;
+      if (in_range && satisfies_energy_constraints(site.E))
         break;
 
       ++n_local_reject;
@@ -1855,9 +1866,7 @@ SourceSite sample_external_source(uint64_t* seed)
 
   // If running in MG, convert site.E to group
   if (!settings::run_CE) {
-    site.E = lower_bound_index(data::mg.rev_energy_bins_.begin(),
-      data::mg.rev_energy_bins_.end(), site.E);
-    site.E = data::mg.num_energy_groups_ - site.E - 1.;
+    site.E = data::mg.get_source_group_index(site.particle, site.E);
   }
 
   return site;

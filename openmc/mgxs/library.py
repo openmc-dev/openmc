@@ -1471,7 +1471,7 @@ class Library:
                     else:
                         xsdata_name = xsdata_names[i]
 
-                    # Create XSdata and Macroscopic for this domain
+                    # Create XSdata for this domain
                     xsdata = self.get_xsdata(domain, xsdata_name,
                                              subdomain=subdomain)
                     mgxs_file.add_xsdata(xsdata)
@@ -1589,23 +1589,22 @@ class Library:
             geometry.root_universe = root
             materials = openmc.Materials()
 
-            for i, subdomain in enumerate(self.domains[0].indices):
+            for i, _ in enumerate(self.domains[0].indices):
                 xsdata = mgxs_file.xsdatas[i]
 
                 # Build the macroscopic and assign it to the cell of
                 # interest
-                macroscopic = openmc.Macroscopic(name=xsdata.name)
 
                 # Create Material and add to collection
                 material = openmc.Material(name=xsdata.name)
-                material.add_macroscopic(macroscopic)
+                material.add_macroscopic(xsdata.name)
                 materials.append(material)
 
                 # Set the materials for each of the universes
                 cells[i].fill = materials[i]
 
         else:
-            # Create a copy of the Geometry for these Macroscopics
+            # Create a copy of the Geometry for these materials
             geometry = copy.deepcopy(self.geometry)
             materials = openmc.Materials()
 
@@ -1615,12 +1614,9 @@ class Library:
             # Create the xsdata object and add it to the mgxs_file
             for i, domain in enumerate(self.domains):
                 xsdata = mgxs_file.xsdatas[i]
-
-                macroscopic = openmc.Macroscopic(name=xsdata.name)
-
                 # Create Material and add to collection
                 material = openmc.Material(name=xsdata.name)
-                material.add_macroscopic(macroscopic)
+                material.add_macroscopic(xsdata.name)
                 materials.append(material)
 
                 # Differentiate Geometry with new Material
@@ -1634,8 +1630,8 @@ class Library:
                     for cell in all_cells:
                         if not isinstance(cell.fill, openmc.Material):
                             warn('If the library domain includes a lattice or universe cell '
-                            'in conjunction with a consituent cell of that lattice/universe, '
-                            'the multi-group simulation will fail')
+                                 'in conjunction with a consituent cell of that lattice/universe, '
+                                 'the multi-group simulation will fail')
                         if cell.id == domain.id:
                             cell.fill = material
 
@@ -1739,7 +1735,7 @@ class Library:
         if 'nu-scatter matrix' not in self.mgxs_types and \
             'consistent nu-scatter matrix' not in self.mgxs_types and \
             'scatter matrix' not in self.mgxs_types and \
-            'consistent scatter matrix' not in self.mgxs_types:
+                'consistent scatter matrix' not in self.mgxs_types:
             error_flag = True
             warn('A "nu-scatter matrix", "consistent nu-scatter matrix", '
                  '"scatter matrix", or "consistent scatter matrix" MGXS '

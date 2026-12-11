@@ -957,18 +957,14 @@ Once the ``mgxs.h5`` library file has been generated, we can then manually make
 the necessary edits to the material definitions so that they load from the
 multigroup library instead of defining their isotopic contents, as::
 
-    # Instantiate some Macroscopic Data
-    fuel_data = openmc.Macroscopic('UO2 (2.4%)')
-    water_data = openmc.Macroscopic('Hot borated water')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic data
     fuel = openmc.Material(name='UO2 (2.4%)')
     fuel.set_density('macro', 1.0)
-    fuel.add_macroscopic(fuel_data)
+    fuel.add_macroscopic('UO2 (2.4%)')
 
     water = openmc.Material(name='Hot borated water')
     water.set_density('macro', 1.0)
-    water.add_macroscopic(water_data)
+    water.add_macroscopic('Hot borated water')
 
     # Instantiate a Materials collection and export to XML
     materials = openmc.Materials([fuel, water])
@@ -1085,6 +1081,32 @@ points of 1.0e-2 and 1.0e1.
 
     # Add fixed source and ray sampling source to settings file
     settings.source = [neutron_source]
+
+~~~~~~~~~~~~~~~~
+Photon Transport
+~~~~~~~~~~~~~~~~
+
+The random ray solver supports forward and adjoint fixed-source photon
+calculations. A continuous-energy photon model can be converted and run with
+the same workflow used for neutron models::
+
+  model.settings.run_mode = 'fixed source'
+  model.settings.source = openmc.IndependentSource(..., particle='photon')
+
+  model.convert_to_multigroup(
+      groups=[1.0e3, 1.0e5, 5.0e5, 1.1e6],
+      particle_type='photon',
+      ...
+  )
+  model.convert_to_random_ray()
+  model.run()
+
+The source and the multigroup library must both specify photons. The group
+structure should span the source spectrum and the secondary photon energies of
+interest, with its lower boundary consistent with the photon energy cutoff.
+For an adjoint calculation, set ``settings.random_ray['adjoint'] = True``.
+See :ref:`methods_random_ray_photon` for the cross-section representation and
+angular approximation. Coupled neutron--photon solves are not yet supported.
 
 .. _usersguide_vol_estimators:
 

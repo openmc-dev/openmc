@@ -416,10 +416,13 @@ void RandomRay::attenuate_flux(double distance, bool is_active, double offset)
     Position end = start + (distance - 2.0 * TINY_BIT) * u();
     double reduced_distance = (end - start).norm();
 
-    // Ray trace through the mesh and record bins and lengths
+    // Ray trace through the mesh and record bins and lengths. Portions of the
+    // segment outside of the mesh go, in order and at the right places on the
+    // ray, to a source region of their own.
     mesh_bins_.resize(0);
     mesh_fractional_lengths_.resize(0);
-    mesh->bins_crossed(start, end, u(), mesh_bins_, mesh_fractional_lengths_);
+    mesh->bins_crossed_with_outside(
+      start, end, u(), mesh_bins_, mesh_fractional_lengths_);
 
     // Loop over all mesh bins and attenuate flux
     for (int b = 0; b < mesh_bins_.size(); b++) {
@@ -470,11 +473,11 @@ void RandomRay::attenuate_flux_inner(
   double distance, bool is_active, int64_t sr, int mesh_bin, Position r)
 {
   SourceRegionKey sr_key {sr, mesh_bin};
+  Position midpoint = r + u() * (distance / 2.0);
 
 #ifdef OPENMC_MPI
   if (mpi::n_procs > 1) {
     // Check which rank owns the source region at the current position
-    Position midpoint = r + u() * (distance / 2.0);
     int owner = mpi::decomp_map.find_owner(SourceRegionKey(sr, mesh_bin),
       midpoint, domain_->discovered_source_regions_);
 
@@ -488,7 +491,8 @@ void RandomRay::attenuate_flux_inner(
 #endif
 
   SourceRegionHandle srh;
-  srh = domain_->get_subdivided_source_region_handle(sr_key, r, u());
+  srh = domain_->get_subdivided_source_region_handle(
+    sr_key, midpoint - TINY_BIT * u(), u());
   if (srh.is_numerical_fp_artifact_) {
     return;
   }
@@ -571,13 +575,6 @@ void RandomRay::attenuate_flux_flat_source(
     srh.n_hits() += 1;
   }
 
-  // Tally valid position inside the source region (e.g., midpoint of
-  // the ray) if not done already
-  if (!srh.position_recorded()) {
-    srh.position() = midpoint;
-    srh.position_recorded() = 1;
-  }
-
   // Release lock
   srh.unlock();
 }
@@ -610,13 +607,6 @@ void RandomRay::attenuate_flux_flat_source_void(
     srh.centroid_iteration() += midpoint * distance;
     srh.volume_sq() += distance * distance;
     srh.n_hits() += 1;
-
-    // Tally valid position inside the source region (e.g., midpoint of
-    // the ray) if not done already
-    if (!srh.position_recorded()) {
-      srh.position() = midpoint;
-      srh.position_recorded() = 1;
-    }
 
     // Release lock
     srh.unlock();
@@ -755,13 +745,6 @@ void RandomRay::attenuate_flux_linear_source(
     srh.n_hits() += 1;
   }
 
-  // Tally valid position inside the source region (e.g., midpoint of
-  // the ray) if not done already
-  if (!srh.position_recorded()) {
-    srh.position() = midpoint;
-    srh.position_recorded() = 1;
-  }
-
   // Release lock
   srh.unlock();
 }
@@ -856,13 +839,6 @@ void RandomRay::attenuate_flux_linear_source_void(
     srh.centroid_iteration() += midpoint * distance;
     moment_matrix_estimate *= distance;
     srh.mom_matrix() += moment_matrix_estimate;
-
-    // Tally valid position inside the source region (e.g., midpoint of
-    // the ray) if not done already
-    if (!srh.position_recorded()) {
-      srh.position() = midpoint;
-      srh.position_recorded() = 1;
-    }
 
     srh.n_hits() += 1;
 

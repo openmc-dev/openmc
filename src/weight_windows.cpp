@@ -259,6 +259,12 @@ void WeightWindows::set_mesh(int32_t mesh_idx)
   if (mesh_idx < 0 || mesh_idx >= model::meshes.size())
     fatal_error(fmt::format("Could not find a mesh for index {}", mesh_idx));
 
+  if (dynamic_cast<const AngularMesh*>(model::meshes[mesh_idx].get())) {
+    fatal_error(fmt::format(
+      "Angular mesh {} cannot be used for weight window spatial mesh.",
+      model::meshes[mesh_idx]->id()));
+  }
+
   mesh_idx_ = mesh_idx;
   model::meshes[mesh_idx_]->prepare_for_point_location();
   allocate_ww_bounds();
@@ -1137,6 +1143,14 @@ extern "C" int openmc_weight_windows_set_mesh(int32_t ww_idx, int32_t mesh_idx)
 {
   if (int err = verify_ww_index(ww_idx))
     return err;
+  if (mesh_idx < 0 || mesh_idx >= model::meshes.size()) {
+    set_errmsg("Index in 'meshes' array is out of bounds.");
+    return OPENMC_E_OUT_OF_BOUNDS;
+  }
+  if (dynamic_cast<const AngularMesh*>(model::meshes[mesh_idx].get())) {
+    set_errmsg("Angular meshes cannot be used for weight windows.");
+    return OPENMC_E_INVALID_TYPE;
+  }
   const auto& wws = variance_reduction::weight_windows.at(ww_idx);
   wws->set_mesh(mesh_idx);
   return 0;

@@ -87,6 +87,12 @@ void MeshMaterialFilter::set_bins(vector<ElementMat>&& bins)
 
 void MeshMaterialFilter::set_mesh(int32_t mesh)
 {
+  if (dynamic_cast<const AngularMesh*>(model::meshes[mesh].get())) {
+    fatal_error(
+      fmt::format("Angular mesh {} cannot be used on a meshmaterial filter.",
+        model::meshes[mesh]->id()));
+  }
+
   // perform any additional perparation for mesh tallies here
   mesh_ = mesh;
   model::meshes[mesh_]->prepare_for_point_location();

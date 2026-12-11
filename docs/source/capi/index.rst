@@ -332,8 +332,11 @@ Functions
    Set the highest moment order of a lifetime moment filter
 
    :param int32_t index: Index in the filters array
-   :param int order: Highest moment order, which must be non-negative
-   :return: Return status (negative if an error occurred). While a simulation
+   :param int order: Highest moment order, which must be non-negative and
+                     less than INT_MAX
+   :return: Return status (negative if an error occurred). An order of INT_MAX
+            is refused with OPENMC_E_INVALID_ARGUMENT, because its number of
+            bins does not fit in an int. While a simulation
             is initialized, a value that differs from the current order is
             refused with OPENMC_E_ALLOCATE, because the tally results are
             sized from the number of filter bins when the simulation is

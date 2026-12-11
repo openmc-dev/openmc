@@ -4,11 +4,6 @@ import openmc.lib
 from tests.testing_harness import PyAPITestHarness
 
 
-pytestmark = pytest.mark.skipif(
-    not openmc.lib.feature_enabled('xdg-libmesh'),
-    reason="XDG Libmesh backend not enabled"
-)
-
 @pytest.fixture()
 def jezebel_model():
 

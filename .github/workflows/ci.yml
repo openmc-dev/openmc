@@ -231,7 +231,7 @@ jobs:
 
       - name: Restore MOAB
         id: moab
-        if: ${{ matrix.dagmc == 'y' }}
+        if: ${{ matrix.umesh_libs == 'y' }}
         uses: actions/cache@v6
         with:
           path: |
@@ -243,7 +243,7 @@ jobs:
         
       - name: Restore DAGMC
         id: dagmc
-        if: ${{ matrix.dagmc == 'y' }}
+        if: ${{ matrix.umesh_libs == 'y' }}
         uses: actions/cache@v6
         with:
           path: |
@@ -255,7 +255,7 @@ jobs:
 
       - name: Restore libmesh
         id: libmesh
-        if: ${{ matrix.libmesh == 'y' }} 
+        if: ${{ matrix.umesh_libs == 'y' }} 
         uses: actions/cache@v6
         with:
           path: |
@@ -268,7 +268,7 @@ jobs:
 
       - name: Restore XDG
         id: xdg
-        if: ${{ matrix.xdg == 'y' }} 
+        if: ${{ matrix.umesh_libs == 'y' }} 
         uses: actions/cache@v6
         with:
           path: |

@@ -23,10 +23,10 @@ stable. When the development team decides that a release should occur, the
 *develop* branch is merged into *master*.
 
 All new features, enhancements, and bug fixes should be developed on a branch
-that branches off of *develop*. When the feature is completed, a `pull request`_
-is initiated on GitHub that is then reviewed by a committer. If the pull request
-is satisfactory, it is then merged into *develop*. Note that a committer may not
-review their own pull request (i.e., an independent code review is required).
+that branches off of *develop*. Before a `pull request`_ is opened on GitHub, a
+human contributor reviews the proposed changes as described in the
+:ref:`devguide_contribution_process`. A committer then independently reviews the
+pull request before it can be merged into *develop*.
 
 Code Review Criteria
 --------------------
@@ -37,7 +37,10 @@ following criteria must be satisfied for all proposed changes:
 - Changes have a clear purpose and are useful.
 - Compiles and passes all tests under multiple build configurations (This is
   checked by Travis CI).
-- If appropriate, test cases are added to regression or unit test suites.
+- Add or extend unit or regression tests when the existing suite would otherwise
+  miss behavior introduced or corrected by the change. If existing tests cover
+  the change, use those tests. Simple changes such as a one-line typo fix can be
+  verified by inspection.
 - No memory leaks (checked with valgrind_).
 - Conforms to the OpenMC `style guide`_.
 - No degradation of performance or greatly increased memory usage. This is not a

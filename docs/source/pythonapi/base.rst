@@ -174,6 +174,15 @@ Meshes
    openmc.SphericalMesh
    openmc.UnstructuredMesh
    openmc.UnitSpherePointset
+   openmc.SphericalTriangle
+   openmc.UnitSphereTriangularMesh
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+   :template: myfunction.rst
+
+   openmc.triangulate_unit_sphere_mesh
 
 Fields
 ------

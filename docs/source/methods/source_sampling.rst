@@ -161,6 +161,46 @@ and constructing the direction from the polar cosine and azimuth. A
 angles describe particle flight directions and are distinct from the spatial
 angles used to locate a source site.
 
+A :class:`~openmc.stats.MeshAngular` distribution may also be used to 
+construct anisotropic distributions in angle. This is accomplished by 
+partitioning the surface of the unit sphere into spherical triangles (in a 
+:class:`openmc.UnitSphereTriangularMesh`) and assigning a list of strengths 
+for each mesh cell. The strengths array functions identically 
+to a :class:`~openmc.stats.Discrete` distribution; it is used to construct 
+an alias table which the distribution uses to select a particular 
+:class:`openmc.SphericalTriangle` when the source is sampled. Then, a uniform 
+sample is drawn from within the interior of the triangle by inverting the two 
+probability density functions,
+
+.. math::
+
+    F_1(\hat{b}) = \hat{\mathcal{A}}/\mathcal{A},
+    F_2(\theta | \hat{b}) = \frac{1 - cos\theta}{1 - cos\hat{a}}.
+
+Here, :math:`\mathcal{A}` represents the solid angle subtended by a triangle 
+:math:`ABC` over the unit sphere (or equivalently, its area), and
+:math:`\hat{b}` is a side of the subtriangle :math:`AB\hat{C}` with area 
+:math:`\mathcal{\hat{A}} < \mathcal{A}`. This is shown in the diagram below. 
+
+.. figure:: ../_images/spherical_triangle.svg
+   :align: center
+   :figclass: align-center
+
+   Sampling a point :math:`P` from the interior of an arbitrary spherical 
+   triangle :math:`ABC`.
+
+Having sampled the area of the subtriangle from a uniform distribution, 
+:math:`F_1` is used to determine :math:`\hat{b}` and hence point 
+:math:`\hat{C}`. Then a second random number is used to calculate
+:math:`cos\theta`, where :math:`\theta` is the polar coordinate of the sampled 
+point :math:`P`. This algorithm is derived in Section 5.2.1 of [Arvo]_. 
+
+Finally, it is possible to convert data tallied 
+(via :class:`openmc.MeshAngularFilter`) on a 
+:class:`openmc.UnitSpherePointset` into strengths for a corresponding 
+spherical triangle mesh using a triangulation function, which is described in 
+more depth in :ref:`usersguide_independent_source`.
+
 -------------------------
 Sources Defined on Meshes
 -------------------------
@@ -1088,6 +1128,11 @@ distributions can similarly change their discrete selection probabilities and
 apply the ratio of the original to the biased normalized probability. The
 derivation and available biasing mechanisms are described in
 :ref:`methods_source_biasing`.
+
+.. [Arvo] James R. Arvo,
+   `Analytic Methods for Simulated Light Transport
+   <https://www.cs.cornell.edu/courses/cs667/2005sp/readings/ArvoThesis.pdf>`_.
+   PhD Thesis, Yale University, December 1995, §§5.2.1-5.2.2, pp. 121-127.
 
 .. [TrefethenWeideman] Lloyd N. Trefethen and J. A. C. Weideman,
    `The Exponentially Convergent Trapezoidal Rule

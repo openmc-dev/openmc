@@ -22,13 +22,14 @@ from ..mesh import (
     RegularMesh as PythonRegularMesh,
     SphericalMesh as PythonSphericalMesh,
     UnitSpherePointset as PythonUnitSpherePointset,
+    UnitSphereTriangularMesh as PythonUnitSphereTriangularMesh,
     UnstructuredMesh as PythonUnstructuredMesh,
 )
 
 __all__ = [
     'Mesh', 'RegularMesh', 'RectilinearMesh', 'CylindricalMesh',
-    'SphericalMesh', 'UnstructuredMesh', 'UnitSpherePointset', 'meshes',
-    'MeshMaterialVolumes'
+    'SphericalMesh', 'UnstructuredMesh', 'UnitSpherePointset', 
+    'UnitSphereTriangularMesh', 'meshes', 'MeshMaterialVolumes'
 ]
 
 
@@ -973,7 +974,47 @@ class UnitSpherePointset(Mesh):
             'instead.')
 
 class UnitSphereTriangularMesh(Mesh):
-    pass
+    """Triangular mesh on the unit sphere, stored internally.
+
+    A triangular unit sphere mesh can only be accessed from the shared library 
+    if it was defined in the model's input, e.g. through 
+    :data:`openmc.lib.meshes`. The shared library cannot yet create an angular 
+    mesh, so a new one cannot be allocated from this class or converted from 
+    an :class:`openmc.UnitSphereTriangularMesh` with :meth:`Mesh.from_python`.
+
+    Parameters
+    ----------
+    uid : int or None
+        Unique ID of an existing triangular unit sphere mesh
+    new : bool
+        Must be False, as new angular meshes cannot be allocated
+    index : int or None
+        Index in the `meshes` array of an existing triangular unit sphere mesh
+
+    Attributes
+    ----------
+    id : int
+        ID of the mesh
+
+    """
+    mesh_type = 'angular_triangular'
+    _python_type = PythonUnitSphereTriangularMesh
+
+    def __new__(cls, uid=None, new=True, index=None):
+        if index is None and new:
+            raise NotImplementedError(
+                'Angular pointset meshes cannot yet be created through the '
+                'shared library. Please define the openmc.UnitSpherePointset '
+                'in the model before initializing it instead.')
+        return super().__new__(cls, uid, new, index)
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        raise NotImplementedError(
+            'Angular pointset meshes cannot yet be created from the Python '
+            'API through the shared library. Please define the '
+            'openmc.UnitSpherePointset in the model before initializing it '
+            'instead.')
 
 _MESH_TYPE_MAP = {
     'regular': RegularMesh,

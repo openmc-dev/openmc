@@ -45,6 +45,7 @@ Angular Distributions
    openmc.stats.PolarAzimuthal
    openmc.stats.Isotropic
    openmc.stats.Monodirectional
+   openmc.stats.MeshAngular
 
 Spatial Distributions
 ---------------------

@@ -120,6 +120,14 @@ extern "C" int openmc_statepoint_write(const char* filename, bool* write_source)
     // Write out current batch number
     write_dataset(file_id, "current_batch", simulation::current_batch);
 
+    // Write out the number of tracks completed so far in shared secondary
+    // bank mode, so that a restart continues the particle IDs
+    if (settings::use_shared_secondary_bank) {
+      write_dataset(file_id, "tracks_completed",
+        simulation::previous_tracks_completed +
+          simulation::simulation_tracks_completed);
+    }
+
     // Indicate whether source bank is stored in statepoint
     write_attribute(file_id, "source_present", write_source_);
 
@@ -450,6 +458,14 @@ extern "C" int openmc_statepoint_load(const char* filename)
 
   // Read batch number to restart at
   read_dataset(file_id, "current_batch", simulation::restart_batch);
+
+  // Continue the particle IDs of shared secondary bank mode where the
+  // statepoint left them, so the restarted batches don't repeat earlier ones
+  if (settings::use_shared_secondary_bank &&
+      object_exists(file_id, "tracks_completed")) {
+    read_dataset(
+      file_id, "tracks_completed", simulation::previous_tracks_completed);
+  }
 
   if (settings::restart_run &&
       simulation::restart_batch >= settings::n_max_batches) {

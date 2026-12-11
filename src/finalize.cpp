@@ -182,6 +182,7 @@ int openmc_finalize()
   simulation::need_depletion_rx = false;
   simulation::ssw_current_file = 1;
   simulation::total_gen = 0;
+  simulation::previous_tracks_completed = 0;
 
   simulation::entropy_mesh = nullptr;
   simulation::ufs_mesh = nullptr;
@@ -267,6 +268,7 @@ int openmc_hard_reset()
   // Reset total generations and keff guess
   simulation::keff = 1.0;
   simulation::total_gen = 0;
+  simulation::previous_tracks_completed = 0;
 
   // Reset the random number generator state
   openmc::openmc_set_seed(DEFAULT_SEED);

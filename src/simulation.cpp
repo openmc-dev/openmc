@@ -195,6 +195,13 @@ int openmc_simulation_finalize()
   // Increment total number of generations
   simulation::total_gen += simulation::current_batch * settings::gen_per_batch;
 
+  // Keep particle IDs of the next run, which may follow openmc_reset(), from
+  // repeating the ones used in this run
+  if (settings::use_shared_secondary_bank) {
+    simulation::previous_tracks_completed +=
+      simulation::simulation_tracks_completed;
+  }
+
 #ifdef OPENMC_MPI
   broadcast_results();
 #endif
@@ -355,6 +362,7 @@ vector<double> k_generation;
 vector<int64_t> work_index;
 
 int64_t simulation_tracks_completed {0};
+int64_t previous_tracks_completed {0};
 
 } // namespace simulation
 
@@ -793,6 +801,7 @@ int64_t compute_particle_id(int64_t index_source)
 {
   if (settings::use_shared_secondary_bank) {
     return simulation::work_index[mpi::rank] + index_source +
+           simulation::previous_tracks_completed +
            simulation::simulation_tracks_completed;
   } else {
     return simulation::work_index[mpi::rank] + index_source;

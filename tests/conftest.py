@@ -163,3 +163,18 @@ def h5m_pincell_path(request):
         if not h5m_file.exists():
             raise RuntimeError(f"Failed to retrieve {h5m_file} from {url}")
     return h5m_file
+
+
+@pytest.fixture()
+def jezebel_tets(request):
+    test_dir = Path(__file__).parent
+    mesh_file = (test_dir / "regression_tests/cad_geom/volumetric_mesh/jezebel.exo").resolve()
+    # if this path does not exist, retrieve it from the DAGMC test file repository
+    if not mesh_file.exists():
+        import urllib.request
+        url = "https://github.com/xdg-org/xdg_test_files/raw/main/jezebel.exo"
+        urllib.request.urlretrieve(url, mesh_file)
+        # if the retrieval failed, raise an error
+        if not mesh_file.exists():
+            raise RuntimeError(f"Failed to retrieve {mesh_file} from {url}")
+    return mesh_file

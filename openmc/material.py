@@ -1212,7 +1212,7 @@ class Material(IDManagerMixin):
                     enrichment_target: str | None = None,
                     enrichment_type: str | None = None,
                     cross_sections: str | None = None):
-        """Add a natural element to the material
+        """Add an element to the material by expanding it into isotopes.
 
         Parameters
         ----------
@@ -1224,11 +1224,11 @@ class Material(IDManagerMixin):
             'ao' for atom percent and 'wo' for weight percent. Defaults to atom
             percent.
         enrichment : float, optional
-            Enrichment of an enrichment_target nuclide in percent (ao or wo).
-            If enrichment_target is not supplied then it is enrichment for U235
-            in weight percent. For example, input 4.95 for 4.95 weight percent
-            enriched U.
-            Default is None (natural composition).
+            Enrichment of the specified ``enrichment_target`` in atom or
+            weight percent, as set by ``enrichment_type``. For uranium, omit
+            ``enrichment_target`` and give the U235 weight percent, such as
+            ``4.95`` for 4.95 weight percent U235. Defaults to ``None`` for
+            natural composition.
         enrichment_target: str, optional
             Single nuclide name to enrich from a natural composition (e.g., 'O16')
 
@@ -1243,6 +1243,18 @@ class Material(IDManagerMixin):
 
         Notes
         -----
+        OpenMC stores natural isotopic abundances as atom fractions in
+        ``openmc.data.NATURAL_ABUNDANCE``. The values come from the IUPAC
+        report `Isotopic Compositions of the Elements 2013
+        <https://doi.org/10.1515/pac-2015-0503>`_ by Meija et al. OpenMC uses
+        the representative abundance for each isotope. When the report gives
+        that abundance as a range, OpenMC uses the tabulated best measurement.
+
+        For uranium enrichment, OpenMC uses the correlation in
+        `ORNL/CSD/TM-244 <https://doi.org/10.2172/5561567>`_ to estimate the
+        U234 and U236 weight fractions and assigns the remaining weight
+        fraction to U238.
+
         General enrichment procedure is allowed only for elements composed of
         two isotopes. If `enrichment_target` is given without `enrichment`
         natural composition is added to the material.

@@ -44,6 +44,15 @@ def test_tabulated1d_interpolation_schemes(interp):
         assert f(1.5) == pytest.approx(2.0)
 
 
+def test_tabulated1d_linear_log_integral():
+    x = [1.0, 3.0, 7.0]
+    f = openmc.data.Tabulated1D(x, [2.0, 2.0, 5.0], [3], [3])
+
+    # The second interval has y = 2 + 3 ln(x/3) / ln(7/3).
+    expected = [0.0, 4.0, 12.0 + 3.0 * (7.0 - 4.0 / np.log(7.0/3.0))]
+    np.testing.assert_allclose(f.integral(), expected, rtol=1e-12)
+
+
 def test_tabulated1d_multiple_regions():
     """Interpolation regions are respected by both evaluation paths."""
     f = openmc.data.Tabulated1D(

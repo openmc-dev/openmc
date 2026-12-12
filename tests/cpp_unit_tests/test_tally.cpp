@@ -1383,11 +1383,13 @@ TEST_CASE("The filters of a lifetime moment tally are fixed while a "
   volume->init_results();
 
   // A mesh surface current tally with a lifetime moment filter and a
-  // track-length estimator
+  // track-length estimator, whose strides and results are sized
   vector<Filter*> mesh_lifetime {mesh_surface, lifetime};
   Tally* surface = Tally::create();
   surface->set_filters(mesh_lifetime);
   surface->set_scores({"current"});
+  surface->set_strides();
+  surface->init_results();
 
   // A volume tally with a track-length estimator and no lifetime moment
   // filter
@@ -1417,6 +1419,8 @@ TEST_CASE("The filters of a lifetime moment tally are fixed while a "
     REQUIRE(surface->filters() == Indices {i_mesh, i_lifetime});
     REQUIRE(surface->type_ == TT::MESH_SURFACE);
     REQUIRE(surface->estimator_ == TE::TRACKLENGTH);
+    REQUIRE(surface->strides(0) == 2);
+    REQUIRE(surface->strides(1) == 1);
   };
   require_unchanged();
   REQUIRE(other->filters() == Indices {i_energy});

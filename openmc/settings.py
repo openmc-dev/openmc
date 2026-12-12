@@ -36,6 +36,9 @@ _RES_SCAT_METHODS = {'dbrc', 'rvs'}
 class Settings:
     """Settings used for an OpenMC simulation.
 
+    A settings object is typically assigned to the ``settings`` attribute of a
+    :class:`~openmc.Model` class.
+
     Parameters
     ----------
     **kwargs : dict, optional

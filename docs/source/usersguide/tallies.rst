@@ -131,6 +131,9 @@ regions. In surface current tallies on a mesh
 the end of the flight that crossed the mesh surface rather than at the
 crossing, as for :class:`openmc.TimeFilter`.
 
+While a simulation is initialized through :mod:`openmc.lib`, the estimator of
+a volume tally with this filter cannot be changed.
+
 A typical use is to obtain fission-to-fission time moments in an eigenvalue
 calculation by combining the filter with a fission production score. The
 following tallies give, for each pair of mesh elements, the number of fission

@@ -1012,12 +1012,12 @@ Functions
    :return: Return status (negative if an error occurred)
    :rtype: int
 
-.. c:function:: int openmc_tally_set_filters(int32_t index, int n, const int32_t* indices)
+.. c:function:: int openmc_tally_set_filters(int32_t index, size_t n, const int32_t* indices)
 
    Set filters for a tally
 
    :param int32_t index: Index in the tallies array
-   :param int n: Number of filters
+   :param size_t n: Number of filters
    :param indices: Array of filter indices
    :type indices: const int32_t*
    :return: Return status (negative if an error occurred). While a simulation

@@ -13,7 +13,7 @@
   <geometry>
     <cell id="1" fill="1" region="-2 1 -4 3 -6 5" universe="2"/>
     <mesh id="1" type="unstructured" library="moab" interface="xdg">
-      <filename>/home/pshriwise/soft/openmc/openmc/tests/regression_tests/cad_geom/volumetric_mesh/jezebel.h5m</filename>
+      <filename>jezebel.h5m</filename>
     </mesh>
     <surface id="1" type="x-plane" boundary="vacuum" coeffs="-10"/>
     <surface id="2" type="x-plane" boundary="vacuum" coeffs="10"/>

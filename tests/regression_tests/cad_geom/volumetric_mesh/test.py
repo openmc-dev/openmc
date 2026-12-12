@@ -50,7 +50,7 @@ def test_tet_mesh(request, mesh_library, mesh_fixture, jezebel_model):
     if not openmc.lib.feature_enabled(f'xdg-{mesh_library}'):
         pytest.skip(reason=f"XDG {mesh_library} backend not enabled")
     # evaluate mesh file fixture to ensure existance
-    mesh_file = request.getfixturevalue(mesh_fixture)
+    mesh_file = request.getfixturevalue(mesh_fixture).name
     input_file = f'inputs-xdg-{mesh_library}.dat'
     harness = PyAPITestHarness('statepoint.20.h5',
                                inputs_true=input_file,

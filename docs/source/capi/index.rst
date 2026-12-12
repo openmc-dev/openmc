@@ -1020,7 +1020,12 @@ Functions
    :param int n: Number of filters
    :param indices: Array of filter indices
    :type indices: const int32_t*
-   :return: Return status (negative if an error occurred)
+   :return: Return status (negative if an error occurred). While a simulation
+            is initialized, a list that differs from the tally's current
+            filters is refused with OPENMC_E_ALLOCATE when the current or the
+            proposed list holds a lifetime moment filter, because the
+            estimator and the tally results are set from the filters when the
+            simulation is initialized. The same list is accepted.
    :rtype: int
 
 .. c:function:: int openmc_tally_set_id(int32_t index, int32_t id)

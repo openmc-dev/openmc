@@ -36,6 +36,9 @@ _RES_SCAT_METHODS = {'dbrc', 'rvs'}
 class Settings:
     """Settings used for an OpenMC simulation.
 
+    A settings object is typically assigned to the ``settings`` attribute of a
+    :class:`~openmc.Model` class.
+
     Parameters
     ----------
     **kwargs : dict, optional
@@ -281,7 +284,7 @@ class Settings:
 
         .. versionadded:: 0.16.0
     source : Iterable of openmc.SourceBase
-        Distribution of source sites in space, angle, and energy
+        Distribution of source sites in space, angle, energy, and time
     source_rejection_fraction : float
         Minimum fraction of source sites that must be accepted when applying
         rejection sampling based on constraints. If not specified, the default

@@ -17,6 +17,9 @@ from .utility_funcs import set_xml_input_path
 class Geometry:
     """Geometry representing a collection of surfaces, cells, and universes.
 
+    A geometry object is typically assigned to the ``geometry`` attribute of a
+    :class:`~openmc.Model` class.
+
     Parameters
     ----------
     root : openmc.UniverseBase or Iterable of openmc.Cell, optional

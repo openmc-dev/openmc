@@ -35,6 +35,8 @@ Classes
 Multi-group Cross Sections
 --------------------------
 
+.. autodata:: openmc.mgxs.MGXS_TYPES
+
 .. autosummary::
     :toctree: generated
     :nosignatures:

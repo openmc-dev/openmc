@@ -1,4 +1,4 @@
-from ctypes import c_int
+from ctypes import c_int, c_int32
 import re
 
 import h5py
@@ -548,6 +548,179 @@ def test_lifetime_moment_filter_lib_type_before_init(lifetime_tallies_model):
             assert (tally.type, tally.estimator) == ('volume', 'collision')
         finally:
             openmc.lib.simulation_finalize()
+    finally:
+        lifetime_tallies_model.finalize_lib()
+
+
+FILTERS_REFUSED = ('The filters of a tally cannot be changed while a '
+                   'simulation is initialized when the tally has or would '
+                   'have a lifetime moment filter.')
+
+
+def test_lifetime_moment_filter_lib_filters_initialized(
+        lifetime_tallies_model):
+    # A mesh surface current tally with a lifetime moment filter, given a
+    # track-length estimator below
+    mesh = openmc.RegularMesh()
+    mesh.lower_left = (-1.0, -1.0, -1.0)
+    mesh.upper_right = (1.0, 1.0, 1.0)
+    mesh.dimension = (2, 1, 1)
+    track = openmc.Tally(tally_id=25)
+    track.filters = [openmc.MeshSurfaceFilter(mesh, filter_id=26),
+                     openmc.LifetimeMomentFilter(3, filter_id=27)]
+    track.scores = ['current']
+    lifetime_tallies_model.tallies.append(track)
+
+    lifetime_tallies_model.init_lib(output=False, threads=1)
+    try:
+        lib_tallies = [openmc.lib.tallies[i] for i in (7, 8, 9, 10, 25)]
+        pointwise, analog, other, track = lib_tallies[1:]
+        energy, lifetime = (openmc.lib.filters[i] for i in (12, 13))
+        mesh_surface, track_lifetime = track.filters
+        assert (mesh_surface.id, track_lifetime.id) == (26, 27)
+        unused = openmc.lib.LifetimeMomentFilter(1)
+        coarse = openmc.lib.EnergyFilter([0.0, 20.0e6])
+        set_filters = openmc.lib.tally._dll.openmc_tally_set_filters
+        set_writable = openmc.lib.tally._dll.openmc_tally_set_writable
+        track.estimator = 'tracklength'
+
+        def indices(*values):
+            return len(values), (c_int32*len(values))(*values)
+
+        # The tallies with a lifetime moment filter as they were initialized
+        def check_unchanged():
+            assert pointwise.filters == [energy, lifetime]
+            assert (pointwise.type, pointwise.estimator) == ('volume',
+                                                             'collision')
+            assert analog.filters[1] == energy
+            assert (analog.type, analog.estimator) == ('volume', 'analog')
+            assert track.filters == [mesh_surface, track_lifetime]
+            assert (track.type, track.estimator) == ('mesh-surface',
+                                                     'tracklength')
+
+        # Input errors keep their exceptions in every state and leave the
+        # tallies unchanged
+        def check_input_errors():
+            other_filters = other.filters
+            for tally in (pointwise, track, other):
+                for values in ((len(openmc.lib.filters) + 100,),
+                               (energy._index, -1)):
+                    with pytest.raises(OutOfBoundsError,
+                                       match=exactly('Index in tally filter '
+                                                     'array out of bounds.')):
+                        set_filters(tally._index, *indices(*values))
+            for index in (len(openmc.lib.tallies), -1):
+                with pytest.raises(OutOfBoundsError,
+                                   match=exactly('Index in tallies array is '
+                                                 'out of bounds.')):
+                    set_filters(index, *indices(energy._index))
+            check_unchanged()
+            assert other.filters == other_filters
+
+        def run():
+            for _ in openmc.lib.iter_batches():
+                pass
+            return [tally.mean.copy() for tally in lib_tallies]
+
+        # Results of a simulation in which no filter is set
+        check_input_errors()
+        openmc.lib.hard_reset()
+        openmc.lib.simulation_init()
+        try:
+            reference = run()
+            assert all(np.any(mean != 0.0) for mean in reference)
+        finally:
+            openmc.lib.simulation_finalize()
+
+        openmc.lib.hard_reset()
+        openmc.lib.simulation_init()
+        try:
+            # No tally is written at the end, so that a change accepted in
+            # error, which leaves strides that are not set again, fails an
+            # assertion here instead of the output
+            for tally in lib_tallies:
+                set_writable(tally._index, False)
+            check_unchanged()
+            check_input_errors()
+
+            # Removing the lifetime moment filter, replacing it, or changing
+            # the other filters or their order is refused and leaves the tally
+            # unchanged, for a volume tally and for a mesh surface tally
+            for tally, refused in (
+                    (pointwise, ([energy], [], [lifetime, energy],
+                                 [energy, unused], [coarse, lifetime])),
+                    (track, ([mesh_surface], [track_lifetime, mesh_surface],
+                             [mesh_surface, unused]))):
+                for filters in refused:
+                    with pytest.raises(AllocationError,
+                                       match=exactly(FILTERS_REFUSED)):
+                        tally.filters = filters
+                    check_unchanged()
+
+            # Adding a lifetime moment filter to a tally without one is
+            # refused and leaves the tally unchanged
+            for filters in ([energy, lifetime], [energy, unused]):
+                with pytest.raises(AllocationError,
+                                   match=exactly(FILTERS_REFUSED)):
+                    other.filters = filters
+                assert other.filters == [energy]
+                assert other.estimator == 'tracklength'
+
+            # The current filters are accepted, also when a filter is
+            # repeated, and the results are those of the simulation in which
+            # no filter is set
+            for filters in ([energy, lifetime], [energy, lifetime, lifetime],
+                            [energy, energy, lifetime]):
+                pointwise.filters = filters
+                check_unchanged()
+            track.filters = [mesh_surface, track_lifetime]
+            check_unchanged()
+            results = run()
+            for mean, expected in zip(results, reference):
+                assert mean.shape == expected.shape
+                assert np.array_equal(mean, expected)
+
+            # Removing the lifetime moment filter, changing the estimator or
+            # the type and attaching the filter again does not give a volume
+            # tally with a track-length estimator
+            with pytest.raises(AllocationError,
+                               match=exactly(FILTERS_REFUSED)):
+                pointwise.filters = [energy]
+            with pytest.raises(AllocationError,
+                               match=exactly(ESTIMATOR_REFUSED)):
+                pointwise.estimator = 'tracklength'
+            pointwise.filters = [energy, lifetime]
+            with pytest.raises(AllocationError,
+                               match=exactly(FILTERS_REFUSED)):
+                track.filters = [mesh_surface]
+            with pytest.raises(AllocationError, match=exactly(TYPE_REFUSED)):
+                track.type = 'volume'
+            track.filters = [mesh_surface, track_lifetime]
+            check_unchanged()
+            check_input_errors()
+
+            # A tally without a lifetime moment filter may change its filters
+            other.filters = [coarse]
+            assert other.filters == [coarse]
+            other.filters = [energy, coarse, energy]
+            assert other.filters == [energy, coarse]
+            other.filters = []
+            assert other.filters == []
+            check_input_errors()
+        finally:
+            openmc.lib.simulation_finalize()
+
+        # After the simulation is finalized every change of the filters is
+        # accepted
+        check_input_errors()
+        pointwise.filters = [energy]
+        assert pointwise.filters == [energy]
+        pointwise.filters = [lifetime, energy]
+        assert pointwise.filters == [lifetime, energy]
+        track.filters = [mesh_surface]
+        assert track.filters == [mesh_surface]
+        other.filters = [energy, unused]
+        assert other.filters == [energy, unused]
     finally:
         lifetime_tallies_model.finalize_lib()
 

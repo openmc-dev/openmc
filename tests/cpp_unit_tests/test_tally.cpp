@@ -1312,6 +1312,249 @@ TEST_CASE("A lifetime moment tally with a track-length estimator cannot become "
   require_state(volume, TT::VOLUME, TE::COLLISION);
 }
 
+namespace {
+
+// Removes the tallies and filters created after it when it goes out of scope,
+// also when an assertion fails, so that the model is left as it was found
+class CreatedTalliesAndFilters {
+public:
+  CreatedTalliesAndFilters()
+    : n_tallies_ {model::tallies.size()},
+      n_filters_ {model::tally_filters.size()}
+  {}
+  // The destructors of the tallies and filters remove their IDs from the maps
+  ~CreatedTalliesAndFilters()
+  {
+    model::tallies.resize(n_tallies_);
+    model::tally_filters.resize(n_filters_);
+  }
+
+private:
+  size_t n_tallies_;
+  size_t n_filters_;
+};
+
+// Sets the filters of a tally through the C API
+int set_tally_filters(int32_t index, const vector<int32_t>& filters)
+{
+  return openmc_tally_set_filters(index, filters.size(), filters.data());
+}
+
+} // namespace
+
+TEST_CASE("The filters of a lifetime moment tally are fixed while a "
+          "simulation is initialized")
+{
+  REQUIRE_FALSE(simulation::initialized);
+  CreatedTalliesAndFilters created;
+  using TE = TallyEstimator;
+  using TT = TallyType;
+  using Indices = vector<int32_t>;
+  const std::string refused =
+    "The filters of a tally cannot be changed while a simulation is "
+    "initialized when the tally has or would have a lifetime moment filter.";
+
+  auto* lifetime =
+    dynamic_cast<LifetimeMomentFilter*>(Filter::create("lifetimemoment"));
+  REQUIRE(lifetime);
+  lifetime->set_order(1);
+  // A lifetime moment filter used by no tally
+  auto* unused = Filter::create("lifetimemoment");
+  auto* energy = three_group_filter();
+  auto* coarse = dynamic_cast<EnergyFilter*>(Filter::create("energy"));
+  vector<double> coarse_edges {0.0, 20.0e6};
+  coarse->set_bins(coarse_edges);
+  auto* mesh_surface = Filter::create("meshsurface");
+  int32_t i_lifetime = model::filter_map.at(lifetime->id());
+  int32_t i_unused = model::filter_map.at(unused->id());
+  int32_t i_energy = model::filter_map.at(energy->id());
+  int32_t i_coarse = model::filter_map.at(coarse->id());
+  int32_t i_mesh = model::filter_map.at(mesh_surface->id());
+
+  // A volume tally whose track-length estimator is replaced by a collision
+  // estimator, and whose strides and results are sized, when the simulation
+  // is initialized
+  vector<Filter*> energy_lifetime {energy, lifetime};
+  Tally* volume = Tally::create();
+  volume->set_filters(energy_lifetime);
+  volume->set_scores({"flux"});
+  check_estimator(volume);
+  volume->set_strides();
+  volume->init_results();
+
+  // A mesh surface current tally with a lifetime moment filter and a
+  // track-length estimator
+  vector<Filter*> mesh_lifetime {mesh_surface, lifetime};
+  Tally* surface = Tally::create();
+  surface->set_filters(mesh_lifetime);
+  surface->set_scores({"current"});
+
+  // A volume tally with a track-length estimator and no lifetime moment
+  // filter
+  vector<Filter*> energy_only {energy};
+  Tally* other = Tally::create();
+  other->set_filters(energy_only);
+  other->set_scores({"flux"});
+  check_estimator(other);
+  other->set_strides();
+  other->init_results();
+
+  int32_t i_volume = model::tally_map.at(volume->id());
+  int32_t i_surface = model::tally_map.at(surface->id());
+  int32_t i_other = model::tally_map.at(other->id());
+  int32_t filter_past_end = model::tally_filters.size();
+  int32_t tally_past_end = model::tallies.size();
+
+  // The tallies with a lifetime moment filter as they were initialized
+  auto require_unchanged = [&]() {
+    REQUIRE(volume->filters() == Indices {i_energy, i_lifetime});
+    REQUIRE(volume->type_ == TT::VOLUME);
+    REQUIRE(volume->estimator_ == TE::COLLISION);
+    REQUIRE(volume->n_filter_bins() == 6);
+    REQUIRE(volume->strides(0) == 2);
+    REQUIRE(volume->strides(1) == 1);
+    REQUIRE(volume->results().shape() == vector<size_t> {6, 1, 3});
+    REQUIRE(surface->filters() == Indices {i_mesh, i_lifetime});
+    REQUIRE(surface->type_ == TT::MESH_SURFACE);
+    REQUIRE(surface->estimator_ == TE::TRACKLENGTH);
+  };
+  require_unchanged();
+  REQUIRE(other->filters() == Indices {i_energy});
+  REQUIRE(other->estimator_ == TE::TRACKLENGTH);
+
+  // A change refused with OPENMC_E_ALLOCATE and the message set
+  auto require_refused = [&](int32_t index, const Indices& filters) {
+    set_errmsg("");
+    REQUIRE(set_tally_filters(index, filters) == OPENMC_E_ALLOCATE);
+    REQUIRE(err_msg() == refused);
+  };
+
+  // Input errors keep their codes and messages in both states, and leave the
+  // tallies unchanged
+  auto check_input_errors = [&]() {
+    Indices other_filters = other->filters();
+    for (int32_t i : {i_volume, i_surface, i_other}) {
+      for (const auto& filters :
+        {Indices {filter_past_end}, Indices {i_energy, -1},
+          Indices {i_energy, i_lifetime, filter_past_end}}) {
+        set_errmsg("");
+        REQUIRE(set_tally_filters(i, filters) == OPENMC_E_OUT_OF_BOUNDS);
+        REQUIRE(err_msg() == "Index in tally filter array out of bounds.");
+      }
+    }
+    for (int32_t i : {tally_past_end, -1}) {
+      set_errmsg("");
+      REQUIRE(set_tally_filters(i, {i_energy}) == OPENMC_E_OUT_OF_BOUNDS);
+      REQUIRE(err_msg() == "Index in tallies array is out of bounds.");
+    }
+    require_unchanged();
+    REQUIRE(other->filters() == other_filters);
+  };
+
+  check_input_errors();
+  {
+    SimulationInitialized initialized;
+    check_input_errors();
+
+    // Removing the lifetime moment filter, replacing it, adding another one,
+    // changing the other filters or their order is refused and leaves the
+    // tally unchanged
+    for (const auto& filters :
+      {Indices {i_energy}, Indices {}, Indices {i_lifetime},
+        Indices {i_lifetime, i_energy},
+        Indices {i_lifetime, i_energy, i_lifetime},
+        Indices {i_energy, i_unused}, Indices {i_energy, i_lifetime, i_unused},
+        Indices {i_coarse, i_lifetime},
+        Indices {i_energy, i_coarse, i_lifetime}}) {
+      INFO("volume tally, " << filters.size() << " filters");
+      require_refused(i_volume, filters);
+      require_unchanged();
+    }
+
+    // The same for a tally that is not a volume tally
+    for (const auto& filters : {Indices {i_mesh}, Indices {i_lifetime, i_mesh},
+           Indices {i_mesh, i_unused}}) {
+      INFO("mesh surface tally, " << filters.size() << " filters");
+      require_refused(i_surface, filters);
+      require_unchanged();
+    }
+
+    // Adding a lifetime moment filter to a tally without one is refused and
+    // leaves the tally unchanged
+    for (const auto& filters :
+      {Indices {i_energy, i_lifetime}, Indices {i_lifetime, i_energy},
+        Indices {i_energy, i_unused}, Indices {i_lifetime}}) {
+      INFO("tally without a lifetime moment filter, " << filters.size()
+                                                      << " filters");
+      require_refused(i_other, filters);
+      REQUIRE(other->filters() == Indices {i_energy});
+      REQUIRE(other->n_filter_bins() == 3);
+      REQUIRE(other->strides(0) == 1);
+      REQUIRE(other->estimator_ == TE::TRACKLENGTH);
+    }
+
+    // The current filters are accepted, also when a filter is repeated, and
+    // the tally, its strides included, is left unchanged
+    for (const auto& filters : {Indices {i_energy, i_lifetime},
+           Indices {i_energy, i_lifetime, i_lifetime},
+           Indices {i_energy, i_energy, i_lifetime},
+           Indices {i_energy, i_lifetime, i_energy}}) {
+      INFO("volume tally, " << filters.size() << " filters given");
+      REQUIRE(set_tally_filters(i_volume, filters) == 0);
+      require_unchanged();
+    }
+    REQUIRE(set_tally_filters(i_surface, {i_mesh, i_lifetime}) == 0);
+    require_unchanged();
+
+    // Removing the lifetime moment filter, changing the estimator and
+    // attaching the filter again does not give a volume tally with a
+    // track-length estimator
+    require_refused(i_volume, {i_energy});
+    set_errmsg("");
+    REQUIRE(
+      openmc_tally_set_estimator(i_volume, "tracklength") == OPENMC_E_ALLOCATE);
+    REQUIRE(set_tally_filters(i_volume, {i_energy, i_lifetime}) == 0);
+    require_unchanged();
+
+    // Nor does removing it, changing the type and attaching it again
+    require_refused(i_surface, {i_mesh});
+    set_errmsg("");
+    REQUIRE(openmc_tally_set_type(i_surface, "volume") == OPENMC_E_ALLOCATE);
+    REQUIRE(set_tally_filters(i_surface, {i_mesh, i_lifetime}) == 0);
+    require_unchanged();
+    check_input_errors();
+
+    // A tally without a lifetime moment filter may change its filters
+    REQUIRE(set_tally_filters(i_other, {i_coarse}) == 0);
+    REQUIRE(other->filters() == Indices {i_coarse});
+    REQUIRE(set_tally_filters(i_other, {i_energy, i_coarse, i_energy}) == 0);
+    REQUIRE(other->filters() == Indices {i_energy, i_coarse});
+    REQUIRE(set_tally_filters(i_other, {}) == 0);
+    REQUIRE(other->filters().empty());
+    REQUIRE(set_tally_filters(i_other, {i_energy}) == 0);
+    REQUIRE(other->filters() == Indices {i_energy});
+    check_input_errors();
+  }
+
+  // Before the simulation is initialized, or after it is finalized, every
+  // change of the filters is accepted, and the next initialization sizes the
+  // tally from them
+  REQUIRE_FALSE(simulation::initialized);
+  check_input_errors();
+  REQUIRE(set_tally_filters(i_volume, {i_energy}) == 0);
+  REQUIRE(volume->filters() == Indices {i_energy});
+  REQUIRE(set_tally_filters(i_volume, {i_lifetime, i_energy}) == 0);
+  REQUIRE(volume->filters() == Indices {i_lifetime, i_energy});
+  volume->set_strides();
+  REQUIRE(volume->n_filter_bins() == 6);
+  REQUIRE(volume->strides(0) == 3);
+  REQUIRE(volume->strides(1) == 1);
+  REQUIRE(set_tally_filters(i_surface, {i_mesh}) == 0);
+  REQUIRE(surface->filters() == Indices {i_mesh});
+  REQUIRE(set_tally_filters(i_other, {i_energy, i_unused}) == 0);
+  REQUIRE(other->filters() == Indices {i_energy, i_unused});
+}
+
 TEST_CASE("A lifetime moment order whose number of bins overflows an int is "
           "refused")
 {

@@ -41,7 +41,8 @@ class Library:
         tallies are not filtered by particle type. Selecting photons sets
         :attr:`correction` to None.
     mgxs_types : Iterable of str
-        The types of cross sections in the library (e.g., ['total', 'scatter'])
+        Cross section types to include, such as ``['total', 'scatter']``.
+        See :data:`~openmc.mgxs.MGXS_TYPES` for standard type names.
     name : str, optional
         Name of the multi-group cross section library. Used as a label to
         identify tallies in OpenMC 'tallies.xml' file.

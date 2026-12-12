@@ -86,13 +86,18 @@ double Particle::mass() const
 bool Particle::create_secondary(
   double wgt, Direction u, double E, ParticleType type)
 {
-  // If energy is below cutoff for this particle, don't create secondary
-  // particle
+  // Recoil production creates secondary particles for nuclei that OpenMC cannot
+  // transport. They exist only so that ParticleProductionFilter can score them
+  // and are removed from the secondary bank at the end of the collision.
   int idx = type.transport_index();
-  if (idx == C_NONE) {
+  bool transportable = (idx != C_NONE);
+  if (!transportable && !(settings::recoil_production && type.is_nucleus())) {
     return false;
   }
-  if (E < settings::energy_cutoff[idx]) {
+
+  // If energy is below cutoff for this particle, don't create secondary
+  // particle
+  if (transportable && E < settings::energy_cutoff[idx]) {
     return false;
   }
 
@@ -106,9 +111,11 @@ bool Particle::create_secondary(
   bank.u = u;
   bank.E = settings::run_CE ? E : g();
   bank.time = time();
-  bank_second_E() += bank.E;
+  if (transportable) {
+    bank_second_E() += bank.E;
+  }
   bank.parent_id = current_work();
-  if (settings::use_shared_secondary_bank) {
+  if (settings::use_shared_secondary_bank && transportable) {
     bank.progeny_id = n_progeny()++;
   }
   bank.wgt_born = wgt_born();
@@ -523,6 +530,19 @@ void Particle::event_collide()
   // Clear number of secondaries in this collision. This is
   // distinct from the number of created neutrons n_bank() above!
   n_secondaries() = 0;
+
+  // Recoil secondary particles have now been scored by any
+  // ParticleProductionFilter, so discard them: OpenMC has no transport model
+  // for heavy ions and reviving them would only waste an event apiece.
+  if (settings::recoil_production) {
+    auto& bank = local_secondary_bank();
+    auto first = bank.begin() + secondary_bank_index();
+    bank.erase(std::remove_if(first, bank.end(),
+                 [](const SourceSite& site) {
+                   return !site.particle.is_transportable();
+                 }),
+      bank.end());
+  }
 
   zero_delayed_bank();
 

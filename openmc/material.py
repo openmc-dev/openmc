@@ -866,6 +866,11 @@ class Material(IDManagerMixin):
         ValueError
             If `library` or `material_name` is not found.
 
+        See Also
+        --------
+        openmc.Material.register_library : Register a material library
+        openmc.Material.get_library_material_names : Get the names of materials in a library
+
         Notes
         -----
         For the 'pnnl_v2' library, the bundled values are taken from the
@@ -1422,7 +1427,10 @@ class Material(IDManagerMixin):
         Parameters
         ----------
         name : str
-            Name of the :math:`S(\alpha,\beta)` table
+            Name of the :math:`S(\alpha,\beta)` table. Thermal scattering
+            tables follow the GNDS compound naming convention
+            ``c_String_Describing_Material``, such as ``c_H_in_H2O`` for
+            hydrogen in light water.
         fraction : float
             The fraction of relevant nuclei that are affected by the
             :math:`S(\alpha,\beta)` table.  For example, if the material is a

@@ -2694,16 +2694,44 @@ extern "C" int openmc_extend_meshes(
 
 //! Adds a new unstructured mesh to OpenMC with all supported properties
 extern "C" int openmc_add_unstructured_mesh(const char filename[],
-  const char library[], double length_multiplier, const char options[],
-  int32_t id, int32_t* index)
+  const char library[], const char interface[], double length_multiplier,
+  const char options[], int32_t id, int32_t* index)
 {
   std::string lib_name(library);
   std::string mesh_file(filename);
+  std::string mesh_interface(interface);
   std::string mesh_options(options ? options : "");
   bool valid_lib = false;
 
+  if (mesh_interface != "native" && mesh_interface != "xdg") {
+    set_errmsg(fmt::format("Unsupported mesh interface: {}", mesh_interface));
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (mesh_interface == "xdg") {
+    bool xdg_enabled = false;
+    openmc_get_feature_enabled("xdg", &xdg_enabled);
+    if (!xdg_enabled) {
+      set_errmsg("XDG mesh interface requested but OpenMC was not built with "
+                 "XDG support.");
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
+    bool lib_enabled = false;
+    openmc_get_feature_enabled(("xdg-" + lib_name).c_str(), &lib_enabled);
+    if (!lib_enabled) {
+      set_errmsg("XDG mesh library " + lib_name +
+                 " requested but XDG was not built with support for it.");
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
+#ifdef OPENMC_XDG_ENABLED
+    model::meshes.push_back(
+      make_unique<XDGMesh>(mesh_file, lib_name, length_multiplier));
+    valid_lib = true;
+#endif
+  }
+
 #ifdef OPENMC_DAGMC_ENABLED
-  if (lib_name == MOABMesh::mesh_lib_type) {
+  if (!valid_lib && lib_name == MOABMesh::mesh_lib_type) {
     model::meshes.push_back(
       make_unique<MOABMesh>(mesh_file, length_multiplier, mesh_options));
     valid_lib = true;
@@ -2711,7 +2739,7 @@ extern "C" int openmc_add_unstructured_mesh(const char filename[],
 #endif
 
 #ifdef OPENMC_LIBMESH_ENABLED
-  if (lib_name == LibMesh::mesh_lib_type) {
+  if (!valid_lib && lib_name == LibMesh::mesh_lib_type) {
     model::meshes.push_back(
       make_unique<LibMesh>(mesh_file, length_multiplier, mesh_options));
     valid_lib = true;

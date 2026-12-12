@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<model>
+  <materials>
+    <material id="1" name="fuel" depletable="true">
+      <density units="sum"/>
+      <nuclide name="Pu239" ao="0.037047"/>
+      <nuclide name="Pu240" ao="0.0017512"/>
+      <nuclide name="Pu241" ao="0.00011674"/>
+      <nuclide name="Ga69" ao="0.0008266052159999999"/>
+      <nuclide name="Ga71" ao="0.000548594784"/>
+    </material>
+  </materials>
+  <geometry>
+    <cell id="1" fill="1" region="-2 1 -4 3 -6 5" universe="2"/>
+    <mesh id="1" type="unstructured" library="libmesh" interface="xdg">
+      <filename>jezebel.exo</filename>
+    </mesh>
+    <surface id="1" type="x-plane" boundary="vacuum" coeffs="-10"/>
+    <surface id="2" type="x-plane" boundary="vacuum" coeffs="10"/>
+    <surface id="3" type="y-plane" boundary="vacuum" coeffs="-10"/>
+    <surface id="4" type="y-plane" boundary="vacuum" coeffs="10"/>
+    <surface id="5" type="z-plane" boundary="vacuum" coeffs="-10"/>
+    <surface id="6" type="z-plane" boundary="vacuum" coeffs="10"/>
+    <xdg_universe id="1" auto_geom_ids="true" mesh="1" type="surface_mesh"/>
+  </geometry>
+  <settings>
+    <run_mode>eigenvalue</run_mode>
+    <particles>1000</particles>
+    <batches>20</batches>
+    <inactive>10</inactive>
+  </settings>
+  </model>

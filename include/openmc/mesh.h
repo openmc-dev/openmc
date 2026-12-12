@@ -47,6 +47,12 @@ namespace openmc {
 
 enum class ElementType { UNSUPPORTED = -1, LINEAR_TET, LINEAR_HEX };
 
+struct NextMeshCell {
+  double distance {INFTY};
+  int face_idx {-1};
+  std::array<int, 3> next_ijk;
+};
+
 //==============================================================================
 // Global variables
 //==============================================================================
@@ -836,7 +842,8 @@ public:
   // Data members
   bool output_ {
     true}; //!< Write tallies onto the unstructured mesh at the end of a run
-  std::string filename_; //!< Path to unstructured mesh file
+
+  std::string filename_; //!< Path to unst1ructured mesh file
 
   ElementType element_type(int bin) const;
 

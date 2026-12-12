@@ -1,4 +1,5 @@
 #include "openmc/capi.h"
+#include "openmc/cell.h"
 #include "openmc/cross_sections.h"
 #include "openmc/dagmc.h"
 #include "openmc/error.h"
@@ -7,7 +8,11 @@
 #include "openmc/material.h"
 #include "openmc/message_passing.h"
 #include "openmc/nuclide.h"
+#include "openmc/surface.h"
+#include "openmc/universe.h"
 #include <iostream>
+
+#include "geom_setup.h"
 
 int main(int argc, char* argv[])
 {
@@ -28,20 +33,6 @@ int main(int argc, char* argv[])
     fatal_error(openmc_get_err_msg());
   }
 
-  // Create DAGMC ptr
-  std::string filename = "dagmc.h5m";
-  std::shared_ptr<moab::DagMC> dag_ptr = std::make_shared<moab::DagMC>();
-  moab::ErrorCode rval = dag_ptr->load_file(filename.c_str());
-  if (rval != moab::MB_SUCCESS) {
-    fatal_error("Failed to load file");
-  }
-
-  // Initialize acceleration data structures
-  rval = dag_ptr->init_OBBTree();
-  if (rval != moab::MB_SUCCESS) {
-    fatal_error("Failed to initialize OBB tree");
-  }
-
   // Get rid of existing geometry
   std::unordered_map<std::string, int> nuclide_map_copy =
     openmc::data::nuclide_map;
@@ -59,32 +50,8 @@ int main(int argc, char* argv[])
     mat_ptr->set_temperature(300);
   }
 
-  // Create new DAGMC universe
-  openmc::model::universes.push_back(
-    std::make_unique<openmc::DAGUniverse>(dag_ptr));
-  model::universe_map[model::universes.back()->id_] =
-    model::universes.size() - 1;
-
-  // Add cells to universes
-  openmc::populate_universes();
-
-  // Make sure implicit complement appears last
-  auto dag_univ = dynamic_cast<DAGUniverse*>(model::universes.back().get());
-  int n = dag_univ->cells_.size();
-  for (int i = 0; i < n - 1; ++i) {
-    if (dag_univ->cells_[i] == dag_univ->implicit_complement_idx()) {
-      fatal_error("Implicit complement cell should appear last in vector of "
-                  "cells for DAGMC universe.");
-    }
-  }
-  if (dag_univ->cells_.back() != dag_univ->implicit_complement_idx()) {
-    fatal_error(
-      "Last cell in DAGMC universe is not an implicit complement cell.");
-  }
-
-  // Set root universe
-  openmc::model::root_universe = openmc::find_root_universe();
-  openmc::check_dagmc_root_univ();
+  // inject new CAD geometry here
+  setup_cad_geometry();
 
   // Final geometry setup and assign temperatures
   openmc::finalize_geometry();

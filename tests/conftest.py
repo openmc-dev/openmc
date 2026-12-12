@@ -128,3 +128,68 @@ def disable_depletion_multiprocessing_under_mpi():
         yield
     finally:
         pool.USE_MULTIPROCESSING = original_setting
+
+@pytest.fixture()
+def dagmc_pincell_path(request):
+    test_dir = Path(__file__).parent
+    dagmc_file = (test_dir / "regression_tests/cad_geom/common/pincell/dagmc.h5m").resolve()
+    return dagmc_file
+
+
+@pytest.fixture()
+def exodus_pincell_path(request):
+    test_dir = Path(__file__).parent
+    xdg_file = (test_dir / "regression_tests/cad_geom/common/external/pincell-implicit.exo").resolve()
+    # if this path does not exist, retrieve it from the XDG test file repository
+    if not xdg_file.exists():
+        import urllib.request
+        url = "https://github.com/xdg-org/xdg_test_files/raw/main/pincell-implicit.exo"
+        urllib.request.urlretrieve(url, xdg_file)
+        # if the retrieval failed, raise an error
+        if not xdg_file.exists():
+            raise RuntimeError(f"Failed to retrieve {xdg_file} from {url}")
+    return xdg_file
+
+@pytest.fixture()
+def h5m_pincell_path(request):
+    test_dir = Path(__file__).parent
+    h5m_file = (test_dir / "regression_tests/cad_geom/common/external/pincell.h5m").resolve()
+    # if this path does not exist, retrieve it from the DAGMC test file repository
+    if not h5m_file.exists():
+        import urllib.request
+        url = "https://github.com/xdg-org/xdg_test_files/raw/main/pincell.h5m"
+        urllib.request.urlretrieve(url, h5m_file)
+        # if the retrieval failed, raise an error
+        if not h5m_file.exists():
+            raise RuntimeError(f"Failed to retrieve {h5m_file} from {url}")
+    return h5m_file
+
+
+@pytest.fixture()
+def jezebel_tets_exodus(request):
+    test_dir = Path(__file__).parent
+    mesh_file = (test_dir / "regression_tests/cad_geom/volumetric_mesh/jezebel.exo").resolve()
+    # if this path does not exist, retrieve it from the DAGMC test file repository
+    if not mesh_file.exists():
+        import urllib.request
+        url = "https://github.com/xdg-org/xdg_test_files/raw/main/jezebel.exo"
+        urllib.request.urlretrieve(url, mesh_file)
+        # if the retrieval failed, raise an error
+        if not mesh_file.exists():
+            raise RuntimeError(f"Failed to retrieve {mesh_file} from {url}")
+    return mesh_file
+
+
+@pytest.fixture()
+def jezebel_tets_h5m(request):
+    test_dir = Path(__file__).parent
+    mesh_file = (test_dir / "regression_tests/cad_geom/volumetric_mesh/jezebel.h5m").resolve()
+    # if this path does not exist, retrieve it from the DAGMC test file repository
+    if not mesh_file.exists():
+        import urllib.request
+        url = "https://github.com/xdg-org/xdg_test_files/raw/main/jezebel.h5m"
+        urllib.request.urlretrieve(url, mesh_file)
+        # if the retrieval failed, raise an error
+        if not mesh_file.exists():
+            raise RuntimeError(f"Failed to retrieve {mesh_file} from {url}")
+    return mesh_file

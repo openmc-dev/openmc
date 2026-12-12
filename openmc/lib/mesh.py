@@ -135,7 +135,7 @@ _dll.openmc_spherical_mesh_set_origin.restype = c_int
 _dll.openmc_spherical_mesh_set_origin.errcheck = _error_handler
 
 _dll.openmc_add_unstructured_mesh.argtypes = [
-    c_char_p, c_char_p, c_double, c_char_p, c_int32, POINTER(c_int32)]
+    c_char_p, c_char_p, c_char_p, c_double, c_char_p, c_int32, POINTER(c_int32)]
 _dll.openmc_add_unstructured_mesh.restype = c_int
 _dll.openmc_add_unstructured_mesh.errcheck = _error_handler
 
@@ -892,11 +892,11 @@ class UnstructuredMesh(Mesh):
         if not filename.is_absolute():
             filename = base_dir / filename
         return cls.from_file(
-            filename.resolve(), mesh.library, uid=mesh.id,
+            filename.resolve(), mesh.library, mesh.interface, uid=mesh.id,
             length_multiplier=mesh.length_multiplier, options=mesh.options)
 
     @classmethod
-    def from_file(cls, filename, library, uid=None, length_multiplier=1.0,
+    def from_file(cls, filename, library, interface='native', uid=None, length_multiplier=1.0,
                   options=None):
         """Create an unstructured mesh from a file.
 
@@ -906,6 +906,8 @@ class UnstructuredMesh(Mesh):
             Path to the unstructured mesh file.
         library : {'libmesh', 'moab'}
             Library used to load the mesh.
+        interface : {'native', 'xdg'}, optional
+            Interface used to load the mesh. The default is 'native'.
         uid : int, optional
             Unique ID for the mesh. If omitted, an ID is assigned.
         length_multiplier : float, optional
@@ -923,7 +925,7 @@ class UnstructuredMesh(Mesh):
         mesh_id = -1 if uid is None else uid
         options = None if options is None else options.encode()
         _dll.openmc_add_unstructured_mesh(
-            str(filename).encode(), library.encode(), length_multiplier,
+            str(filename).encode(), library.encode(), interface.encode(), length_multiplier,
             options, mesh_id, index)
         return cls(index=index.value)
 

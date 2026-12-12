@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <model>
   <materials>
-    <material id="40" name="no-void fuel" depletable="true">
+    <material id="40" name="fuel" depletable="true">
       <density value="11" units="g/cc"/>
       <nuclide name="U235" ao="1.0"/>
     </material>
@@ -13,7 +13,9 @@
     </material>
   </materials>
   <geometry>
-    <dagmc_universe id="1" filename="dagmc.h5m"/>
+    <cell id="1" material="40" region="-1" temperature="300" universe="1"/>
+    <cell id="2" material="41" region="1" temperature="300" universe="1"/>
+    <surface id="1" type="sphere" boundary="vacuum" coeffs="0.0 0.0 0.0 10"/>
   </geometry>
   <settings>
     <run_mode>eigenvalue</run_mode>

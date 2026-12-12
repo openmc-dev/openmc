@@ -38,6 +38,10 @@
 #include "DagMC.hpp"
 #endif
 
+#ifdef OPENMC_XDG_ENABLED
+#include "openmc/xdg.h"
+#endif
+
 namespace openmc {
 
 //==============================================================================
@@ -162,9 +166,7 @@ void Particle::from_source(const SourceSite* src)
   fission() = false;
   zero_flux_derivs();
   lifetime() = 0.0;
-#ifdef OPENMC_DAGMC_ENABLED
-  history().reset();
-#endif
+  reset_cad_state();
 
   // Copy attributes from source bank site
   type() = src->particle;
@@ -415,6 +417,16 @@ void Particle::event_cross_surface()
   surface() = boundary().surface();
   n_coord() = boundary().coord_level();
 
+#ifdef OPENMC_XDG_ENABLED
+  if (model::universes[lowest_coord().universe()]->geom_type() ==
+      GeometryType::XDG_VOLUME_MESH) {
+    const auto* xdg_mesh_univ = dynamic_cast<const XDGMeshUniverse*>(
+      model::universes[lowest_coord().universe()].get());
+    xdg_mesh_univ->next_cell(*this);
+    return;
+  }
+#endif
+
   if (boundary().lattice_translation()[0] != 0 ||
       boundary().lattice_translation()[1] != 0 ||
       boundary().lattice_translation()[2] != 0) {
@@ -554,9 +566,7 @@ void Particle::event_collide()
   if (!model::active_tallies.empty())
     score_collision_derivative(*this);
 
-#ifdef OPENMC_DAGMC_ENABLED
-  history().reset();
-#endif
+  reset_cad_state();
 
   if (near_surface && alive()) {
     sqrtkT_last() = sqrtkT();
@@ -637,9 +647,7 @@ void Particle::event_check_limit_and_revive()
 
 void Particle::event_death()
 {
-#ifdef OPENMC_DAGMC_ENABLED
-  history().reset();
-#endif
+  reset_cad_state();
 
   // Finish particle track output.
   if (write_track()) {
@@ -773,6 +781,16 @@ void Particle::cross_surface(const Surface& surf)
   }
 #endif
 
+#ifdef OPENMC_XDG_ENABLED
+  if (model::universes[lowest_coord().universe()]->geom_type() ==
+      GeometryType::XDG_SURFACE_MESH) {
+    const auto* xdg_univ = dynamic_cast<const XDGUniverse*>(
+      model::universes[lowest_coord().universe()].get());
+    xdg_univ->next_cell(*this);
+    return;
+  }
+#endif
+
   bool verbose = settings::verbosity >= 10 || trace();
   if (neighbor_list_find_cell(*this, verbose)) {
     return;
@@ -876,9 +894,10 @@ void Particle::cross_reflective_bc(const Surface& surf, Direction new_u)
   // If a reflective surface is coincident with a lattice or universe
   // boundary, it is necessary to redetermine the particle's coordinates in
   // the lower universes.
-  // (unless we're using a dagmc model, which has exactly one universe)
+  // (unless the particle is moving through a mesh-based geometry universe)
   n_coord() = 1;
   if (surf.geom_type() != GeometryType::DAG &&
+      surf.geom_type() != GeometryType::XDG_SURFACE_MESH &&
       !neighbor_list_find_cell(*this)) {
     mark_as_lost("Couldn't find particle after reflecting from surface " +
                  std::to_string(surf.id_) + ".");

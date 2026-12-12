@@ -1692,7 +1692,36 @@ extern "C" int openmc_tally_set_filters(
       int32_t i_filt = indices[i];
       filters.push_back(model::tally_filters.at(i_filt).get());
     }
-    model::tallies[index]->set_filters(filters);
+
+    // The estimator of a tally with a lifetime moment filter is checked, and
+    // its strides and results are sized, when the simulation is initialized
+    // (see Tally::check_estimator), so a lifetime moment filter cannot be
+    // added to or removed from a tally after that, nor can the other filters
+    // of a tally that has one change. The current filters are accepted, also
+    // when repeated filters, which Tally::set_filters drops, are given; the
+    // tally is then left as it is, since Tally::set_filters clears the strides.
+    const auto& t {model::tallies[index]};
+    if (simulation::initialized) {
+      bool lifetime_moment = t->has_filter(FilterType::LIFETIME_MOMENT);
+      vector<int32_t> kept;
+      for (auto* filter : filters) {
+        if (filter->type() == FilterType::LIFETIME_MOMENT)
+          lifetime_moment = true;
+        int32_t i_filt = model::filter_map.at(filter->id());
+        if (std::find(kept.begin(), kept.end(), i_filt) == kept.end())
+          kept.push_back(i_filt);
+      }
+      if (lifetime_moment) {
+        if (kept == t->filters())
+          return 0;
+        set_errmsg("The filters of a tally cannot be changed while a "
+                   "simulation is initialized when the tally has or would "
+                   "have a lifetime moment filter.");
+        return OPENMC_E_ALLOCATE;
+      }
+    }
+
+    t->set_filters(filters);
   } catch (const std::out_of_range& ex) {
     set_errmsg("Index in tally filter array out of bounds.");
     return OPENMC_E_OUT_OF_BOUNDS;

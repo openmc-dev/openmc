@@ -133,7 +133,7 @@ class Material(IDManagerMixin):
     density_units : str
         Units used for `density`. Can be one of 'g/cm3', 'g/cc', 'kg/m3',
         'atom/b-cm', 'atom/cm3', 'sum', or 'macro'.  The 'macro' unit only
-        applies in the case of a multi-group calculation. Defaults to 'sum'.
+        applies in the case of a multigroup calculation. Defaults to 'sum'.
     depletable : bool, optional
         Indicate whether the material is depletable. Defaults to False.
     volume : float, optional
@@ -160,7 +160,7 @@ class Material(IDManagerMixin):
     density_units : str
         Units used for `density`. Can be one of 'g/cm3', 'g/cc', 'kg/m3',
         'atom/b-cm', 'atom/cm3', 'sum', or 'macro'.  The 'macro' unit only
-        applies in the case of a multi-group calculation.
+        applies in the case of a multigroup calculation.
     depletable : bool
         Indicate whether the material is depletable.
     nuclides : list of namedtuple
@@ -989,7 +989,12 @@ class Material(IDManagerMixin):
         Parameters
         ----------
         units : {'g/cm3', 'g/cc', 'kg/m3', 'atom/b-cm', 'atom/cm3', 'sum', 'macro'}
-            Physical units of density.
+            Physical units of density. If 'sum' is specified, the density is set
+            to the sum of the atom fractions (interpreted as [atom/b-cm]) or
+            weight fractions (interpreted as [g/cm3]) of the nuclides in the
+            material. For multigroup cross section libraries, 'macro' indicates
+            that the value is used as a multiplier for the macroscopic cross
+            section data.
         density : float, optional
             Value of the density. Must be specified unless units is given as
             'sum'.

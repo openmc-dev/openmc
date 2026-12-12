@@ -284,7 +284,7 @@ class Settings:
 
         .. versionadded:: 0.16.0
     source : Iterable of openmc.SourceBase
-        Distribution of source sites in space, angle, and energy
+        Distribution of source sites in space, angle, energy, and time
     source_rejection_fraction : float
         Minimum fraction of source sites that must be accepted when applying
         rejection sampling based on constraints. If not specified, the default

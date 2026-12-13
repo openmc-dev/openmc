@@ -4,7 +4,8 @@ import numpy as np
 
 import openmc
 
-PINCELL_PITCH = 1.26 # cm
+PINCELL_PITCH = 1.26  # cm
+
 
 def pwr_pin_cell() -> openmc.Model:
     """Create a PWR pin-cell model.
@@ -591,7 +592,7 @@ def slab_mg(num_regions=1, mat_names=None, mgxslib_name='2g.h5') -> openmc.Model
     macros = []
     mats = []
     for i in range(len(mat_names)):
-        macros.append(openmc.Macroscopic('mat_' + str(i + 1)))
+        macros.append(f'mat_{i + 1}')
         mats.append(openmc.Material(name=mat_names[i]))
         mats[-1].set_density('macro', 1.0)
         mats[-1].add_macroscopic(macros[-1])
@@ -656,7 +657,7 @@ def slab_mg(num_regions=1, mat_names=None, mgxslib_name='2g.h5') -> openmc.Model
     return model
 
 
-def _generate_c5g7_materials(second_temp = False) -> openmc.Materials:
+def _generate_c5g7_materials(second_temp=False) -> openmc.Materials:
     """Generate materials utilizing multi-group cross sections based on the
     the C5G7 Benchmark.
 
@@ -691,11 +692,16 @@ def _generate_c5g7_materials(second_temp = False) -> openmc.Materials:
                         1.1126e-01, 2.8278e-01])
     uo2_scatter_matrix = np.array(
         [[[0.1275370, 0.0423780, 0.0000094, 0.0000000, 0.0000000, 0.0000000, 0.0000000],
-          [0.0000000, 0.3244560, 0.0016314, 0.0000000, 0.0000000, 0.0000000, 0.0000000],
-          [0.0000000, 0.0000000, 0.4509400, 0.0026792, 0.0000000, 0.0000000, 0.0000000],
-          [0.0000000, 0.0000000, 0.0000000, 0.4525650, 0.0055664, 0.0000000, 0.0000000],
-          [0.0000000, 0.0000000, 0.0000000, 0.0001253, 0.2714010, 0.0102550, 0.0000000],
-          [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0012968, 0.2658020, 0.0168090],
+          [0.0000000, 0.3244560, 0.0016314, 0.0000000,
+              0.0000000, 0.0000000, 0.0000000],
+          [0.0000000, 0.0000000, 0.4509400, 0.0026792,
+              0.0000000, 0.0000000, 0.0000000],
+          [0.0000000, 0.0000000, 0.0000000, 0.4525650,
+              0.0055664, 0.0000000, 0.0000000],
+          [0.0000000, 0.0000000, 0.0000000, 0.0001253,
+              0.2714010, 0.0102550, 0.0000000],
+          [0.0000000, 0.0000000, 0.0000000, 0.0000000,
+              0.0012968, 0.2658020, 0.0168090],
           [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0085458, 0.2730800]]])
     uo2_scatter_matrix = np.rollaxis(uo2_scatter_matrix, 0, 3)
     uo2_fission = np.array([7.21206e-03, 8.19301e-04, 6.45320e-03, 1.85648e-02, 1.78084e-02,
@@ -872,7 +878,7 @@ def _generate_subdivided_pin_cell(uo2, water) -> openmc.Universe:
     return pincell
 
 
-def random_ray_pin_cell(second_temp = False) -> openmc.Model:
+def random_ray_pin_cell(second_temp=False) -> openmc.Model:
     """Create a PWR pin cell example using C5G7 cross section data.
     cross section data.
 
@@ -957,7 +963,7 @@ def random_ray_pin_cell(second_temp = False) -> openmc.Model:
     return model
 
 
-def random_ray_lattice(second_temp = False) -> openmc.Model:
+def random_ray_lattice(second_temp=False) -> openmc.Model:
     """Create a 2x2 PWR pin cell asymmetrical lattice example.
 
     This model is a 2x2 reflective lattice of fuel pins with one of the lattice
@@ -1024,7 +1030,8 @@ def random_ray_lattice(second_temp = False) -> openmc.Model:
 
     ########################################
     # Define cell containing lattice and other stuff
-    box = openmc.model.RectangularPrism(pitch*2, pitch*2, boundary_type='reflective')
+    box = openmc.model.RectangularPrism(
+        pitch*2, pitch*2, boundary_type='reflective')
 
     assembly = openmc.Cell(fill=lattice2x2, region=-box, name='assembly')
 
@@ -1164,23 +1171,18 @@ def random_ray_three_region_cube() -> openmc.Model:
     ###########################################################################
     # Create materials for the problem
 
-    # Instantiate some Macroscopic Data
-    source_data = openmc.Macroscopic('source')
-    void_data = openmc.Macroscopic('void')
-    absorber_data = openmc.Macroscopic('absorber')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic data
     source_mat = openmc.Material(name='source')
     source_mat.set_density('macro', 1.0)
-    source_mat.add_macroscopic(source_data)
+    source_mat.add_macroscopic('source')
 
     void_mat = openmc.Material(name='void')
     void_mat.set_density('macro', 1.0)
-    void_mat.add_macroscopic(void_data)
+    void_mat.add_macroscopic('void')
 
     absorber_mat = openmc.Material(name='absorber')
     absorber_mat.set_density('macro', 1.0)
-    absorber_mat.add_macroscopic(absorber_data)
+    absorber_mat.add_macroscopic('absorber')
 
     # Instantiate a Materials collection and export to XML
     materials_file = openmc.Materials([source_mat, void_mat, absorber_mat])
@@ -1313,6 +1315,7 @@ def random_ray_three_region_cube() -> openmc.Model:
 
     return model
 
+
 def random_ray_three_region_cube_with_detectors() -> openmc.Model:
     """Create a three region cube model with two external tally regions.
 
@@ -1398,23 +1401,18 @@ def random_ray_three_region_cube_with_detectors() -> openmc.Model:
     ###########################################################################
     # Create materials for the problem
 
-    # Instantiate some Macroscopic Data
-    source_data = openmc.Macroscopic('source')
-    cavity_data = openmc.Macroscopic('cavity')
-    absorber_data = openmc.Macroscopic('absorber')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic data
     source_mat = openmc.Material(name='source')
     source_mat.set_density('macro', 1.0)
-    source_mat.add_macroscopic(source_data)
+    source_mat.add_macroscopic('source')
 
     cavity_mat = openmc.Material(name='cavity')
     cavity_mat.set_density('macro', 1.0)
-    cavity_mat.add_macroscopic(cavity_data)
+    cavity_mat.add_macroscopic('cavity')
 
     absorber_mat = openmc.Material(name='absorber')
     absorber_mat.set_density('macro', 1.0)
-    absorber_mat.add_macroscopic(absorber_data)
+    absorber_mat.add_macroscopic('absorber')
 
     # Instantiate a Materials collection
     materials_file = openmc.Materials([source_mat, cavity_mat, absorber_mat])

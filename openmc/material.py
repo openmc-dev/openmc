@@ -133,7 +133,7 @@ class Material(IDManagerMixin):
     density_units : str
         Units used for `density`. Can be one of 'g/cm3', 'g/cc', 'kg/m3',
         'atom/b-cm', 'atom/cm3', 'sum', or 'macro'.  The 'macro' unit only
-        applies in the case of a multi-group calculation. Defaults to 'sum'.
+        applies in the case of a multigroup calculation. Defaults to 'sum'.
     depletable : bool, optional
         Indicate whether the material is depletable. Defaults to False.
     volume : float, optional
@@ -160,7 +160,7 @@ class Material(IDManagerMixin):
     density_units : str
         Units used for `density`. Can be one of 'g/cm3', 'g/cc', 'kg/m3',
         'atom/b-cm', 'atom/cm3', 'sum', or 'macro'.  The 'macro' unit only
-        applies in the case of a multi-group calculation.
+        applies in the case of a multigroup calculation.
     depletable : bool
         Indicate whether the material is depletable.
     nuclides : list of namedtuple
@@ -866,6 +866,11 @@ class Material(IDManagerMixin):
         ValueError
             If `library` or `material_name` is not found.
 
+        See Also
+        --------
+        openmc.Material.register_library : Register a material library
+        openmc.Material.get_library_material_names : Get the names of materials in a library
+
         Notes
         -----
         For the 'pnnl_v2' library, the bundled values are taken from the
@@ -989,7 +994,12 @@ class Material(IDManagerMixin):
         Parameters
         ----------
         units : {'g/cm3', 'g/cc', 'kg/m3', 'atom/b-cm', 'atom/cm3', 'sum', 'macro'}
-            Physical units of density.
+            Physical units of density. If 'sum' is specified, the density is set
+            to the sum of the atom fractions (interpreted as [atom/b-cm]) or
+            weight fractions (interpreted as [g/cm3]) of the nuclides in the
+            material. For multigroup cross section libraries, 'macro' indicates
+            that the value is used as a multiplier for the macroscopic cross
+            section data.
         density : float, optional
             Value of the density. Must be specified unless units is given as
             'sum'.
@@ -1202,7 +1212,7 @@ class Material(IDManagerMixin):
                     enrichment_target: str | None = None,
                     enrichment_type: str | None = None,
                     cross_sections: str | None = None):
-        """Add a natural element to the material
+        """Add an element to the material by expanding it into isotopes.
 
         Parameters
         ----------
@@ -1214,11 +1224,11 @@ class Material(IDManagerMixin):
             'ao' for atom percent and 'wo' for weight percent. Defaults to atom
             percent.
         enrichment : float, optional
-            Enrichment of an enrichment_target nuclide in percent (ao or wo).
-            If enrichment_target is not supplied then it is enrichment for U235
-            in weight percent. For example, input 4.95 for 4.95 weight percent
-            enriched U.
-            Default is None (natural composition).
+            Enrichment of the specified ``enrichment_target`` in atom or
+            weight percent, as set by ``enrichment_type``. For uranium, omit
+            ``enrichment_target`` and give the U235 weight percent, such as
+            ``4.95`` for 4.95 weight percent U235. Defaults to ``None`` for
+            natural composition.
         enrichment_target: str, optional
             Single nuclide name to enrich from a natural composition (e.g., 'O16')
 
@@ -1233,6 +1243,18 @@ class Material(IDManagerMixin):
 
         Notes
         -----
+        OpenMC stores natural isotopic abundances as atom fractions in
+        ``openmc.data.NATURAL_ABUNDANCE``. The values come from the IUPAC
+        report `Isotopic Compositions of the Elements 2013
+        <https://doi.org/10.1515/pac-2015-0503>`_ by Meija et al. OpenMC uses
+        the representative abundance for each isotope. When the report gives
+        that abundance as a range, OpenMC uses the tabulated best measurement.
+
+        For uranium enrichment, OpenMC uses the correlation in
+        `ORNL/CSD/TM-244 <https://doi.org/10.2172/5561567>`_ to estimate the
+        U234 and U236 weight fractions and assigns the remaining weight
+        fraction to U238.
+
         General enrichment procedure is allowed only for elements composed of
         two isotopes. If `enrichment_target` is given without `enrichment`
         natural composition is added to the material.
@@ -1417,7 +1439,10 @@ class Material(IDManagerMixin):
         Parameters
         ----------
         name : str
-            Name of the :math:`S(\alpha,\beta)` table
+            Name of the :math:`S(\alpha,\beta)` table. Thermal scattering
+            tables follow the GNDS compound naming convention
+            ``c_String_Describing_Material``, such as ``c_H_in_H2O`` for
+            hydrogen in light water.
         fraction : float
             The fraction of relevant nuclei that are affected by the
             :math:`S(\alpha,\beta)` table.  For example, if the material is a

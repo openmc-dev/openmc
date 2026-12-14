@@ -1177,14 +1177,17 @@ double UnstructuredMesh::positive_volume(double signed_volume) const
   if (signed_volume >= 0.0)
     return signed_volume;
 
-  // The mesh libraries keep the node order that a file gives each element,
-  // and the volume is negative for an element whose nodes are in the reverse
-  // of the expected order, as it is for an inverted element.
+  // The sign of a volume only says which way round the nodes of an element are
+  // listed, and the mesh libraries keep the order that the file has. A valid
+  // element listed the other way round and an inverted element of a tangled
+  // mesh both come out negative, and cannot be told apart here.
   if (!warned_negative_volume_.exchange(true) && mpi::master) {
     warning(fmt::format(
-      "Unstructured mesh {} has elements with a negative volume: their nodes "
-      "are listed in reverse order, or the elements are inverted. Their "
-      "volumes are reported as positive.",
+      "Unstructured mesh {} has elements with a negative signed volume. "
+      "Either their nodes are listed in reverse order, which does not affect "
+      "tallies, or the elements are inverted and overlap their neighbors, "
+      "which OpenMC does not check for. Their volumes are reported as "
+      "positive.",
       id_));
   }
   return -signed_volume;

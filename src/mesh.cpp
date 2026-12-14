@@ -1172,6 +1172,24 @@ void UnstructuredMesh::set_length_multiplier(double length_multiplier)
   length_multiplier_ = length_multiplier;
 }
 
+double UnstructuredMesh::positive_volume(double signed_volume) const
+{
+  if (signed_volume >= 0.0)
+    return signed_volume;
+
+  // The mesh libraries keep the node order that a file gives each element,
+  // and the volume is negative for an element whose nodes are in the reverse
+  // of the expected order, as it is for an inverted element.
+  if (!warned_negative_volume_.exchange(true) && mpi::master) {
+    warning(fmt::format(
+      "Unstructured mesh {} has elements with a negative volume: their nodes "
+      "are listed in reverse order, or the elements are inverted. Their "
+      "volumes are reported as positive.",
+      id_));
+  }
+  return -signed_volume;
+}
+
 ElementType UnstructuredMesh::element_type(int bin) const
 {
   auto conn = connectivity(bin);
@@ -3500,8 +3518,7 @@ double MOABMesh::tet_volume(moab::EntityHandle tet) const
     fatal_error("Failed to get tet coords");
   }
 
-  // A mirrored mesh keeps its node order, which makes this negative
-  return std::abs(
+  return positive_volume(
     1.0 / 6.0 * (((p[1] - p[0]) * (p[2] - p[0])) % (p[3] - p[0])));
 }
 
@@ -4198,9 +4215,9 @@ const libMesh::Elem& LibMesh::get_element_from_bin(int bin) const
 
 double LibMesh::volume(int bin) const
 {
-  // Positive whatever the element's node order, and the length multiplier is
-  // negative when it is not set
-  double volume = std::abs(this->get_element_from_bin(bin).volume());
+  double volume = positive_volume(this->get_element_from_bin(bin).volume());
+
+  // The length multiplier is negative when it is not set
   if (length_multiplier_ > 0.0) {
     volume *= length_multiplier_ * length_multiplier_ * length_multiplier_;
   }

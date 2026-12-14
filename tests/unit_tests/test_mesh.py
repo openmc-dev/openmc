@@ -671,18 +671,21 @@ def test_write_vtkhdf(mesh_file, mesh_library, request, run_in_tmpdir):
 
 
 @pytest.mark.parametrize(
-    'mesh_library, mesh_file, flip, multiplier',
+    'mesh_library, interface, mesh_file, flip, multiplier',
     [
         # 6600 of the 12000 tets in this file list their nodes in reverse order
-        ('moab', UMESH_DIR.parent / 'external_moab' / 'test_mesh_tets.h5m',
+        ('moab', 'native',
+         UMESH_DIR.parent / 'external_moab' / 'test_mesh_tets.h5m',
          False, 1.0),
-        ('libmesh', UMESH_DIR / 'test_mesh_tets.exo', False, 1.0),
-        ('libmesh', UMESH_DIR / 'test_mesh_tets.exo', True, 2.0),
+        ('libmesh', 'native', UMESH_DIR / 'test_mesh_tets.exo', False, 1.0),
+        ('libmesh', 'native', UMESH_DIR / 'test_mesh_tets.exo', True, 2.0),
+        ('libmesh', 'xdg', UMESH_DIR / 'test_mesh_tets.exo', True, 2.0),
     ],
-    ids=['moab-reversed', 'libmesh', 'libmesh-reversed-scaled']
+    ids=['moab-reversed', 'libmesh', 'libmesh-reversed-scaled',
+         'xdg-reversed-scaled']
 )
 def test_umesh_volumes(
-        mesh_library, mesh_file, flip, multiplier, run_in_tmpdir):
+        mesh_library, interface, mesh_file, flip, multiplier, run_in_tmpdir):
     """Element volumes are positive whatever the node order of the elements,
     and are scaled by the length multiplier only if one is set. Each mesh
     fills a cube with sides of 20 cm.
@@ -691,6 +694,8 @@ def test_umesh_volumes(
         pytest.skip("DAGMC not enabled.")
     if mesh_library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
         pytest.skip("LibMesh not enabled.")
+    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
+        pytest.skip("XDG not enabled.")
 
     if flip:
         # Reverse the node order of every element in a copy of the mesh
@@ -702,6 +707,7 @@ def test_umesh_volumes(
 
     umesh = openmc.UnstructuredMesh(
         mesh_file, mesh_library, length_multiplier=multiplier)
+    umesh.interface = interface
     tally = openmc.Tally()
     tally.filters = [openmc.MeshFilter(umesh)]
     tally.scores = ['flux']

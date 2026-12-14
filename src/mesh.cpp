@@ -1127,6 +1127,10 @@ void UnstructuredMesh::to_hdf5_inner(hid_t mesh_group) const
 
   int num_elem_skipped = 0;
 
+  // The mesh may have changed since the last statepoint, so a negative volume
+  // is reported again
+  warned_negative_volume_ = false;
+
   // write element types and connectivity
   vector<double> volumes;
   tensor::Tensor<int> connectivity(

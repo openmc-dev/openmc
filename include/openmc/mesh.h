@@ -905,7 +905,8 @@ protected:
   std::string interface_ {
     "native"}; //!< Name of the interface used for the mesh
   mutable std::atomic<bool> warned_negative_volume_ {
-    false}; //!< Whether a negative element volume has been reported
+    false}; //!< Whether a negative element volume has been reported since
+            //!< the last statepoint
 
   //! Determine lower-left and upper-right bounds of mesh
   void determine_bounds();

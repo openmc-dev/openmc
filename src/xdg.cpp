@@ -135,10 +135,9 @@ void XDGMesh::prepare_for_point_location()
   // A mesh can be used by several mesh filters and weight windows, which each
   // prepare it; preparing XDG again would register its volumes and build its
   // trees again
-  if (prepared_)
+  if (xdg_->ray_tracing_interface()->num_registered_trees() > 0)
     return;
   xdg_->prepare_raytracer();
-  prepared_ = true;
 }
 
 Position XDGMesh::sample_element(int32_t bin, uint64_t* seed) const

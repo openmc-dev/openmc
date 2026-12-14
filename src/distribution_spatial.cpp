@@ -342,6 +342,13 @@ MeshSpatial::MeshSpatial(int32_t mesh_idx, span<const double> strengths)
 
 void MeshSpatial::check_element_types() const
 {
+  // Angular meshes partition direction space and cannot be sampled spatially
+  if (dynamic_cast<const AngularMesh*>(this->mesh())) {
+    fatal_error(fmt::format(
+      "Angular mesh {} cannot be used for a mesh spatial distribution.",
+      this->mesh()->id()));
+  }
+
   const auto umesh_ptr = dynamic_cast<const UnstructuredMesh*>(this->mesh());
   if (umesh_ptr) {
     // ensure that the unstructured mesh contains only linear tets

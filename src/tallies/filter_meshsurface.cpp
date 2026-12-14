@@ -42,6 +42,11 @@ std::string MeshSurfaceFilter::text_label(int bin) const
 
 void MeshSurfaceFilter::set_mesh(int32_t mesh)
 {
+  if (dynamic_cast<const AngularMesh*>(model::meshes[mesh].get())) {
+    fatal_error(
+      fmt::format("Angular mesh {} cannot be used on a meshsurface filter.",
+        model::meshes[mesh]->id()));
+  }
   mesh_ = mesh;
   n_bins_ = model::meshes[mesh_]->n_surface_bins();
 }

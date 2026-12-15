@@ -278,6 +278,25 @@ TEST_CASE("Find an exit just past a virtual surface crossing")
     REQUIRE(surface == f.token(-3));
   }
 
+  SECTION("Two exits just past a virtual crossing")
+  {
+    // The planes x = 4e-13 (2) and x = 8e-13 (3), written with large
+    // coefficients so that their tolerances stay small, both lie less than
+    // FP_COINCIDENT past the virtual crossing of x = 0 (1), and crossing either
+    // leaves the region. The nearer one is the boundary, whichever the region
+    // lists first.
+    f.add<openmc::SurfaceXPlane>(1, "0.0");
+    f.add<openmc::SurfacePlane>(2, "1000000 0 0 0.0000004");
+    f.add<openmc::SurfacePlane>(3, "1000000 0 0 0.0000008");
+    openmc::Region region("(-3 -2) | (-1 -2)", 0);
+
+    auto [distance, surface] =
+      region.distance({-1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 0);
+
+    REQUIRE(distance == Catch::Approx(1.0));
+    REQUIRE(surface == f.token(2));
+  }
+
   SECTION("Sphere, cylinder and torus meeting on a circle")
   {
     // The surfaces and ray from issue #4223: below z = 0 and inside the

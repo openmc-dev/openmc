@@ -990,10 +990,11 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
     if (ignore_coincident_surfaces && d < FP_COINCIDENT) {
       // A different surface can also be crossed this close: where surfaces
       // meet on a curve or touch along a line, a ray passing close to it
-      // crosses them at almost the same point. When in_region is given, such
-      // a crossing is the boundary if it changes membership. The side of the
-      // surface is taken from the direction of travel, as in distance_complex.
-      if (in_region && !coincident) {
+      // crosses them at almost the same point. When in_region is given, the
+      // nearest such crossing that changes membership is the boundary; no
+      // surface beyond FP_COINCIDENT can be nearer. The side of the surface is
+      // taken from the direction of travel, as in distance_complex.
+      if (in_region && !coincident && d < min_dist) {
         const auto& surf {*model::surfaces[std::abs(token) - 1]};
         Position r_cross {r + d * u};
         int32_t i_cross {std::abs(token)};
@@ -1001,7 +1002,8 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
           i_cross = -i_cross;
         }
         if (contains_complex(r_cross, u, i_cross) != *in_region) {
-          return {d, -token};
+          min_dist = d;
+          i_surf = -token;
         }
       }
       continue;

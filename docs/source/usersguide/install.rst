@@ -323,18 +323,6 @@ Prerequisites
       Distributed memory calculations with the random ray solver require MOAB
       version 5.2.0 or later.
 
-    * XDG_ interface for unstructured mesh operations
-
-      OpenMC supports improved unstructured mesh tallying and particle tracking
-      on both surface mesh and volumetric mesh geometry using the XDG interface.
-      See the `XDG documentation
-      <https://xdg-org.github.io/xdg/usersguide/install.html>`_ for instructions
-      on how to install this interface. It is important to ensure that the
-      unstructured mesh library intended for use with OpenMC is enabled in the
-      XDG installation. When building OpenMC from source the location of the XDG
-      installation should be specified as part of the ``CMAKE_PREFIX_PATH``
-      variable and the ``OPENMC_USE_XDG`` option should be turned on.
-
     * MCPL_ library for reading and writing .mcpl files
 
       This option allows OpenMC to read and write MCPL (Monte Carlo Particle
@@ -371,10 +359,15 @@ Prerequisites
 
     * XDG_ interface for unstructured mesh operations
 
-      XDG provides a common interface for unstructured mesh operations backed
-      by MOAB or libMesh. The desired mesh libraries must be enabled when XDG
-      is built. To enable the XDG interface in OpenMC, specify the XDG
-      installation in ``CMAKE_PREFIX_PATH``::
+      OpenMC supports improved unstructured mesh tallying and particle tracking
+      on both surface mesh and volumetric mesh geometry using the XDG interface.
+      See the `XDG documentation
+      <https://xdg-org.github.io/xdg/usersguide/install.html>`_ for instructions
+      on how to install this interface. It is important to ensure that the
+      unstructured mesh library intended for use with OpenMC is enabled in the
+      XDG installation. When building OpenMC from source the location of the XDG
+      installation should be specified as part of the ``CMAKE_PREFIX_PATH``
+      variable and the ``OPENMC_USE_XDG`` option should be turned on::
 
           cmake -DOPENMC_USE_XDG=on -DCMAKE_PREFIX_PATH=/path/to/xdg/installation ..
 

@@ -380,8 +380,8 @@ protected:
 
 class XDGElementCell : public XDGGeometryObject, public Cell {
 public:
-  XDGElementCell(int32_t mesh, int32_t element_idx)
-    : XDGGeometryObject(mesh, element_idx)
+  XDGElementCell(int32_t mesh, int32_t element_id)
+    : XDGGeometryObject(mesh, element_id)
   {}
 
   GeometryType geom_type() const override
@@ -393,7 +393,7 @@ public:
     Position r, Direction u, int32_t on_surface) const override
   {
     int mesh_bin = xdg_mesh()->get_bin(r);
-    return mesh_bin == element_idx() - 1;
+    return xdg_mesh()->bin_to_mesh_id(mesh_bin) == element_id();
   };
 
   virtual std::pair<double, int32_t> distance(Position r, Direction u,
@@ -401,12 +401,12 @@ public:
   {
     // if this element is the background, determine
     // if the particle might re-enter the mesh
-    if (element_idx() == C_NONE) {
+    if (element_id() == C_NONE) {
       auto ipc = xdg_ptr()->mesh_manager()->implicit_complement();
       auto ipc_elem =
         xdg_ptr()->ray_fire(ipc, {r.x, r.y, r.z}, {u.x, u.y, u.z});
       if (ipc_elem.second == C_NONE) {
-        return {INFTY, element_idx()};
+        return {INFTY, element_id()};
       }
       // if the particle will re-enter the mesh, return the distance to the
       // surface of the implicit complement
@@ -415,7 +415,7 @@ public:
       return {ipc_elem.first, next_element};
     }
     auto result = xdg_ptr()->mesh_manager()->next_element(
-      element_idx(), {r.x, r.y, r.z}, {u.x, u.y, u.z});
+      element_id(), {r.x, r.y, r.z}, {u.x, u.y, u.z});
     return {result.second, result.first};
   }
 
@@ -423,7 +423,7 @@ public:
 
   virtual BoundingBox bounding_box() const override { return BoundingBox {}; };
 
-  xdg::MeshID element_idx() const { return xdg_id(); }
+  xdg::MeshID element_id() const { return xdg_id(); }
 };
 
 //==============================================================================

@@ -472,3 +472,99 @@ Each ``<dagmc_universe>`` element can have the following attributes or sub-eleme
         <geometry>
           <dagmc_universe filename="dagmc.h5m" id="1" />
         </geometry>
+
+.. _xdg_element:
+
+--------------------------
+``<xdg_universe>`` Element
+--------------------------
+
+The ``<xdg_universe>`` element defines a universe using an unstructured mesh
+using the XDG interface. XDG supports both geometry represented by meshed
+surfaces and geometry in which each volumetric mesh element is a separate cell.
+XDG universes can be applied in the same manner as lattices or universes as the
+fill of a CSG cell using the ``fill`` attribute described in
+:ref:`cell_element`. The cells inside an XDG universe can only be filled by
+materials.
+
+Each ``<xdg_universe>`` element can have the following attributes or sub-elements:
+
+  :id:
+    A required unique integer used to identify the universe.
+
+  :mesh:
+    The required integer ID of the unstructured mesh used by the universe. The
+    referenced mesh must use ``type="unstructured"`` and ``interface="xdg"``.
+    Define it with a ``<mesh>`` element as described below.
+
+  :type:
+    The required geometry representation. The following values are supported:
+
+    - "surface_mesh": Each geometry volume/mesh block in the mesh becomes an
+      OpenMC cell. Material assignments and temperatures are read from volume
+      metadata, and boundary conditions are read from surface metadata.
+      Supported boundary conditions are transmission, vacuum, and reflective;
+      periodic boundaries are not supported.
+    - "volume_mesh": Each volume mesh element becomes an OpenMC cell. Elements
+      receive the material assigned to the geometry volume containing them. An
+      additional cell represents the region outside the mesh.
+
+  :auto_geom_ids:
+    Boolean value indicating whether to assign new cell and surface IDs after
+    those already used by the OpenMC geometry. Applies only to "surface_mesh"
+    universes. If false, IDs from the mesh are retained, and conflicts with
+    existing cell or surface IDs cause an error. For "volume_mesh" universes,
+    new cell IDs are assigned automatically.
+
+    *Default*: false
+
+  :background_material:
+    Material name or ID assigned to the region outside the volume mesh. Applies
+    only to "volume_mesh" universes. The strings "void", "vacuum", and
+    "graveyard" can be used to specify a void exterior. A surrounding CSG cell
+    can be used to bound this region.
+
+    *Default*: "void"
+
+For example, a geometry.xml file containing only an XDG surface-mesh universe
+loaded from a MOAB file looks as follows:
+
+.. code-block:: xml
+
+    <?xml version='1.0' encoding='utf-8'?>
+    <geometry>
+      <mesh id="1" type="unstructured" library="moab" interface="xdg">
+        <filename>geometry.h5m</filename>
+      </mesh>
+      <xdg_universe id="1" mesh="1" type="surface_mesh" />
+    </geometry>
+
+The mesh must contain the material and boundary-condition metadata needed for
+the simulation. The following example instead uses individual elements of a
+volume mesh as cells, with a void background bounded by a CSG vacuum sphere:
+
+.. code-block:: xml
+
+    <?xml version='1.0' encoding='utf-8'?>
+    <geometry>
+      <surface id="1" type="sphere" coeffs="0 0 0 100" boundary="vacuum" />
+      <cell id="1" universe="0" fill="1" region="-1" />
+      <mesh id="1" type="unstructured" library="libmesh" interface="xdg">
+        <filename>geometry.exo</filename>
+      </mesh>
+      <xdg_universe id="1" mesh="1" type="volume_mesh"
+                    background_material="void" />
+    </geometry>
+
+Here, the volume mesh is assumed to lie entirely inside the sphere of radius
+100 cm.
+
+.. _geometry_mesh_element:
+
+------------------
+``<mesh>`` Element
+------------------
+
+Mesh definitions can appear directly inside ``<geometry>`` to provide meshes
+referenced by XDG universes. They use the same attributes and sub-elements as
+the ``<mesh>`` element in :doc:`tallies`.

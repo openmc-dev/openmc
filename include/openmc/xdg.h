@@ -17,16 +17,22 @@ void read_xdg_mesh_universes(pugi::xml_node node);
 
 #ifdef OPENMC_XDG_ENABLED
 
-#include "xdg/config.h"
-#include "xdg/xdg.h"
-
 #include "openmc/cell.h"
+#include "openmc/constants.h"
 #include "openmc/mesh.h"
 #include "openmc/particle.h"
 #include "openmc/position.h"
 #include "openmc/surface.h"
+
+#include "xdg/config.h"
+#include "xdg/xdg.h"
+
 namespace openmc {
 
+struct NextMeshCell {
+  double distance {INFTY};
+  std::array<int, 3> next_ijk;
+};
 class XDGMesh : public UnstructuredMesh {
 
 public:

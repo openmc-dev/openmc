@@ -3961,10 +3961,11 @@ class Tallies(cv.CheckedList):
         ----------
         elem : lxml.etree._Element
             XML element
-        meshes : dict or None
-            A dictionary with mesh IDs as keys and mesh instances as values that
-            have already been read from XML. Pre-existing meshes are used
-            and new meshes are added to when creating tally objects.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances, used to
+            resolve mesh references in tally filters. Meshes defined in the XML
+            element are added to this dictionary, replacing entries with the
+            same IDs. If None, a new dictionary is created.
 
         Returns
         -------
@@ -4006,12 +4007,13 @@ class Tallies(cv.CheckedList):
 
         Parameters
         ----------
-        path : str, optional
+        path : str or os.PathLike, optional
             Path to tallies XML file
-        meshes : dict or None
-            A dictionary with mesh IDs as keys and mesh instances as values that
-            have already been read from XML. Pre-existing meshes are used
-            and new meshes are added to when creating tally objects.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances, used to
+            resolve mesh references in tally filters. Meshes defined in the
+            tallies XML file are added to this dictionary, replacing entries
+            with the same IDs. If None, a new dictionary is created.
 
         Returns
         -------

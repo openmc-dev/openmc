@@ -907,7 +907,12 @@ class UnstructuredMesh(Mesh):
         library : {'libmesh', 'moab'}
             Library used to load the mesh.
         interface : {'native', 'xdg'}, optional
-            Interface used to load the mesh. The default is 'native'.
+            Interface used to load the mesh. The default, 'native', uses
+            OpenMC's direct interface to the selected library. The 'xdg'
+            interface requires XDG support with the selected mesh backend
+            enabled. Backend availability can be checked with
+            :func:`openmc.lib.feature_enabled` using 'xdg-moab' or
+            'xdg-libmesh'.
         uid : int, optional
             Unique ID for the mesh. If omitted, an ID is assigned.
         length_multiplier : float, optional
@@ -919,6 +924,12 @@ class UnstructuredMesh(Mesh):
         -------
         openmc.lib.UnstructuredMesh
             The newly allocated mesh.
+
+        Notes
+        -----
+        The ``interface`` parameter precedes ``uid``. Use keyword arguments for
+        ``uid``, ``length_multiplier``, and ``options`` when updating calls that
+        supplied those arguments positionally before ``interface`` was added.
 
         """
         index = c_int32()

@@ -49,8 +49,13 @@ def feature_enabled(feature: str) -> bool:
 
     Parameters
     ----------
-    feature : {'dagmc', 'libmesh', 'strict_fp', 'uwuw', 'xdg'}
-        Feature to query.
+    feature : str
+        Feature to query: 'dagmc', 'libmesh', 'strict_fp', 'uwuw', 'xdg',
+        'xdg-moab', or 'xdg-libmesh'. The 'xdg' query checks whether OpenMC was
+        built with XDG support. The 'xdg-moab' and 'xdg-libmesh' queries check
+        whether the corresponding mesh backend is enabled in XDG; they return
+        False if OpenMC was built without XDG support. The 'libmesh' query
+        checks native libMesh support independently of XDG.
 
     Returns
     -------

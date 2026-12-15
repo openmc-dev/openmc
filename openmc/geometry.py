@@ -184,8 +184,11 @@ class Geometry:
         materials : openmc.Materials or None
             Materials used to assign to cells. If None, an attempt is made to
             generate it from the materials.xml file.
-        meshes : dict of int to openmc.Mesh or None
-            Meshes used to assign to cells.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances. Meshes
+            defined in the XML element are added to this dictionary, replacing
+            entries with the same IDs. A dictionary must be supplied when
+            reading XDG universes, even if initially empty.
 
         Returns
         -------
@@ -294,10 +297,11 @@ class Geometry:
         materials : openmc.Materials or PathLike
             Materials used to assign to cells. If PathLike, an attempt is made
             to generate materials from the provided xml file.
-        meshes : dict or None
-            A dictionary with mesh IDs as keys and mesh instances as values that
-            have already been read from XML. Pre-existing meshes are used
-            and new meshes are added to when creating tally objects.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances, used to
+            resolve mesh references in XDG universes. Meshes defined in the
+            geometry XML file are added to this dictionary, replacing entries
+            with the same IDs. If None, a new dictionary is created.
 
         Returns
         -------

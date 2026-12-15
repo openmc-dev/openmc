@@ -1,6 +1,10 @@
-import os
 import hashlib
+from http.client import HTTPException
+import os
 from pathlib import Path
+import shutil
+import tempfile
+import urllib.request
 
 import pytest
 import openmc
@@ -136,60 +140,86 @@ def dagmc_pincell_path(request):
     return dagmc_file
 
 
-@pytest.fixture()
-def exodus_pincell_path(request):
-    test_dir = Path(__file__).parent
-    xdg_file = (test_dir / "regression_tests/cad_geom/common/external/pincell-implicit.exo").resolve()
-    # if this path does not exist, retrieve it from the XDG test file repository
-    if not xdg_file.exists():
-        import urllib.request
-        url = "https://github.com/xdg-org/xdg_test_files/raw/main/pincell-implicit.exo"
-        urllib.request.urlretrieve(url, xdg_file)
-        # if the retrieval failed, raise an error
-        if not xdg_file.exists():
-            raise RuntimeError(f"Failed to retrieve {xdg_file} from {url}")
-    return xdg_file
+# Keep the revision and hashes together when updating these regression assets.
+_XDG_ASSET_REVISION = "fbe7e69b135235129f4417bfa45087a98e5fa18e"
+_XDG_ASSET_URL = (
+    "https://raw.githubusercontent.com/xdg-org/xdg_test_files/"
+    f"{_XDG_ASSET_REVISION}"
+)
+
+
+def _retrieve_remote_asset(url, relative_path, expected_sha256):
+    """Return a verified asset, downloading atomically on a cache miss.
+
+    Existing files must match the expected SHA-256. Downloads use unique
+    temporary files in the destination directory so concurrent workers never
+    read a partial download. Retrieval uses one attempt with a 10-second
+    timeout per blocking operation.
+    """
+    def verify_file(path):
+        """Return whether the asset matches the expected hash."""
+        if not path.exists():
+            return False
+        with path.open('rb') as asset:
+            actual_sha256 = hashlib.file_digest(asset, 'sha256').hexdigest()
+        return actual_sha256 == expected_sha256
+
+    local_path = Path(__file__).parent / relative_path
+    # provide local path if it exists and has the correct hash
+    if verify_file(local_path):
+        return local_path
+
+    # attempt to retrieve the asset from the remote URL
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=local_path.parent, prefix=f'.{local_path.name}.',
+            suffix='.tmp', delete=False
+        ) as asset:
+            temporary_path = Path(asset.name)
+            with urllib.request.urlopen(url, timeout=10) as response:
+                shutil.copyfileobj(response, asset)
+
+        if not verify_file(temporary_path):
+            raise ValueError(f"SHA-256 mismatch: expected {expected_sha256}")
+        os.replace(temporary_path, local_path)
+        return local_path
+    except (OSError, HTTPException, ValueError) as exc:
+        raise RuntimeError(
+            f"Failed to retrieve {local_path} from {url}: {exc}"
+        ) from exc
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
 
 @pytest.fixture()
-def h5m_pincell_path(request):
-    test_dir = Path(__file__).parent
-    h5m_file = (test_dir / "regression_tests/cad_geom/common/external/pincell.h5m").resolve()
-    # if this path does not exist, retrieve it from the DAGMC test file repository
-    if not h5m_file.exists():
-        import urllib.request
-        url = "https://github.com/xdg-org/xdg_test_files/raw/main/pincell.h5m"
-        urllib.request.urlretrieve(url, h5m_file)
-        # if the retrieval failed, raise an error
-        if not h5m_file.exists():
-            raise RuntimeError(f"Failed to retrieve {h5m_file} from {url}")
-    return h5m_file
+def exodus_pincell_path():
+    relative_path = "regression_tests/cad_geom/common/external/pincell-implicit.exo"
+    asset_url = f"{_XDG_ASSET_URL}/pincell-implicit.exo"
+    checksum = "b50b643f86db62887c867ce8c7d9ba09d6264fbde3b4096f16ebd10ecc8d23b5"
+    return _retrieve_remote_asset(asset_url, relative_path, checksum)
 
 
 @pytest.fixture()
-def jezebel_tets_exodus(request):
-    test_dir = Path(__file__).parent
-    mesh_file = (test_dir / "regression_tests/cad_geom/volumetric_mesh/jezebel.exo").resolve()
-    # if this path does not exist, retrieve it from the DAGMC test file repository
-    if not mesh_file.exists():
-        import urllib.request
-        url = "https://github.com/xdg-org/xdg_test_files/raw/main/jezebel.exo"
-        urllib.request.urlretrieve(url, mesh_file)
-        # if the retrieval failed, raise an error
-        if not mesh_file.exists():
-            raise RuntimeError(f"Failed to retrieve {mesh_file} from {url}")
-    return mesh_file
+def h5m_pincell_path():
+    relative_path = "regression_tests/cad_geom/common/external/pincell.h5m"
+    asset_url = f"{_XDG_ASSET_URL}/pincell.h5m"
+    checksum = "d4deb54d6351e360f73ca1cd53ab85fc5c081edc6136470ef2691b7e581680a5"
+    return _retrieve_remote_asset(asset_url, relative_path, checksum)
 
 
 @pytest.fixture()
-def jezebel_tets_h5m(request):
-    test_dir = Path(__file__).parent
-    mesh_file = (test_dir / "regression_tests/cad_geom/volumetric_mesh/jezebel.h5m").resolve()
-    # if this path does not exist, retrieve it from the DAGMC test file repository
-    if not mesh_file.exists():
-        import urllib.request
-        url = "https://github.com/xdg-org/xdg_test_files/raw/main/jezebel.h5m"
-        urllib.request.urlretrieve(url, mesh_file)
-        # if the retrieval failed, raise an error
-        if not mesh_file.exists():
-            raise RuntimeError(f"Failed to retrieve {mesh_file} from {url}")
-    return mesh_file
+def jezebel_tets_exodus():
+    relative_path = "regression_tests/cad_geom/volumetric_mesh/jezebel.exo"
+    asset_url = f"{_XDG_ASSET_URL}/jezebel.exo"
+    checksum = "103bd7af8a789c3bfb09d37281ddd75a934c0ab3708f6385b9554d74e39ccff9"
+    return _retrieve_remote_asset(asset_url, relative_path, checksum)
+
+
+@pytest.fixture()
+def jezebel_tets_h5m():
+    relative_path = "regression_tests/cad_geom/volumetric_mesh/jezebel.h5m"
+    asset_url = f"{_XDG_ASSET_URL}/jezebel.h5m"
+    checksum = "d370d1b9bc95db3769da576ff1fdc332b605c6df187db0d795848364dccc76ed"
+    return _retrieve_remote_asset(asset_url, relative_path, checksum)

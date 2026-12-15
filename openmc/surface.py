@@ -488,7 +488,7 @@ class Surface(IDManagerMixin, ABC):
 
         """
 
-        # If this is a DAGMC surface, do nothing for now
+        # If this is a meshed surface, do nothing for now
         geom_type = group.get('geom_type')
         if geom_type and geom_type[()].decode() in ('dagmc', 'xdg'):
             return

@@ -33,14 +33,12 @@
 #include "openmc/tallies/tally_scoring.h"
 #include "openmc/track_output.h"
 #include "openmc/weight_windows.h"
+#include "openmc/xdg.h"
 
 #ifdef OPENMC_DAGMC_ENABLED
 #include "DagMC.hpp"
 #endif
 
-#ifdef OPENMC_XDG_ENABLED
-#include "openmc/xdg.h"
-#endif
 
 namespace openmc {
 

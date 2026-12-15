@@ -126,12 +126,6 @@ public:
   //! next indices
   NextMeshCell distance_to_bin_boundary(GeometryState& g) const;
 
-  //! Get the distance to the nearest boundary for a given position and
-  //! direction \param[in] r Position to check \param[in] u Direction to check
-  //! \return Distance to the nearest boundary
-  NextMeshCell distance_to_bin_boundary(
-    int bin, const Position& r, const Direction& u) const;
-
 private:
   void initialize() override;
 
@@ -403,15 +397,6 @@ public:
     auto result = xdg_ptr()->mesh_manager()->next_element(
       elem_idx_, {r.x, r.y, r.z}, {u.x, u.y, u.z});
     return {result.second, result.first};
-  }
-
-  virtual int32_t material(int32_t instance) const override
-  {
-    return material_[0];
-    // const auto& element_materials =
-    // mesh_univ()->element_material_map().at(elem_idx_); return
-    // element_materials.size() > 1 ? element_materials[instance] :
-    // element_materials[0];
   }
 
   const XDGMeshUniverse* mesh_univ() const

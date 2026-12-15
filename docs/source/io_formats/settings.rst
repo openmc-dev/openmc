@@ -277,6 +277,45 @@ history-based parallelism.
 
   *Default*: false
 
+.. _execution_control:
+
+-------------------------------
+``<execution_control>`` Element
+-------------------------------
+
+This optional element enables batch-boundary execution control for fresh
+fixed-source Monte Carlo simulations. Its child elements are:
+
+``<stop_file>``
+  Path whose existence requests termination at the end of a batch. A relative
+  path is interpreted relative to the working directory. An empty path disables
+  this check. OpenMC does not remove the file.
+
+``<max_walltime>``
+  Elapsed wall time in seconds, measured from simulation initialization. A
+  nonnegative finite number; zero disables the time limit.
+
+``<checkpoint_interval>``
+  Elapsed time interval in seconds for writing cumulative statepoints. A
+  nonnegative finite number; zero disables time-based checkpoints.
+
+``<keep_statepoints>``
+  Maximum number of statepoints written by the current run to retain. A
+  nonnegative integer; zero disables removal. Explicitly scheduled statepoints
+  are included in this limit.
+
+An example::
+
+    <execution_control>
+      <stop_file>openmc.stop</stop_file>
+      <max_walltime>82800</max_walltime>
+      <checkpoint_interval>3600</checkpoint_interval>
+      <keep_statepoints>2</keep_statepoints>
+    </execution_control>
+
+The stop and checkpoint decisions are evaluated only at batch boundaries;
+see :ref:`usersguide_execution_control` for behavior and restrictions.
+
 --------------------------------
 ``<free_gas_threshold>`` Element
 --------------------------------

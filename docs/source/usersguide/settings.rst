@@ -799,6 +799,47 @@ As an example, to write a statepoint file every five batches::
   settings.batches = n
   settings.statepoint = {'batches': range(5, n + 5, 5)}
 
+.. _usersguide_execution_control:
+
+Batch-Boundary Execution Control
+--------------------------------
+
+For a fresh fixed-source Monte Carlo simulation, the optional
+:attr:`Settings.execution_control` dictionary can request termination after a
+completed batch and periodically write cumulative statepoints. For example::
+
+    settings.execution_control = {
+        'stop_file': 'openmc.stop',
+        'max_walltime': 23 * 3600,
+        'checkpoint_interval': 3600,
+        'keep_statepoints': 2,
+    }
+
+This requests a stop after 23 hours or when ``openmc.stop`` exists in the
+working directory. To request an early stop while the calculation is running,
+create the file (e.g., ``touch openmc.stop``). Remove it before starting another
+run if it is no longer needed.
+
+The time limit is measured from simulation initialization, not from scheduler
+job submission. A batch must finish before the limit is checked, and writing
+results and finalization take additional time. Allow a margin before the
+scheduler's hard time limit.
+
+The example requests checkpoints every hour and keeps only the two most recent
+statepoints produced by this run, including explicitly scheduled statepoints.
+If a batch spans several checkpoint intervals, only one statepoint is written
+at its end. A final statepoint is written on a normal stop, a tally-trigger
+stop, or an external stop. When execution control is enabled, existing
+statepoint paths are not overwritten. Use a fresh output directory.
+Statepoints are written to temporary files in the output directory, then
+published by rename after successful writing; older statepoints are removed
+only after publication.
+
+All controls are disabled by default. Execution control requires batch tally
+reduction and does not currently support eigenvalue, random ray, restart runs,
+CMFD, or surface-source writing. It does not handle operating-system signals
+or guarantee completion before a scheduler terminates the process.
+
 Particle Track Files
 --------------------
 

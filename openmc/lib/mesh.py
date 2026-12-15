@@ -944,7 +944,8 @@ class UnitSpherePointset(Mesh):
     uid : int or None
         Unique ID of an existing angular pointset
     new : bool
-        Must be False, as new angular pointsets cannot be allocated
+        Must be False unless `index` is given, as new angular pointsets
+        cannot be allocated
     index : int or None
         Index in the `meshes` array of an existing angular pointset
 
@@ -987,7 +988,8 @@ class UnitSphereTriangularMesh(Mesh):
     uid : int or None
         Unique ID of an existing triangular unit sphere mesh
     new : bool
-        Must be False, as new angular meshes cannot be allocated
+        Must be False unless `index` is given, as new angular meshes cannot
+        be allocated
     index : int or None
         Index in the `meshes` array of an existing triangular unit sphere mesh
 
@@ -1003,18 +1005,19 @@ class UnitSphereTriangularMesh(Mesh):
     def __new__(cls, uid=None, new=True, index=None):
         if index is None and new:
             raise NotImplementedError(
-                'Angular pointset meshes cannot yet be created through the '
-                'shared library. Please define the openmc.UnitSpherePointset '
-                'in the model before initializing it instead.')
+                'Triangular unit sphere meshes cannot yet be created through '
+                'the shared library. Please define the '
+                'openmc.UnitSphereTriangularMesh in the model before '
+                'initializing it instead.')
         return super().__new__(cls, uid, new, index)
 
     @classmethod
     def _from_python(cls, mesh, base_dir):
         raise NotImplementedError(
-            'Angular pointset meshes cannot yet be created from the Python '
-            'API through the shared library. Please define the '
-            'openmc.UnitSpherePointset in the model before initializing it '
-            'instead.')
+            'Triangular unit sphere meshes cannot yet be created from the '
+            'Python API through the shared library. Please define the '
+            'openmc.UnitSphereTriangularMesh in the model before '
+            'initializing it instead.')
 
 _MESH_TYPE_MAP = {
     'regular': RegularMesh,

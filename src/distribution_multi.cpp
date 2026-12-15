@@ -198,11 +198,11 @@ std::pair<Direction, double> Monodirectional::sample(uint64_t* seed) const
 
 MeshAngular::MeshAngular(pugi::xml_node node) : UnitSphereDistribution {node}
 {
-  auto spatial_type = get_node_value(node, "type", true, true);
-  if (spatial_type != "mesh_angular") {
+  auto angular_type = get_node_value(node, "type", true, true);
+  if (angular_type != "mesh-angular") {
     fatal_error(
       fmt::format("Incorrect angular type '{}' for a MeshAngular distribution",
-        spatial_type));
+        angular_type));
   }
 
   int32_t mesh_id = std::stoi(get_node_value(node, "mesh_id"));
@@ -228,28 +228,20 @@ MeshAngular::MeshAngular(pugi::xml_node node) : UnitSphereDistribution {node}
   elem_idx_dist_.assign(strengths);
 
   if (check_for_node(node, "bias")) {
-    pugi::xml_node bias_node = node.child("bias");
+    auto bias_strengths = get_node_array<double>(node, "bias");
 
-    if (check_for_node(bias_node, "strengths")) {
-      std::vector<double> bias_strengths(n_bins, 1.0);
-      bias_strengths = get_node_array<double>(node, "strengths");
-
-      if (bias_strengths.size() != n_bins) {
-        fatal_error(
-          fmt::format("Number of entries in the bias strengths array {} does "
-                      "not match the number of entities in mesh {} ({}).",
-            bias_strengths.size(), mesh_id, n_bins));
-      }
-
-      // Compute importance weights
-      weight_ = compute_importance_weights(strengths, bias_strengths);
-
-      // Re-initialize DiscreteIndex with bias strengths for sampling
-      elem_idx_dist_.assign(bias_strengths);
-    } else {
-      fatal_error(fmt::format(
-        "Bias node for mesh {} found without strengths array.", mesh_id));
+    if (bias_strengths.size() != n_bins) {
+      fatal_error(
+        fmt::format("Number of entries in the bias strengths array {} does "
+                    "not match the number of entities in mesh {} ({}).",
+          bias_strengths.size(), mesh_id, n_bins));
     }
+
+    // Compute importance weights
+    weight_ = compute_importance_weights(strengths, bias_strengths);
+
+    // Re-initialize DiscreteIndex with bias strengths for sampling
+    elem_idx_dist_.assign(bias_strengths);
   }
 }
 

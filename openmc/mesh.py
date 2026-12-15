@@ -3848,7 +3848,10 @@ class SphericalTriangle:
     vertices : iterable of float
         Unit-vector vertices of the triangle. Must be either a numpy 
         array or a nested list and have shape (3,3), where each row provides 
-        the [x, y, z] components of one such vector.
+        the [x, y, z] components of one such vector. The vertices must be
+        ordered counterclockwise as viewed from outside the unit sphere,
+        such that a . (b x c) > 0 for rows a, b, and c, so that mesh cell 
+        areas appear nonnegative.
     area : float, optional
         Surface area of the triangle, equal to the solid angle it subtends 
         with respect to the origin. Will be automatically calculated if not 

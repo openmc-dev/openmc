@@ -11,7 +11,7 @@ import numpy as np
 import openmc
 import openmc.checkvalue as cv
 from .._xml import get_elem_list, get_text
-from ..mesh import MeshBase
+from ..mesh import MeshBase, UnitSphereTriangularMesh
 from .univariate import PowerLaw, Uniform, Univariate, delta_function
 
 
@@ -53,7 +53,23 @@ class UnitSphere(ABC):
 
     @classmethod
     @abstractmethod
-    def from_xml_element(cls, elem):
+    def from_xml_element(cls, elem, meshes=None):
+        """Generate angular distribution from an XML element
+
+        Parameters
+        ----------
+        elem : lxml.etree._Element
+            XML element
+        meshes : dict, optional
+            A dictionary with mesh IDs as keys and openmc.MeshBase instances
+            as values. Required for :class:`MeshAngular` distributions.
+
+        Returns
+        -------
+        openmc.stats.UnitSphere
+            Angular distribution generated from XML element
+
+        """
         distribution = get_text(elem, 'type')
         if distribution == 'mu-phi':
             return PolarAzimuthal.from_xml_element(elem)
@@ -62,7 +78,7 @@ class UnitSphere(ABC):
         elif distribution == 'monodirectional':
             return Monodirectional.from_xml_element(elem)
         elif distribution == 'mesh-angular':
-            return MeshAngular.from_xml_element(elem)
+            return MeshAngular.from_xml_element(elem, meshes)
 
 
 class PolarAzimuthal(UnitSphere):
@@ -333,8 +349,36 @@ class Monodirectional(UnitSphere):
 
 
 class MeshAngular(UnitSphere):
-    """Mesh-based angular distribution.
-    
+    """Angular distribution defined on a triangular mesh of the unit sphere.
+
+    A mesh element (spherical triangle) is first selected according to the
+    probabilities given by :attr:`strengths`. A direction is then sampled 
+    uniformly from within that triangle.
+
+    Parameters
+    ----------
+    mesh : openmc.UnitSphereTriangularMesh
+        Triangular mesh of the unit sphere used for sampling
+    strengths : iterable of float, optional
+        An iterable of values giving the relative probability of sampling a 
+        direction from each mesh element. Must have one entry per element of 
+        `mesh`. If not given, each element is weighted by its area, 
+        corresponding to an isotropic distribution.
+    bias : iterable of float, optional
+        Relative probabilities of each mesh element under biased sampling.
+        Must have the same size as `strengths`.
+
+    Attributes
+    ----------
+    mesh : openmc.UnitSphereTriangularMesh
+        Triangular mesh of the unit sphere used for sampling
+    strengths : numpy.ndarray
+        Relative probability of sampling a direction from each mesh element
+    bias : numpy.ndarray or None
+        Relative probabilities of each mesh element under biased sampling
+    num_strength_bins : int
+        Number of entries in the strengths array
+
     """
     def __init__(self, mesh, strengths=None, bias: Sequence[float] | None = None):
         self.mesh = mesh
@@ -360,8 +404,8 @@ class MeshAngular(UnitSphere):
         if given_strengths is not None:
             cv.check_type('strengths array passed in', given_strengths, Iterable, Real)
             given_strengths = np.asarray(given_strengths, dtype=float).flatten()
-            if len(given_strengths) != len(self.mesh.n_elements):
-                raise AttributeError(
+            if given_strengths.size != self.mesh.n_elements:
+                raise ValueError(
                     "Strengths array must have same dimension as angular mesh.")
             else:
                 self._strengths = given_strengths
@@ -393,15 +437,15 @@ class MeshAngular(UnitSphere):
         return self.strengths.size
 
     def to_xml_element(self):
-        """Return XML representation of the spatial distribution
+        """Return XML representation of the angular distribution
 
         Returns
         -------
         element : lxml.etree._Element
-            XML element containing spatial distribution data
+            XML element containing angular distribution data
 
         """
-        element = ET.Element('space')
+        element = ET.Element('angle')
 
         element.set('type', 'mesh-angular')
         element.set("mesh_id", str(self.mesh.id))
@@ -417,7 +461,7 @@ class MeshAngular(UnitSphere):
 
     @classmethod
     def from_xml_element(cls, elem, meshes):
-        """Generate spatial distribution from an XML element
+        """Generate angular distribution from an XML element
 
         Parameters
         ----------
@@ -429,15 +473,15 @@ class MeshAngular(UnitSphere):
 
         Returns
         -------
-        openmc.stats.MeshSpatial
-            Spatial distribution generated from XML element
+        openmc.stats.MeshAngular
+            Angular distribution generated from XML element
 
         """
 
         mesh_id = int(get_text(elem, "mesh_id"))
 
         # check if this mesh has been read in from another location already
-        if mesh_id not in meshes:
+        if meshes is None or mesh_id not in meshes:
             raise ValueError(f'Could not locate mesh with ID "{mesh_id}"')
 
         strengths = get_elem_list(elem, 'strengths', float)

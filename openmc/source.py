@@ -472,7 +472,7 @@ class IndependentSource(SourceBase):
 
         angle = elem.find('angle')
         if angle is not None:
-            source.angle = UnitSphere.from_xml_element(angle)
+            source.angle = UnitSphere.from_xml_element(angle, meshes)
 
         energy = elem.find('energy')
         if energy is not None:

@@ -2736,7 +2736,7 @@ const std::string UnitSphereTriangularMesh::mesh_type = "angular_triangular";
 UnitSphereTriangularMesh::UnitSphereTriangularMesh(vector<double> vertices)
   : vertices_(std::move(vertices))
 {
-  if (vertices.size() % 9 != 0) {
+  if (vertices_.size() % 9 != 0) {
     fatal_error(fmt::format("Vertex array for triangular unit sphere mesh {} "
                             "does not describe a whole number of triangles.",
       id_));
@@ -2788,7 +2788,7 @@ UnitSphereTriangularMesh::UnitSphereTriangularMesh(pugi::xml_node node)
   }
 
   areas_ = get_node_array<double>(node, "areas");
-  if (areas_.size() != vertices_.size() % 9) {
+  if (areas_.size() != vertices_.size() / 9) {
     fatal_error(fmt::format("Area array for triangular unit sphere mesh {} "
                             "contains the wrong number of elements.",
       id_));

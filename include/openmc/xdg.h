@@ -140,22 +140,33 @@ private:
 
 class XDGGeometryObject {
 public:
-  XDGGeometryObject(std::shared_ptr<xdg::XDG> xdg_ptr, xdg::MeshID xdg_id)
-    : xdg_ptr_ {xdg_ptr}, xdg_id_ {xdg_id}
+  XDGGeometryObject(int32_t mesh_idx, int32_t mesh_id)
+    : mesh_idx_ {mesh_idx}, xdg_id_ {mesh_id}
   {}
 
   // Accessor methods
+  int mesh_idx() const { return mesh_idx_; }
   xdg::MeshID xdg_id() const { return xdg_id_; }
-  const std::shared_ptr<xdg::XDG>& xdg_ptr() const { return xdg_ptr_; }
+
+  const XDGMesh* xdg_mesh() const
+  {
+    return dynamic_cast<const XDGMesh*>(model::meshes[mesh_idx_].get());
+  }
+
+  const xdg::XDG* xdg_ptr() const
+  {
+    return xdg_mesh()->xdg_instance().get();
+  }
 
 private:
-  std::shared_ptr<xdg::XDG> xdg_ptr_; //!< Pointer to XDG instance
-  xdg::MeshID xdg_id_;                //!< XDG ID
+  int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
+  xdg::MeshID xdg_id_;    //!< XDG ID
+
 };
 
 class XDGSurface : public XDGGeometryObject, public Surface {
 public:
-  XDGSurface(std::shared_ptr<xdg::XDG> dag_ptr, xdg::MeshID xdg_id);
+  XDGSurface(int32_t mesh_idx, xdg::MeshID xdg_id) : XDGGeometryObject(mesh_idx, xdg_id) {}
 
   GeometryType geom_type() const override
   {
@@ -173,7 +184,10 @@ public:
 
 class XDGCell : public XDGGeometryObject, public Cell {
 public:
-  XDGCell(const std::shared_ptr<xdg::XDG>& xdg_ptr, xdg::MeshID xdg_id);
+  XDGCell(int32_t mesh_idx, xdg::MeshID xdg_id) : XDGGeometryObject(mesh_idx, xdg_id) {
+    // TODO: Allow XDG cells to be filled with other geometry
+    fill_ = C_NONE;
+  }
 
   GeometryType geom_type() const override
   {
@@ -358,10 +372,10 @@ protected:
   int32_t outer_material_ {MATERIAL_VOID};
 };
 
-class XDGMeshCell : public Cell {
+class XDGElementCell : public XDGGeometryObject, public Cell {
 public:
-  XDGMeshCell(int32_t mesh, int32_t element_idx)
-    : mesh_(mesh), elem_idx_(element_idx)
+  XDGElementCell(int32_t mesh, int32_t element_idx)
+    : XDGGeometryObject(mesh, element_idx)
   {}
 
   GeometryType geom_type() const override
@@ -372,8 +386,8 @@ public:
   virtual bool contains(
     Position r, Direction u, int32_t on_surface) const override
   {
-    int mesh_bin = model::meshes[mesh_]->get_bin(r);
-    return mesh_bin == elem_idx_ - 1;
+    int mesh_bin = xdg_mesh()->get_bin(r);
+    return mesh_bin == element_idx() - 1;
   };
 
   virtual std::pair<double, int32_t> distance(Position r, Direction u,
@@ -381,12 +395,12 @@ public:
   {
     // if this element is the background, determine
     // if the particle might re-enter the mesh
-    if (elem_idx_ == C_NONE) {
+    if (element_idx() == C_NONE) {
       auto ipc = xdg_ptr()->mesh_manager()->implicit_complement();
       auto ipc_elem =
         xdg_ptr()->ray_fire(ipc, {r.x, r.y, r.z}, {u.x, u.y, u.z});
       if (ipc_elem.second == C_NONE) {
-        return {INFTY, elem_idx_};
+        return {INFTY, element_idx()};
       }
       // if the particle will re-enter the mesh, return the distance to the
       // surface of the implicit complement
@@ -395,31 +409,15 @@ public:
       return {ipc_elem.first, next_element};
     }
     auto result = xdg_ptr()->mesh_manager()->next_element(
-      elem_idx_, {r.x, r.y, r.z}, {u.x, u.y, u.z});
+      element_idx(), {r.x, r.y, r.z}, {u.x, u.y, u.z});
     return {result.second, result.first};
   }
-
-  const XDGMeshUniverse* mesh_univ() const
-  {
-    return dynamic_cast<const XDGMeshUniverse*>(
-      model::universes[universe_idx_].get());
-  }
-
-  const XDGMesh* xdg_mesh() const
-  {
-    return dynamic_cast<const XDGMesh*>(model::meshes[mesh_].get());
-  }
-
-  const xdg::XDG* xdg_ptr() const { return xdg_mesh()->xdg_instance().get(); }
 
   virtual void to_hdf5_inner(hid_t group_id) const override {};
 
   virtual BoundingBox bounding_box() const override { return BoundingBox {}; };
 
-protected:
-  int32_t universe_idx_;
-  int32_t mesh_;
-  int32_t elem_idx_;
+  xdg::MeshID element_idx() const { return xdg_id(); }
 };
 
 //==============================================================================

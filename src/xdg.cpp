@@ -175,7 +175,7 @@ void XDGUniverse::init_geometry()
   next_cell_id++;
 
   for (auto volume : xdg_ptr()->mesh_manager()->volumes()) {
-    auto c = std::make_unique<XDGCell>(xdg_ptr(), volume);
+    auto c = std::make_unique<XDGCell>(mesh_idx(), volume);
     c->id_ = c->id_ = adjust_geometry_ids_ ? next_cell_id++ : volume;
     c->universe_ = this->id_;
 
@@ -249,7 +249,7 @@ void XDGUniverse::init_geometry()
   next_surf_id++;
 
   for (auto surface : xdg_ptr()->mesh_manager()->surfaces()) {
-    auto s = std::make_unique<XDGSurface>(xdg_ptr(), surface);
+    auto s = std::make_unique<XDGSurface>(mesh_idx(), surface);
     s->id_ = adjust_geometry_ids_ ? next_surf_id++ : surface;
 
     s->surf_source_ = contains(settings::source_write_surf_id, s->id_);
@@ -415,8 +415,6 @@ void XDGUniverse::next_cell(Particle& p) const
   const auto* xdg_cell = dynamic_cast<const XDGCell*>(
     model::cells[p.cell_last(p.n_coord() - 1)].get());
 
-  xdg::MeshID xdg_surface_id = xdg_surface->xdg_id();
-  xdg::MeshID xdg_cell_id = xdg_cell->xdg_id();
   xdg::MeshID next_volume = xdg_ptr()->mesh_manager()->next_volume(
     xdg_cell->xdg_id(), xdg_surface->xdg_id());
   int32_t next_cell = cell_index_map_.at(next_volume);
@@ -506,13 +504,6 @@ void XDGUniverse::assign_material(
 // XDG Cell implementation
 //==============================================================================
 
-XDGCell::XDGCell(const std::shared_ptr<xdg::XDG>& xdg_ptr, xdg::MeshID xdg_id)
-  : Cell {}, XDGGeometryObject(xdg_ptr, xdg_id)
-{
-  // TODO: Allow XDG cells to be filled with other geometry
-  fill_ = C_NONE;
-};
-
 std::pair<double, int32_t> XDGCell::distance(
   Position r, Direction u, int32_t on_surface, GeometryState* p) const
 {
@@ -593,10 +584,6 @@ BoundingBox XDGCell::bounding_box() const
 //==============================================================================
 // XDGSurface implementation
 //==============================================================================
-
-XDGSurface::XDGSurface(std::shared_ptr<xdg::XDG> xdg_ptr, int32_t xdg_id)
-  : Surface {}, XDGGeometryObject(xdg_ptr, xdg_id)
-{}
 
 double XDGSurface::evaluate(Position r) const
 {
@@ -775,7 +762,7 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
       xdg_instance()->mesh_manager()->get_volume_elements(volume)) {
       element_material_map_[element].push_back(mat_idx);
       // create a cell for the element
-      model::cells.push_back(std::make_unique<XDGMeshCell>(mesh_idx_, element));
+      model::cells.push_back(std::make_unique<XDGElementCell>(mesh_idx_, element));
       auto& c = model::cells.back();
       c->id_ = next_cell_id++;
       model::cell_map[model::cells.back()->id_] = model::cells.size() - 1;
@@ -804,7 +791,7 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
     }
   }
   // create a cell for the exterior of the mesh
-  model::cells.push_back(std::make_unique<XDGMeshCell>(mesh_idx_, C_NONE));
+  model::cells.push_back(std::make_unique<XDGElementCell>(mesh_idx_, C_NONE));
   auto& c = model::cells.back();
   c->id_ = next_cell_id++;
   model::cell_map[c->id_] = model::cells.size() - 1;
@@ -824,7 +811,6 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
 bool XDGMeshUniverse::find_cell(GeometryState& p) const
 {
   Position r {p.r_local()};
-  bool in_mesh;
   int mesh_bin = mesh()->get_bin(r);
 
   if (mesh_bin == C_NONE) {
@@ -883,7 +869,6 @@ void XDGMeshUniverse::next_cell(Particle& p) const
   coord.cell() = next_cell_idx;
   coord.mesh_index() = p.boundary().mesh_translation();
   const auto& cell = model::cells.at(next_cell_idx);
-  Cell* cell_ptr = model::cells.at(next_cell_idx).get();
   // TODO: Support multiple cell instances
   p.cell_instance() = 0;
   p.material() = cell->material(p.cell_instance());

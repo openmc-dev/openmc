@@ -53,6 +53,8 @@ Functions
    .. doxygenfunction::
    for every function.
 
+.. doxygenfunction:: openmc_add_unstructured_mesh
+
 .. doxygenfunction:: openmc_calculate_volumes
 
 .. doxygenfunction:: openmc_cell_get_fill
@@ -239,6 +241,8 @@ Functions
    :param int32_t* index: Index in the cells array
    :return: Return status (negative if an error occurs)
    :rtype: int
+
+.. doxygenfunction:: openmc_get_feature_enabled
 
 .. c:function:: int openmc_get_filter_index(int32_t id, int32_t* index)
 

@@ -302,34 +302,26 @@ MeshSpatial::MeshSpatial(pugi::xml_node node)
   elem_idx_dist_.assign(strengths);
 
   if (check_for_node(node, "bias")) {
-    pugi::xml_node bias_node = node.child("bias");
+    auto bias_strengths = get_node_array<double>(node, "bias");
 
-    if (check_for_node(bias_node, "strengths")) {
-      std::vector<double> bias_strengths(n_bins, 1.0);
-      bias_strengths = get_node_array<double>(node, "strengths");
-
-      if (bias_strengths.size() != n_bins) {
-        fatal_error(
-          fmt::format("Number of entries in the bias strengths array {} does "
-                      "not match the number of entities in mesh {} ({}).",
-            bias_strengths.size(), mesh_id, n_bins));
-      }
-
-      if (get_node_value_bool(node, "volume_normalized")) {
-        for (int i = 0; i < n_bins; i++) {
-          bias_strengths[i] *= this->mesh()->volume(i);
-        }
-      }
-
-      // Compute importance weights
-      weight_ = compute_importance_weights(strengths, bias_strengths);
-
-      // Re-initialize DiscreteIndex with bias strengths for sampling
-      elem_idx_dist_.assign(bias_strengths);
-    } else {
-      fatal_error(fmt::format(
-        "Bias node for mesh {} found without strengths array.", mesh_id));
+    if (bias_strengths.size() != n_bins) {
+      fatal_error(
+        fmt::format("Number of entries in the bias strengths array {} does "
+                    "not match the number of entities in mesh {} ({}).",
+          bias_strengths.size(), mesh_id, n_bins));
     }
+
+    if (get_node_value_bool(node, "volume_normalized")) {
+      for (int i = 0; i < n_bins; i++) {
+        bias_strengths[i] *= this->mesh()->volume(i);
+      }
+    }
+
+    // Compute importance weights
+    weight_ = compute_importance_weights(strengths, bias_strengths);
+
+    // Re-initialize DiscreteIndex with bias strengths for sampling
+    elem_idx_dist_.assign(bias_strengths);
   }
 }
 
@@ -410,28 +402,20 @@ PointCloud::PointCloud(pugi::xml_node node)
   point_idx_dist_.assign(strengths);
 
   if (check_for_node(node, "bias")) {
-    pugi::xml_node bias_node = node.child("bias");
+    auto bias_strengths = get_node_array<double>(node, "bias");
 
-    if (check_for_node(bias_node, "strengths")) {
-      std::vector<double> bias_strengths(point_cloud_.size(), 1.0);
-      bias_strengths = get_node_array<double>(node, "strengths");
-
-      if (bias_strengths.size() != point_cloud_.size()) {
-        fatal_error(
-          fmt::format("Number of entries in the bias strengths array {} does "
-                      "not match the number of spatial points provided {}.",
-            bias_strengths.size(), point_cloud_.size()));
-      }
-
-      // Compute importance weights
-      weight_ = compute_importance_weights(strengths, bias_strengths);
-
-      // Re-initialize DiscreteIndex with bias strengths for sampling
-      point_idx_dist_.assign(bias_strengths);
-    } else {
+    if (bias_strengths.size() != point_cloud_.size()) {
       fatal_error(
-        fmt::format("Bias node for PointCloud found without strengths array."));
+        fmt::format("Number of entries in the bias strengths array {} does "
+                    "not match the number of spatial points provided {}.",
+          bias_strengths.size(), point_cloud_.size()));
     }
+
+    // Compute importance weights
+    weight_ = compute_importance_weights(strengths, bias_strengths);
+
+    // Re-initialize DiscreteIndex with bias strengths for sampling
+    point_idx_dist_.assign(bias_strengths);
   }
 }
 

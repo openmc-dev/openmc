@@ -571,7 +571,7 @@ bool XDGCell::contains(Position r, Direction u, int32_t on_surface) const
 
 void XDGCell::to_hdf5_inner(hid_t group_id) const
 {
-  write_string(group_id, "geom_type", "XDG", false);
+  write_string(group_id, "geom_type", "xdg", false);
 }
 
 BoundingBox XDGCell::bounding_box() const

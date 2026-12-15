@@ -153,20 +153,18 @@ public:
     return dynamic_cast<const XDGMesh*>(model::meshes[mesh_idx_].get());
   }
 
-  const xdg::XDG* xdg_ptr() const
-  {
-    return xdg_mesh()->xdg_instance().get();
-  }
+  const xdg::XDG* xdg_ptr() const { return xdg_mesh()->xdg_instance().get(); }
 
 private:
   int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
   xdg::MeshID xdg_id_;    //!< XDG ID
-
 };
 
 class XDGSurface : public XDGGeometryObject, public Surface {
 public:
-  XDGSurface(int32_t mesh_idx, xdg::MeshID xdg_id) : XDGGeometryObject(mesh_idx, xdg_id) {}
+  XDGSurface(int32_t mesh_idx, xdg::MeshID xdg_id)
+    : XDGGeometryObject(mesh_idx, xdg_id)
+  {}
 
   GeometryType geom_type() const override
   {
@@ -184,7 +182,9 @@ public:
 
 class XDGCell : public XDGGeometryObject, public Cell {
 public:
-  XDGCell(int32_t mesh_idx, xdg::MeshID xdg_id) : XDGGeometryObject(mesh_idx, xdg_id) {
+  XDGCell(int32_t mesh_idx, xdg::MeshID xdg_id)
+    : XDGGeometryObject(mesh_idx, xdg_id)
+  {
     // TODO: Allow XDG cells to be filled with other geometry
     fill_ = C_NONE;
   }

@@ -762,7 +762,8 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
       xdg_instance()->mesh_manager()->get_volume_elements(volume)) {
       element_material_map_[element].push_back(mat_idx);
       // create a cell for the element
-      model::cells.push_back(std::make_unique<XDGElementCell>(mesh_idx_, element));
+      model::cells.push_back(
+        std::make_unique<XDGElementCell>(mesh_idx_, element));
       auto& c = model::cells.back();
       c->id_ = next_cell_id++;
       model::cell_map[model::cells.back()->id_] = model::cells.size() - 1;

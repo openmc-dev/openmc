@@ -18,22 +18,24 @@ from .utility_funcs import input_path
 
 
 class XDGUniverse(openmc.UniverseBase):
-    """A reference to a XDG file to be used in the model.
+    """A universe whose geometry is defined by a mesh using the XDG interface.
 
     Parameters
     ----------
-    mesh : openmc.XDGMesh
-        Mesh to use for the XDG universe
-    type : str
-        Type of XDG file to use. Options are 'volume_mesh' or 'surface_mesh'.
+    mesh : openmc.UnstructuredMesh
+        Mesh defining the geometry. Its :attr:`~openmc.UnstructuredMesh.interface`
+        must be 'xdg'. The mesh library must be enabled in the XDG build.
     universe_id : int, optional
         Unique identifier of the universe. If not specified, an identifier will
         automatically be assigned.
     name : str, optional
         Name of the universe. If not specified, the name is the empty string.
-    auto_geom_ids : bool
-        Set IDs automatically on initialization (True) or report overlaps in ID
-        space between CSG and DAGMC (False)
+    auto_geom_ids : bool, optional
+        Whether to assign new cell and surface IDs after existing geometry IDs
+        for a surface-mesh universe. If False (the default), mesh IDs are retained
+        and conflicting IDs cause an error during initialization.
+    auto_mat_ids : bool, optional
+        Reserved for future use. This argument currently has no effect.
 
     Attributes
     ----------
@@ -41,11 +43,40 @@ class XDGUniverse(openmc.UniverseBase):
         Unique identifier of the universe
     name : str
         Name of the universe
-    mesh : openmc.XDGMesh
-        Mesh to use for the XDG universe
+    mesh : openmc.UnstructuredMesh
+        Mesh defining the geometry, with its interface set to 'xdg'
+    type : {'surface_mesh', 'volume_mesh'}
+        Geometry representation. The default, 'surface_mesh', creates one cell
+        per geometry volume bounded by meshed surfaces. The 'volume_mesh'
+        representation creates one cell per volume mesh element.
     auto_geom_ids : bool
-        Set IDs automatically on initialization (True) or report overlaps in ID
-        space between CSG and XDG geometry (False)
+        Whether to assign new cell and surface IDs for a surface-mesh universe.
+        Volume-mesh universes always receive new cell IDs.
+    background_material : openmc.Material or None
+        Material outside a volume mesh. Initially None, which gives a void
+        exterior. This property applies only when :attr:`type` is 'volume_mesh'.
+    bounding_box : openmc.BoundingBox
+        An infinite bounding box; a finite mesh bounding box is not yet exposed
+        by this class.
+
+    Notes
+    -----
+    Transport with this universe requires OpenMC to be built with XDG support.
+    Material assignments are read from mesh metadata. Material overrides, cell
+    synchronization, geometry counts, and automatic bounding regions are not
+    implemented by this class.
+
+    Examples
+    --------
+    Create a surface-mesh universe from a MOAB file:
+
+    >>> mesh = openmc.UnstructuredMesh('geometry.h5m', library='moab')
+    >>> mesh.interface = 'xdg'
+    >>> universe = openmc.XDGUniverse(mesh, auto_geom_ids=True)
+    >>> geometry = openmc.Geometry(universe)
+
+    For a volume mesh, set ``universe.type = 'volume_mesh'`` after construction.
+    The XML representation is described in :ref:`xdg_element`.
     """
 
     def __init__(self,
@@ -104,41 +135,6 @@ class XDGUniverse(openmc.UniverseBase):
         cv.check_value('XDG type', val, ('surface_mesh', 'volume_mesh'))
         self._type = val
 
-    def replace_material_assignment(self, material_name: str, material: openmc.Material):
-        """Replace a material assignment within the DAGMC universe.
-
-        Replace the material assignment of all cells filled with a material in
-        the DAGMC universe. The universe must be synchronized in an initialized
-        Model (see :meth:`~openmc.DAGMCUniverse.sync_dagmc_cells`) before
-        calling this method.
-
-        .. versionadded:: 0.15.1
-
-        Parameters
-        ----------
-        material_name : str
-            Material name to replace
-        material : openmc.Material
-            Material to replace the material_name with
-
-        """
-        raise NotImplementedError("Material overrides are not implemented for XDG")
-
-    def add_material_override(self, key, overrides=None):
-        """Add a material override to the universe.
-
-        .. versionadded:: 0.15
-
-        Parameters
-        ----------
-        key : openmc.DAGMCCell or int
-            Cell object or ID of the Cell to override
-        value : openmc.Material or Iterable of openmc.Material
-            Material(s) to be applied to the Cell passed as the key
-
-        """
-        raise NotImplementedError("Material overrides are not implemented for XDG")
-
     @property
     def auto_geom_ids(self):
         return self._auto_geom_ids
@@ -149,10 +145,6 @@ class XDGUniverse(openmc.UniverseBase):
         self._auto_geom_ids = val
 
     @property
-    def material_names(self):
-        raise NotImplementedError("Material names is not implemented for XDG")
-
-    @property
     def background_material(self):
         return self._background_material
 
@@ -161,33 +153,17 @@ class XDGUniverse(openmc.UniverseBase):
         cv.check_type('XDG background material', val, openmc.Material)
         self._background_material = val
 
-    def _n_geom_elements(self, geom_type):
-        """
-        Helper function for retrieving the number geometric entities in a DAGMC
-        file
+    def create_xml_subelement(self, xml_element, memo=None):
+        """Append the universe and its mesh to a geometry XML element.
 
         Parameters
         ----------
-        geom_type : str
-            The type of geometric entity to count. One of {'Volume', 'Surface'}. Returns
-            the runtime number of voumes in the DAGMC model (includes implicit complement).
-
-        Returns
-        -------
-        int
-            Number of geometry elements of the specified type
+        xml_element : lxml.etree._Element
+            Parent geometry element
+        memo : set, optional
+            Objects already written to XML. The set is updated to avoid writing
+            the same universe or mesh more than once.
         """
-        raise NotImplementedError("Number of cells is not implemented for XDG")
-
-    @property
-    def n_cells(self):
-        raise NotImplementedError("Number of cells is not implemented for XDG")
-
-    @property
-    def n_surfaces(self):
-        raise NotImplementedError("Number of surfaces is not implemented for XDG")
-
-    def create_xml_subelement(self, xml_element, memo=None):
         if memo is None:
             memo = set()
 
@@ -227,10 +203,7 @@ class XDGUniverse(openmc.UniverseBase):
         starting_id: int = 10000,
         padding_distance: float = 0.
     ):
-        """Creates a either a spherical or box shaped bounding region around
-        the DAGMC geometry.
-
-        .. versionadded:: 0.13.1
+        """Create a bounding region (not implemented for XDG).
 
         Parameters
         ----------
@@ -245,41 +218,35 @@ class XDGUniverse(openmc.UniverseBase):
         starting_id : int
             Starting ID of the surface(s) used in the region. For bounded_type
             'box', the next 5 IDs will also be used. Defaults to 10000 to reduce
-            the chance of an overlap of surface IDs with the DAGMC geometry.
+            the chance of an overlap of surface IDs with the XDG geometry.
         padding_distance : float
             Distance between the bounding region surfaces and the minimal
-            bounding box. Allows for the region to be larger than the DAGMC
+            bounding box. Allows for the region to be larger than the XDG
             geometry.
 
-        Returns
-        -------
-        openmc.Region
-            Region instance
+        Raises
+        ------
+        NotImplementedError
+            Always raised; XDG bounding regions are not supported.
         """
         raise NotImplementedError("Bounded region is not implemented for XDG")
 
     def bounded_universe(self, bounding_cell_id=10000, **kwargs):
-        """Returns an openmc.Universe filled with this DAGMCUniverse and bounded
-        with a cell. Defaults to a box cell with a vacuum surface however this
-        can be changed using the kwargs which are passed directly to
-        DAGMCUniverse.bounding_region().
+        """Create a bounded universe (not implemented for XDG).
 
         Parameters
         ----------
         bounding_cell_id : int
             The cell ID number to use for the bounding cell, defaults to 10000 to reduce
-            the chance of overlapping ID numbers with the DAGMC geometry.
-
-        Returns
-        -------
-        openmc.Universe
-            Universe instance
+            the chance of overlapping ID numbers with the XDG geometry.
+        **kwargs
+            Additional arguments for :meth:`bounding_region`.
         """
         raise NotImplementedError("Bounded universe is not implemented for XDG")
 
     @classmethod
     def from_hdf5(cls, group):
-        """Create DAGMC universe from HDF5 group
+        """Create an XDG universe from an HDF5 group.
 
         Parameters
         ----------
@@ -316,10 +283,11 @@ class XDGUniverse(openmc.UniverseBase):
         Parameters
         ----------
         elem : lxml.etree._Element
-            `<xdg_universe>` element
-        meshes : dict
-            Dictionary mapping mesh ID strings to :class:`openmc.XDGMesh`
-            instances (defined in :meth:`openmc.Geometry.from_xml`)
+            ``<xdg_universe>`` element
+        meshes : dict of int to openmc.UnstructuredMesh
+            Dictionary mapping mesh IDs to existing mesh instances. The mesh
+            referenced by the element must be present. Although the argument
+            defaults to None, a dictionary is required to read an XDG universe.
 
         Returns
         -------
@@ -352,7 +320,7 @@ class XDGUniverse(openmc.UniverseBase):
         return out
 
     def _partial_deepcopy(self):
-        """Clone all of the openmc.DAGMCUniverse object's attributes except for
+        """Clone all of the openmc.XDGUniverse object's attributes except for
         its cells, as they are copied within the clone function. This should
         only to be used within the openmc.UniverseBase.clone() context.
         """
@@ -362,63 +330,3 @@ class XDGUniverse(openmc.UniverseBase):
         clone.library = self.library
         clone.type = self.type
         return clone
-
-    def add_cell(self, cell):
-        """Add a cell to the universe.
-
-        Parameters
-        ----------
-        cell : openmc.XDGCell
-            Cell to add
-
-        """
-        raise NotImplementedError("Add cell is not implemented for XDG")
-
-    def remove_cell(self, cell):
-        """Remove a cell from the universe.
-
-        Parameters
-        ----------
-        cell : openmc.Cell
-            Cell to remove
-
-        """
-        raise NotImplementedError("Remove cell is not implemented for XDG")
-
-    def sync_dagmc_cells(self, mats: Iterable[openmc.Material]):
-        """Synchronize DAGMC cell information between Python and C API
-
-        .. versionadded:: 0.15.1
-
-        Parameters
-        ----------
-        mats : iterable of openmc.Material
-            Iterable of materials to assign to the DAGMC cells
-
-        """
-        raise NotImplementedError("Sync cells is not implemented for XDG")
-
-
-class XDGCell(openmc.Cell):
-    """A cell class for XDG-based geometries.
-
-    Parameters
-    ----------
-    cell_id : int or None, optional
-        Unique identifier for the cell. If None, an identifier will be
-        automatically assigned.
-    name : str, optional
-        Name of the cell.
-    fill : openmc.Material or None, optional
-        Material filling the cell. If None, the cell is filled with vacuum.
-
-    Attributes
-    ----------
-    id : int
-        Unique identifier of the cell
-    name : str
-        Name of the cell
-    fill : openmc.Material or None, optional
-        Material filling the cell. If None, the cell is filled with vacuum.
-    """
-    pass

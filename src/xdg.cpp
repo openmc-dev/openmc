@@ -259,7 +259,8 @@ std::vector<int> XDGMesh::connectivity(int id) const
 
 double XDGMesh::volume(int bin) const
 {
-  double vol = xdg_->mesh_manager()->element_volume(bin_to_mesh_id(bin));
+  double vol =
+    positive_volume(xdg_->mesh_manager()->element_volume(bin_to_mesh_id(bin)));
   if (length_multiplier_ > 0.0) {
     vol *= length_multiplier_ * length_multiplier_ * length_multiplier_;
   }

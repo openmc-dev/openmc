@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional> // for hash
 #include <limits>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -121,8 +122,12 @@ private:
   bool contains_complex(Position r, Direction u, int32_t on_surface) const;
 
   //! Find the nearest intersection with any surface in the region expression.
+  //! With ignore_coincident_surfaces, intersections less than FP_COINCIDENT
+  //! ahead are skipped, except that when in_region is given, one whose
+  //! crossing changes whether the ray is in the region is returned.
   std::pair<double, int32_t> distance_to_nearest_surface(Position r,
-    Direction u, int32_t on_surface, bool ignore_coincident_surfaces) const;
+    Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+    std::optional<bool> in_region = std::nullopt) const;
 
   //! Find the oncoming boundary of this cell for a complex cell.
   std::pair<double, int32_t> distance_complex(

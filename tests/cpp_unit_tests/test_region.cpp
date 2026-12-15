@@ -100,6 +100,34 @@ public:
   }
 };
 
+// Helper class for surfaces given by type and coefficients, keeping their IDs
+class GeneralSurfaceFixture {
+public:
+  template<typename T>
+  void add(int id, const char* coeffs)
+  {
+    pugi::xml_document doc;
+    auto node = doc.append_child("surface");
+    node.append_attribute("id") = id;
+    node.append_attribute("coeffs") = coeffs;
+    openmc::model::surface_map[id] = openmc::model::surfaces.size();
+    openmc::model::surfaces.push_back(std::make_unique<T>(node));
+  }
+
+  //! Signed index plus one of a surface, as Region::distance returns it
+  static int32_t token(int id)
+  {
+    int32_t i = openmc::model::surface_map.at(std::abs(id)) + 1;
+    return id < 0 ? -i : i;
+  }
+
+  ~GeneralSurfaceFixture()
+  {
+    openmc::model::surfaces.clear();
+    openmc::model::surface_map.clear();
+  }
+};
+
 } // anonymous namespace
 
 TEST_CASE("Test region simplification")
@@ -222,4 +250,55 @@ TEST_CASE("Ignore roundoff-scale virtual surface crossings")
 
   REQUIRE(distance == Catch::Approx(603.9161175466262));
   REQUIRE(surface == 1);
+}
+
+TEST_CASE("Find an exit just past a virtual surface crossing")
+{
+  GeneralSurfaceFixture f;
+
+  SECTION("Plane tangent to a cylinder")
+  {
+    // A wall between the cylinders r = 1 (3) and r = 2 (4), less the corner
+    // x < 1, y < 0, z < 0. The plane x = 1 (1) is tangent to cylinder 3 on the
+    // plane y = 0 (2). Above z = 0 neither plane bounds the region, so the ray
+    // crosses them virtually, passing about 1e-6 from the line where they meet,
+    // and then enters cylinder 3 within 1e-12 of crossing plane 1, leaving the
+    // region.
+    f.add<openmc::SurfaceXPlane>(1, "1.0");
+    f.add<openmc::SurfaceYPlane>(2, "0.0");
+    f.add<openmc::SurfaceZCylinder>(3, "0.0 0.0 1.0");
+    f.add<openmc::SurfaceZCylinder>(4, "0.0 0.0 2.0");
+    f.add<openmc::SurfaceZPlane>(5, "0.0");
+    openmc::Region region("-4 3 (1 | 2 | 5)", 0);
+
+    auto [distance, surface] = region.distance(
+      {1.3, 0.4, 1.0}, {-0.5999990400011042, -0.800000719998272, 0.0}, 0);
+
+    REQUIRE(distance == Catch::Approx(0.5000008000011933));
+    REQUIRE(surface == f.token(-3));
+  }
+
+  SECTION("Sphere, cylinder and torus meeting on a circle")
+  {
+    // The surfaces and ray from issue #4223: below z = 0 and inside the
+    // cylinder r = 73.66, either inside the sphere and the cylinder
+    // r = 68.958, or inside the torus and outside that cylinder. The three
+    // surfaces meet on one circle. The ray passes about 4.25e-6 cm from it,
+    // crossing the cylinder and the torus virtually and then leaving the
+    // sphere within 1e-12 cm.
+    f.add<openmc::SurfacePlane>(1, "0 -1.2246467991473532e-16 -1 0");
+    f.add<openmc::SurfaceQuadric>(2, "1 1 0 0 0 0 0 0 0 -5425.7955999999995");
+    f.add<openmc::SurfaceSphere>(
+      3, "0 1.4986392655443575e-14 122.37318274850907 147.32");
+    f.add<openmc::SurfaceQuadric>(4, "1 1 0 0 0 0 0 0 0 -4755.246845450428");
+    f.add<openmc::SurfaceZTorus>(5, "0 0 0 64.82079999999999 8.8392 8.8392");
+    openmc::Region region("1 -2 ((-3 -4) | (-5 4))", 0);
+
+    auto [distance, surface] = region.distance(
+      {-58.611737850111304, 37.75461952261138, -6.016653145582692},
+      {0.6005417828370764, 0.36010250709830244, -0.7139157873645763}, 0);
+
+    REQUIRE(distance == Catch::Approx(2.5134641491391148));
+    REQUIRE(surface == f.token(3));
+  }
 }

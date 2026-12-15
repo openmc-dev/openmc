@@ -320,16 +320,28 @@ Prerequisites
 
           cmake -DOPENMC_USE_DAGMC=on -DCMAKE_PREFIX_PATH=/path/to/dagmc/installation ..
 
-      Distributed memory calculations with the random ray solver require MOAB 
+      Distributed memory calculations with the random ray solver require MOAB
       version 5.2.0 or later.
+
+    * XDG_ interface for unstructured mesh operations
+
+      OpenMC supports improved unstructured mesh tallying and particle tracking
+      on both surface mesh and volumetric mesh geometry using the XDG interface.
+      See the `XDG documentation
+      <https://xdg-org.github.io/xdg/usersguide/install.html>`_ for instructions
+      on how to install this interface. It is important to ensure that the
+      unstructured mesh library intended for use with OpenMC is enabled in the
+      XDG installation. When building OpenMC from source the location of the XDG
+      installation should be specified as part of the ``CMAKE_PREFIX_PATH``
+      variable and the ``OPENMC_USE_XDG`` option should be turned on.
 
     * MCPL_ library for reading and writing .mcpl files
 
       This option allows OpenMC to read and write MCPL (Monte Carlo Particle
       Lists) files instead of .h5 files for sources (external source
-      distribution, k-eigenvalue source distribution, and surface sources). 
+      distribution, k-eigenvalue source distribution, and surface sources).
       OpenMC does not need any particular build option to use this, but MCPL
-      must be installed on the system in order to do so. Refer to the 
+      must be installed on the system in order to do so. Refer to the
       `MCPL documentation <https://github.com/mctools/mcpl/blob/HEAD/INSTALL.md>`_
       for instructions on how to accomplish this.
 

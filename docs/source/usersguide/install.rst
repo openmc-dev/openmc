@@ -459,7 +459,8 @@ OPENMC_USE_LIBMESH
   Enables the use of unstructured mesh tallies with libMesh_. (Default: off)
 
 OPENMC_USE_XDG
-  Enables the XDG_ interface for unstructured mesh tallies. (Default: off)
+  Enables the XDG_ interface for unstructured mesh tallies and mesh-based
+  geometry using unstructured mesh. (Default: off)
 
 OPENMC_USE_MPI
   Turns on compiling with MPI (Default: off). For further information on MPI

@@ -58,7 +58,7 @@ XDGUniverse::XDGUniverse(pugi::xml_node node)
     if (xdg_mesh == nullptr) {
       fatal_error("XDG universe must be associated with an XDG mesh");
     }
-    mesh_idx_ = model::mesh_map.at(mesh_id);
+    mesh_idx() = model::mesh_map.at(mesh_id);
   }
 
   adjust_geometry_ids_ = false;
@@ -79,7 +79,7 @@ XDGUniverse::XDGUniverse(const std::string& filename,
   : adjust_geometry_ids_(auto_geom_ids), adjust_material_ids_(auto_mat_ids)
 {
   set_id();
-  mesh_idx_ = model::mesh_map.at(create_mesh(filename, library));
+  mesh_idx() = model::mesh_map.at(create_mesh(filename, library));
   initialize();
 }
 
@@ -88,7 +88,7 @@ XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> external_xdg_ptr,
   : adjust_geometry_ids_(auto_geom_ids), adjust_material_ids_(auto_mat_ids)
 {
   set_id();
-  mesh_idx_ = model::mesh_map.at(create_mesh(external_xdg_ptr));
+  mesh_idx() = model::mesh_map.at(create_mesh(external_xdg_ptr));
   initialize();
 }
 
@@ -112,9 +112,9 @@ int32_t XDGUniverse::create_mesh(
   std::unique_ptr<XDGMesh> xdg_mesh =
     std::make_unique<XDGMesh>(external_xdg_instance);
   xdg_mesh->set_id();
-  mesh_idx_ = model::meshes.size();
+  mesh_idx() = model::meshes.size();
   model::meshes.push_back(std::move(xdg_mesh));
-  model::mesh_map[model::meshes.back()->id()] = mesh_idx_;
+  model::mesh_map[model::meshes.back()->id()] = mesh_idx();
   return model::meshes.back()->id();
 }
 
@@ -138,9 +138,9 @@ int32_t XDGUniverse::create_mesh(
   std::unique_ptr<XDGMesh> xdg_mesh =
     std::make_unique<XDGMesh>(filename, applied_library);
   xdg_mesh->set_id();
-  mesh_idx_ = model::meshes.size();
+  mesh_idx() = model::meshes.size();
   model::meshes.push_back(std::move(xdg_mesh));
-  model::mesh_map[model::meshes.back()->id()] = mesh_idx_;
+  model::mesh_map[model::meshes.back()->id()] = mesh_idx();
   return model::meshes.back()->id();
 }
 
@@ -677,7 +677,7 @@ XDGMeshUniverse::XDGMeshUniverse(pugi::xml_node node)
     if (model::mesh_map.find(mesh_id) == model::mesh_map.end()) {
       fatal_error(fmt::format("Mesh {} could not be found", mesh_id));
     }
-    mesh_idx_ = model::mesh_map[mesh_id];
+    mesh_idx() = model::mesh_map[mesh_id];
   } else {
     fatal_error(fmt::format("No mesh specified on mesh universe {}", id_));
   }
@@ -740,21 +740,21 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
   }
   next_cell_id++;
 
-  cells_.resize(xdg_instance()->mesh_manager()->num_volume_elements(), C_NONE);
+  cells_.resize(xdg_ptr()->mesh_manager()->num_volume_elements(), C_NONE);
   // loop over all volumes in the xdg instance
-  for (const auto& volume : xdg_instance()->mesh_manager()->volumes()) {
-    const auto& material = xdg_instance()->mesh_manager()->get_volume_property(
+  for (const auto& volume : xdg_ptr()->mesh_manager()->volumes()) {
+    const auto& material = xdg_ptr()->mesh_manager()->get_volume_property(
       volume, xdg::PropertyType::MATERIAL);
     std::string mat_str = material.value;
     int32_t mat_idx = match_material(to_lower(mat_str));
 
     // go over all elements in the volume and assign the material to the element
     for (const auto& element :
-      xdg_instance()->mesh_manager()->get_volume_elements(volume)) {
+      xdg_ptr()->mesh_manager()->get_volume_elements(volume)) {
       element_material_map_[element].push_back(mat_idx);
       // create a cell for the element
       model::cells.push_back(
-        std::make_unique<XDGElementCell>(mesh_idx_, element));
+        std::make_unique<XDGElementCell>(mesh_idx(), element));
       auto& c = model::cells.back();
       c->id_ = next_cell_id++;
       model::cell_map[model::cells.back()->id_] = model::cells.size() - 1;
@@ -783,7 +783,7 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
     }
   }
   // create a cell for the exterior of the mesh
-  model::cells.push_back(std::make_unique<XDGElementCell>(mesh_idx_, C_NONE));
+  model::cells.push_back(std::make_unique<XDGElementCell>(mesh_idx(), C_NONE));
   auto& c = model::cells.back();
   c->id_ = next_cell_id++;
   model::cell_map[c->id_] = model::cells.size() - 1;

@@ -210,7 +210,27 @@ public:
   void to_hdf5_inner(hid_t group_id) const override;
 };
 
-class XDGUniverse : public Universe {
+class XDGUniverseBase {
+  public:
+  // Accessors and derived properties for XDG universes
+  int32_t mesh_idx() const { return mesh_idx_; }
+
+  int32_t& mesh_idx() { return mesh_idx_; }
+
+  const xdg::XDG* xdg_ptr() const { return xdg_mesh()->xdg_instance().get(); }
+
+  Mesh* mesh() const { return model::meshes[mesh_idx_].get(); }
+
+  const XDGMesh* xdg_mesh() const
+  {
+    return dynamic_cast<const XDGMesh*>(mesh());
+  }
+
+  private:
+  int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
+};
+
+class XDGUniverse : public XDGUniverseBase, public Universe {
 
 public:
   explicit XDGUniverse(pugi::xml_node node);
@@ -291,18 +311,6 @@ public:
   std::string library() const { return xdg_mesh()->library(); }
   std::string filename() const { return xdg_mesh()->filename(); }
 
-  // Accessors
-  int32_t mesh_idx() const { return mesh_idx_; }
-  const XDGMesh* xdg_mesh() const
-  {
-    return dynamic_cast<const XDGMesh*>(model::meshes[mesh_idx_].get());
-  }
-  const std::unique_ptr<Mesh>& mesh() const { return model::meshes[mesh_idx_]; }
-  const std::shared_ptr<xdg::XDG>& xdg_ptr() const
-  {
-    return xdg_mesh()->xdg_instance();
-  }
-
 private:
   void set_id();        //!< Deduce the universe id from model::universes
   void init_xdg();      //!< Create and initialise XDG pointer
@@ -315,14 +323,12 @@ private:
   bool adjust_material_ids_; //!< Indicates whether or not to automatically
                              //!< generate new material IDs for the universe
 
-  int32_t mesh_idx_; //!< The index of the mesh in the model::meshes vector
-
   // mappings from XDG IDs to OpenMC surface and cell indices
   std::unordered_map<xdg::MeshID, int32_t> surface_index_map_;
   std::unordered_map<xdg::MeshID, int32_t> cell_index_map_;
 };
 
-class XDGMeshUniverse : public Universe {
+class XDGMeshUniverse : public XDGUniverseBase, public Universe {
 
 public:
   // constructors
@@ -360,20 +366,7 @@ public:
     return element_material_map_;
   }
 
-  // Accessors
-  int32_t mesh_idx() const { return mesh_idx_; }
-  const std::unique_ptr<Mesh>& mesh() const { return model::meshes[mesh_idx_]; }
-  const XDGMesh* xdg_mesh() const
-  {
-    return dynamic_cast<const XDGMesh*>(model::meshes[mesh_idx_].get());
-  }
-  const std::shared_ptr<xdg::XDG>& xdg_instance() const
-  {
-    return xdg_mesh()->xdg_instance();
-  }
-
 protected:
-  int32_t mesh_idx_;
   std::string name_;
   std::unordered_map<xdg::MeshID, std::vector<int32_t>> element_material_map_;
   int32_t outer_material_ {MATERIAL_VOID};

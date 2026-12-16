@@ -446,6 +446,18 @@ def test_mass():
     assert m.get_mass('Zr90', volume=1.0) == pytest.approx(1.0)
 
 
+def test_sum_density_weight_percent():
+    # With density_units='sum', weight fractions are partial densities in g/cm3
+    m = openmc.Material()
+    m.add_nuclide('H1', 1.0, 'wo')
+    m.add_nuclide('Tc99', 1.0, 'wo')
+    m.set_density('sum')
+
+    assert m.get_mass_density('H1') == pytest.approx(1.0)
+    assert m.get_mass_density('Tc99') == pytest.approx(1.0)
+    assert m.get_mass_density() == pytest.approx(2.0)
+
+
 def test_materials(run_in_tmpdir):
     m1 = openmc.Material()
     m1.add_nuclide('U235', 1.0, 'wo')

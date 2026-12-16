@@ -511,6 +511,58 @@ def test_monodirectional():
     assert d.reference_uvw == pytest.approx((1., 0., 0.))
 
 
+def test_mesh_angular():
+    # Tile the unit sphere with the eight octant triangles of an octahedron,
+    # ordering the vertices of each counterclockwise as seen from outside
+    triangles = []
+    for sx, sy, sz in np.ndindex(2, 2, 2):
+        sx, sy, sz = 2*sx - 1, 2*sy - 1, 2*sz - 1
+        verts = [[sx, 0., 0.], [0., sy, 0.], [0., 0., sz]]
+        if sx*sy*sz < 0:
+            verts[0], verts[1] = verts[1], verts[0]
+        triangles.append(openmc.SphericalTriangle(np.array(verts)))
+    mesh = openmc.UnitSphereTriangularMesh(triangles)
+
+    # Default strengths are proportional to area, i.e. isotropic
+    d = openmc.stats.MeshAngular(mesh)
+    np.testing.assert_allclose(d.strengths, mesh.volumes / (4*pi))
+    assert d.bias is None
+
+    strengths = np.arange(1., 9.)
+    bias = np.full(8, 0.125)
+    d = openmc.stats.MeshAngular(mesh, strengths, bias=bias)
+    assert d.num_strength_bins == 8
+
+    elem = d.to_xml_element()
+    assert elem.tag == 'angle'
+    assert elem.attrib['type'] == 'mesh-angular'
+    assert elem.attrib['mesh_id'] == str(mesh.id)
+
+    meshes = {mesh.id: mesh}
+    d = openmc.stats.MeshAngular.from_xml_element(elem, meshes)
+    assert d.mesh is mesh
+    np.testing.assert_allclose(d.strengths, strengths)
+    np.testing.assert_allclose(d.bias, bias)
+
+    d = openmc.stats.UnitSphere.from_xml_element(elem, meshes)
+    assert isinstance(d, openmc.stats.MeshAngular)
+    np.testing.assert_allclose(d.bias, bias)
+
+    # The mesh must be available when reading from XML
+    with pytest.raises(ValueError, match='Could not locate mesh'):
+        openmc.stats.MeshAngular.from_xml_element(elem, {})
+
+    # Strengths and bias must have one entry per mesh element
+    with pytest.raises(ValueError):
+        openmc.stats.MeshAngular(mesh, np.ones(7))
+    with pytest.raises(ValueError):
+        openmc.stats.MeshAngular(mesh, strengths, bias=np.ones(7))
+
+    # Only triangular angular meshes may be sampled from
+    with pytest.raises(TypeError):
+        openmc.stats.MeshAngular(openmc.UnitSpherePointset(np.eye(3)))
+
+
 def test_cartesian():
     x = openmc.stats.Uniform(-10., 10.)
     y = openmc.stats.Uniform(-10., 10.)

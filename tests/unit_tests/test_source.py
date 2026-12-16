@@ -92,6 +92,53 @@ def test_point_cloud_strengths(run_in_tmpdir, sphere_box_model):
         assert sampled_strength == expected_strength, f'Strength incorrect for {positions[i]}'
 
 
+def test_mesh_angular_uniform_obtuse(run_in_tmpdir):
+    """Directions sampled from a spherical triangle should be uniform within 
+    the triangle even if the angle at vertex A is obtuse."""
+    def unit(v):
+        v = np.asarray(v, dtype=float)
+        return v / np.linalg.norm(v)
+
+    def inside(u, p, q, r):
+        return ((u @ np.cross(p, q) >= 0) & (u @ np.cross(q, r) >= 0) &
+                (u @ np.cross(r, p) >= 0))
+
+    # Counterclockwise triangle with an interior angle of about 120 degrees at A
+    a, b, c = unit([1.0, 0.0, 0.2]), unit([0.3, 1.0, 0.1]), unit([0.2, -0.6, 1.0])
+    n_ab, n_ac = unit(np.cross(a, b)), unit(np.cross(a, c))
+    assert np.degrees(np.arccos(n_ab @ n_ac)) > 90.0
+    triangle = openmc.SphericalTriangle([a, b, c])
+
+    # Splitting the triangle at its centroid gives three sub-triangles; a
+    # uniform distribution puts samples in each in proportion to its area
+    g = unit(a + b + c)
+    subtriangles = [(a, b, g), (b, c, g), (c, a, g)]
+    expected = np.array([openmc.SphericalTriangle(s).area for s in subtriangles])
+    expected /= triangle.area
+
+    # Sample through the C++ MeshAngular distribution. Only the first mesh
+    # element has nonzero strength.
+    mesh = openmc.UnitSphereTriangularMesh([triangle]*4)
+    sphere = openmc.Sphere(r=10.0, boundary_type='vacuum')
+    model = openmc.Model()
+    model.geometry = openmc.Geometry([openmc.Cell(region=-sphere)])
+    model.settings.run_mode = 'fixed source'
+    model.settings.particles = 100
+    model.settings.batches = 1
+    model.settings.source = openmc.IndependentSource(
+        angle=openmc.stats.MeshAngular(mesh, [1.0, 0.0, 0.0, 0.0]))
+    u = model.sample_external_source(50_000, prn_seed=1, as_array=True)['u']
+    assert np.all(inside(u, a, b, c))
+    for s, p in zip(subtriangles, expected):
+        assert inside(u, *s).mean() == approx(p, abs=0.01)
+
+    # The Python implementation of the same algorithm
+    u = np.array([mesh.sample_element(0, seed=i) for i in range(2000)])
+    assert np.all(inside(u, a, b, c))
+    for s, p in zip(subtriangles, expected):
+        assert inside(u, *s).mean() == approx(p, abs=0.05)
+
+
 def test_decay_spectrum_parent_nuclide(run_in_tmpdir):
     chain_file = Path('chain_decay_spectrum_parent.xml')
     chain_file.write_text("""<?xml version="1.0"?>

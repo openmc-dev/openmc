@@ -89,13 +89,14 @@ void validate_random_ray_inputs()
       case FilterType::ENERGY:
       case FilterType::MATERIAL:
       case FilterType::MESH:
+      case FilterType::MESH_ANGULAR:
       case FilterType::UNIVERSE:
       case FilterType::PARTICLE:
         break;
       default:
         fatal_error("Invalid filter specified. Only cell, cell_instance, "
-                    "distribcell, energy, material, mesh, and universe filters "
-                    "are supported in random ray mode.");
+                    "distribcell, energy, material, mesh, mesh_angular, and "
+                    "universe filters are supported in random ray mode.");
       }
     }
   }
@@ -512,7 +513,7 @@ void RandomRaySimulation::simulate()
     domain_->finalize_discovered_source_regions();
 
     // Normalize scalar flux and update volumes
-    domain_->normalize_scalar_flux_and_volumes(
+    domain_->normalize_flux_and_volumes(
       settings::n_particles * RandomRay::distance_active_);
 
 #ifdef OPENMC_MPI
@@ -566,6 +567,7 @@ void RandomRaySimulation::simulate()
   } // End random ray power iteration loop
 
   domain_->count_external_source_regions();
+  domain_->count_angular_flux_source_regions();
 
   // End main simulation timer
   simulation::time_total.stop();
@@ -598,6 +600,8 @@ void RandomRaySimulation::output_simulation_results()
   // Compute values for diagnostics
   int64_t total_n_source_regions = domain_->n_source_regions();
   int64_t total_n_external_source_regions = domain_->n_external_source_regions_;
+  int64_t total_n_angular_flux_source_regions =
+    domain_->n_angular_flux_source_regions_;
   double max_load_imbalance = 0.0;
 
 #ifdef OPENMC_MPI
@@ -622,10 +626,14 @@ void RandomRaySimulation::output_simulation_results()
         0, mpi::intracomm);
       MPI_Reduce(MPI_IN_PLACE, &total_n_external_source_regions, 1, MPI_INT64_T,
         MPI_SUM, 0, mpi::intracomm);
+      MPI_Reduce(MPI_IN_PLACE, &total_n_angular_flux_source_regions, 1,
+        MPI_INT64_T, MPI_SUM, 0, mpi::intracomm);
     } else {
       MPI_Reduce(&total_n_source_regions, nullptr, 1, MPI_INT64_T, MPI_SUM, 0,
         mpi::intracomm);
       MPI_Reduce(&total_n_external_source_regions, nullptr, 1, MPI_INT64_T,
+        MPI_SUM, 0, mpi::intracomm);
+      MPI_Reduce(&total_n_angular_flux_source_regions, nullptr, 1, MPI_INT64_T,
         MPI_SUM, 0, mpi::intracomm);
     }
 
@@ -657,8 +665,8 @@ void RandomRaySimulation::output_simulation_results()
   if (mpi::master) {
     print_results_random_ray(total_geometric_intersections_,
       avg_miss_rate_ / settings::n_batches, negroups_, total_n_source_regions,
-      total_n_external_source_regions, avg_num_communication_rounds_,
-      max_load_imbalance);
+      total_n_external_source_regions, total_n_angular_flux_source_regions,
+      avg_num_communication_rounds_, max_load_imbalance);
   }
 
   if (model::plots.size() > 0) {
@@ -730,7 +738,8 @@ void RandomRaySimulation::instability_check(
 void RandomRaySimulation::print_results_random_ray(
   uint64_t total_geometric_intersections, double avg_miss_rate, int negroups,
   int64_t n_source_regions, int64_t n_external_source_regions,
-  uint64_t avg_num_communication_rounds, double max_load_imbalance) const
+  int64_t n_angular_flux_source_regions, uint64_t avg_num_communication_rounds,
+  double max_load_imbalance) const
 {
   using namespace simulation;
 
@@ -766,6 +775,16 @@ void RandomRaySimulation::print_results_random_ray(
     fmt::print(" Source Regions (SRs)              = {}\n", n_source_regions);
     fmt::print(
       " SRs Containing External Sources   = {}\n", n_external_source_regions);
+    if (domain_->has_angular_flux_tallies()) {
+      // Storage for the angular flux of each region, group, and angular bin
+      double storage_mb = static_cast<double>(n_angular_flux_source_regions) *
+                          negroups * domain_->source_regions_.nangles() *
+                          sizeof(double) / 1.0e6;
+      fmt::print(
+        " SRs Storing Angular Flux          = {} ({:.4f}%), {:.4g} MB\n",
+        n_angular_flux_source_regions,
+        100.0 * n_angular_flux_source_regions / n_source_regions, storage_mb);
+    }
     fmt::print(" Total Geometric Intersections     = {:.4e}\n",
       static_cast<double>(total_geometric_intersections));
     fmt::print("   Avg per Iteration               = {:.4e}\n",

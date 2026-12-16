@@ -411,7 +411,7 @@ class MeshAngular(UnitSphere):
                 self._strengths = given_strengths
         else:
             # Default to isotropic
-            self._strengths = (1/(4*PI)) * self.mesh.volumes 
+            self._strengths = (1/(4*pi)) * self.mesh.volumes 
 
     @property
     def bias(self):

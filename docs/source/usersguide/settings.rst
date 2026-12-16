@@ -240,13 +240,13 @@ the Voronoi cell about each reference angle in the pointset to produce a mesh
 which :class:`openmc.stats.MeshAngular` can sample over. By default, each
 Voronoi cell is split by a Delaunay triangulation of its vertices; the
 ``method`` argument may instead be set to ``'ear clipping'`` or ``'star'``
-for faster execution at the cost of producing additional triangles. 
-Additionally, as shown below, the function has the ability to transform both 
-extensive and intensive data onto the triangular mesh using the ``data`` and 
-``broadcast_data`` arguments, respectively. Values passed in ``data`` are 
-divided among the triangles of each Voronoi cell in proportion to their area, 
-while values passed in ``broadcast_data`` are copied unchanged to every 
-triangle of the cell::
+for faster execution at the cost of producing additional or narrower 
+triangles. Additionally, as shown below, the function has the ability to 
+transform both extensive and intensive data onto the triangular mesh using the 
+``data`` and ``broadcast_data`` arguments, respectively. Values passed in 
+``data`` are divided among the triangles of each Voronoi cell in proportion to 
+their area, while values passed in ``broadcast_data`` are copied unchanged to 
+every triangle of the cell::
 
   import numpy as np
 

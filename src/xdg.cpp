@@ -84,10 +84,8 @@ XDGUniverse::XDGUniverse(const std::string& filename,
 }
 
 XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> external_xdg_ptr,
-  bool auto_geom_ids,
-  bool auto_mat_ids)
-  : adjust_geometry_ids_(auto_geom_ids),
-    adjust_material_ids_(auto_mat_ids)
+  bool auto_geom_ids, bool auto_mat_ids)
+  : adjust_geometry_ids_(auto_geom_ids), adjust_material_ids_(auto_mat_ids)
 {
   set_id();
   mesh_idx_ = model::mesh_map.at(create_mesh(external_xdg_ptr));
@@ -108,7 +106,8 @@ void XDGUniverse::set_id()
   id_ = next_univ_id;
 }
 
-int32_t XDGUniverse::create_mesh(std::shared_ptr<xdg::XDG> external_xdg_instance)
+int32_t XDGUniverse::create_mesh(
+  std::shared_ptr<xdg::XDG> external_xdg_instance)
 {
   std::unique_ptr<XDGMesh> xdg_mesh =
     std::make_unique<XDGMesh>(external_xdg_instance);

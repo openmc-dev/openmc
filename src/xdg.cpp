@@ -150,11 +150,6 @@ void XDGUniverse::initialize()
   mesh()->prepare_for_point_location();
 }
 
-void XDGUniverse::init_metadata()
-{
-  xdg_ptr()->mesh_manager()->parse_metadata();
-}
-
 void XDGUniverse::init_geometry()
 {
   int32_t next_cell_id = 0;
@@ -162,12 +157,11 @@ void XDGUniverse::init_geometry()
     if (c->id_ > next_cell_id)
       next_cell_id = c->id_;
   }
-  cell_idx_offset_ = model::cells.size();
   next_cell_id++;
 
   for (auto volume : xdg_ptr()->mesh_manager()->volumes()) {
     auto c = std::make_unique<XDGCell>(mesh_idx(), volume);
-    c->id_ = c->id_ = adjust_geometry_ids_ ? next_cell_id++ : volume;
+    c->id_ = adjust_geometry_ids_ ? next_cell_id++ : volume;
     c->universe_ = this->id_;
 
     auto in_map = model::cell_map.find(c->id_);
@@ -236,7 +230,6 @@ void XDGUniverse::init_geometry()
     if (s->id_ > next_surf_id)
       next_surf_id = s->id_;
   }
-  surf_idx_offset_ = model::surfaces.size();
   next_surf_id++;
 
   for (auto surface : xdg_ptr()->mesh_manager()->surfaces()) {
@@ -289,15 +282,13 @@ void XDGUniverse::init_geometry()
 
 int32_t XDGUniverse::cell_index(xdg::MeshID volume) const
 {
-  // return the index of the volume in the XDG instance and then
-  // adjust by the offset into the model cells for this XDG universe
+  // return the index of the volume in the XDG instance
   return cell_index_map_.at(volume);
 }
 
 int32_t XDGUniverse::surface_index(xdg::MeshID surface) const
 {
-  // return the index of the surface in the XDG instance and then
-  // adjust by the offset into the model cells for this XDG universe
+  // return the index of the surface in the XDG instanc
   return surface_index_map_.at(surface);
 }
 
@@ -644,17 +635,6 @@ void check_xdg_root_univ()
   //       "This may result in lost particles and rapid simulation failure.");
   //   }
   // }
-}
-
-int32_t xdg_next_cell(int32_t surf, int32_t curr_cell, int32_t univ)
-{
-  auto surfp = dynamic_cast<XDGSurface*>(model::surfaces[surf].get());
-  auto cellp = dynamic_cast<XDGCell*>(model::cells[curr_cell].get());
-  auto univp = static_cast<XDGUniverse*>(model::universes[univ].get());
-
-  xdg::MeshID next_volume = univp->xdg_ptr()->mesh_manager()->next_volume(
-    cellp->xdg_id(), surfp->xdg_id());
-  return univp->cell_index(next_volume);
 }
 
 // XDG mesh element universe implementation

@@ -11,7 +11,6 @@ extern "C" const bool XDG_ENABLED;
 namespace openmc {
 
 void read_xdg_universes(pugi::xml_node node);
-void read_xdg_mesh_universes(pugi::xml_node node);
 
 } // namespace openmc
 
@@ -211,7 +210,7 @@ public:
 };
 
 class XDGUniverseBase {
-  public:
+public:
   // Accessors and derived properties for XDG universes
   int32_t mesh_idx() const { return mesh_idx_; }
 
@@ -226,7 +225,7 @@ class XDGUniverseBase {
     return dynamic_cast<const XDGMesh*>(mesh());
   }
 
-  private:
+private:
   int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
 };
 
@@ -277,12 +276,12 @@ public:
 
   //! Return the index into the model cells vector for a given XDG volume
   //! handle in the universe
-  //! \param[in] vol MOAB handle to the XDG volume set
-  int32_t cell_index(xdg::MeshID voume) const;
+  //! \param[in] volume XDG ID for the volume
+  int32_t cell_index(xdg::MeshID volume) const;
 
   //! Return the index into the model surfaces vector for a given XDG surface
   //! handle in the universe
-  //! \param[in] surf MOAB handle to the XDG surface set
+  //! \param[in] surface XDG ID for the surface
   int32_t surface_index(xdg::MeshID surface) const;
 
   //! Generate a string representing the ranges of IDs present in the XDG
@@ -302,19 +301,11 @@ public:
 
   void to_hdf5(hid_t universes_group) const override;
 
-  // Data Members
-  int32_t cell_idx_offset_; //!< An offset to the start of the cells in this
-                            //!< universe in OpenMC's cell vector
-  int32_t surf_idx_offset_; //!< An offset to the start of the surfaces in this
-                            //!< universe in OpenMC's surface vector
-
   std::string library() const { return xdg_mesh()->library(); }
   std::string filename() const { return xdg_mesh()->filename(); }
 
 private:
   void set_id();        //!< Deduce the universe id from model::universes
-  void init_xdg();      //!< Create and initialise XDG pointer
-  void init_metadata(); //!< Create and initialise dagmcMetaData pointer
   void init_geometry(); //!< Create cells and surfaces from XDG entities
 
   bool adjust_geometry_ids_; //!< Indicates whether or not to automatically
@@ -348,8 +339,6 @@ public:
 
   // match a material name to an OpenMC material index
   int32_t match_material(const std::string& material_name) const;
-
-  void set_boundary_conditions();
 
   // transport methods
   virtual bool find_cell(openmc::GeometryState& p) const override;

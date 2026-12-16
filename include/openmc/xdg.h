@@ -232,10 +232,12 @@ public:
 
   //! Alternative XDG universe constructor for external XDG instance
   explicit XDGUniverse(std::shared_ptr<xdg::XDG> external_xdg_ptr,
-    const std::string& filename = "", const std::string& library = "",
     bool auto_geom_ids = false, bool auto_mat_ids = false);
 
-  //! Create a new XDGMesh instance
+  //! Create new XDGMesh from an existing XDG instance
+  int32_t create_mesh(std::shared_ptr<xdg::XDG> external_xdg_ptr);
+
+  //! Create a new XDGMesh from a filename and libarary
   int32_t create_mesh(
     const std::string& filename, const std::string& library = "");
 
@@ -281,7 +283,6 @@ public:
   void to_hdf5(hid_t universes_group) const override;
 
   // Data Members
-  std::shared_ptr<xdg::XDG> xdg_instance_; //!< XDG Instance for this universe
   int32_t cell_idx_offset_; //!< An offset to the start of the cells in this
                             //!< universe in OpenMC's cell vector
   int32_t surf_idx_offset_; //!< An offset to the start of the surfaces in this

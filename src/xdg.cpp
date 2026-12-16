@@ -83,14 +83,14 @@ XDGUniverse::XDGUniverse(const std::string& filename,
   initialize();
 }
 
-XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> xdg_ptr,
-  const std::string& filename, const std::string& library, bool auto_geom_ids,
+XDGUniverse::XDGUniverse(std::shared_ptr<xdg::XDG> external_xdg_ptr,
+  bool auto_geom_ids,
   bool auto_mat_ids)
-  : xdg_instance_(xdg_ptr), adjust_geometry_ids_(auto_geom_ids),
+  : adjust_geometry_ids_(auto_geom_ids),
     adjust_material_ids_(auto_mat_ids)
 {
   set_id();
-  mesh_idx_ = model::mesh_map.at(create_mesh(filename, library));
+  mesh_idx_ = model::mesh_map.at(create_mesh(external_xdg_ptr));
   initialize();
 }
 
@@ -106,6 +106,17 @@ void XDGUniverse::set_id()
 
   // set the universe id
   id_ = next_univ_id;
+}
+
+int32_t XDGUniverse::create_mesh(std::shared_ptr<xdg::XDG> external_xdg_instance)
+{
+  std::unique_ptr<XDGMesh> xdg_mesh =
+    std::make_unique<XDGMesh>(external_xdg_instance);
+  xdg_mesh->set_id();
+  mesh_idx_ = model::meshes.size();
+  model::meshes.push_back(std::move(xdg_mesh));
+  model::mesh_map[model::meshes.back()->id()] = mesh_idx_;
+  return model::meshes.back()->id();
 }
 
 int32_t XDGUniverse::create_mesh(
@@ -140,28 +151,9 @@ void XDGUniverse::initialize()
   mesh()->prepare_for_point_location();
 }
 
-void XDGUniverse::init_xdg()
-{
-  // create a new XDG instance
-  if (library() == "moab")
-    xdg_instance_ = xdg::XDG::create(xdg::MeshLibrary::MOAB);
-  else if (library() == "libmesh")
-    xdg_instance_ = xdg::XDG::create(xdg::MeshLibrary::LIBMESH);
-  else
-    fatal_error("Unknown XDG library specified: " + library());
-
-  // load the XDG geometry
-  if (!file_exists(filename())) {
-    fatal_error("Geometry XDG file '" + filename() + "' does not exist!");
-  }
-  xdg_instance_->mesh_manager()->load_file(filename());
-  xdg_instance_->mesh_manager()->init();
-  xdg_instance_->prepare_raytracer();
-}
-
 void XDGUniverse::init_metadata()
 {
-  xdg_instance_->mesh_manager()->parse_metadata();
+  xdg_ptr()->mesh_manager()->parse_metadata();
 }
 
 void XDGUniverse::init_geometry()
@@ -935,6 +927,7 @@ XDGMesh::XDGMesh(
   std::shared_ptr<xdg::XDG> external_xdg, double length_multiplier)
 {
   xdg_ = external_xdg;
+  mesh_library_ = external_xdg->mesh_manager()->mesh_library();
   filename_ = "unknown (external file)";
   set_length_multiplier(length_multiplier);
   initialize();

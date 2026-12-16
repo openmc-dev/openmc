@@ -15,7 +15,6 @@ namespace openmc {
 
 class BoundaryInfo;
 class GeometryState;
-class Region;
 
 //==============================================================================
 //! OverlapKey to store cell and universe data of a single overlap, along with

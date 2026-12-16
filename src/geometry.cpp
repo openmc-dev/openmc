@@ -523,14 +523,15 @@ BoundaryInfo distance_to_boundary(GeometryState& p)
 
 BoundaryInfo distance_to_external_boundary(GeometryState& p)
 {
-  const auto & root_uni = model::universes[model::root_universe];
+  const auto& root_uni = model::universes[model::root_universe];
 
   BoundaryInfo info;
   info.distance() = INFTY;
   info.surface() = SURFACE_NONE;
   info.coord_level() = 1;
   for (auto root_cell : root_uni->cells_) {
-    const auto [dist, surf] = model::cells[root_cell]->distance(p.r(), p.u(), SURFACE_NONE, &p, true);
+    const auto [dist, surf] =
+      model::cells[root_cell]->distance(p.r(), p.u(), SURFACE_NONE, &p, true);
     if (dist < info.distance()) {
       info.distance() = dist;
       info.surface() = surf;

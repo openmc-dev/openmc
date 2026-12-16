@@ -960,7 +960,8 @@ std::pair<double, int32_t> Region::distance(
 //==============================================================================
 
 std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
-  Direction u, int32_t on_surface, bool ignore_coincident_surfaces, bool bc_only) const
+  Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+  bool bc_only) const
 {
   double min_dist {INFTY};
   int32_t i_surf {std::numeric_limits<int32_t>::max()};
@@ -1037,7 +1038,8 @@ std::pair<double, int32_t> Region::distance_complex(
 
 //==============================================================================
 
-bool Region::contains(Position r, Direction u, int32_t on_surface, bool bc_only) const
+bool Region::contains(
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   if (simple_) {
     return contains_simple(r, u, on_surface, bc_only);
@@ -1048,7 +1050,8 @@ bool Region::contains(Position r, Direction u, int32_t on_surface, bool bc_only)
 
 //==============================================================================
 
-bool Region::contains_simple(Position r, Direction u, int32_t on_surface, bool bc_only) const
+bool Region::contains_simple(
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   for (int32_t token : expression_) {
     // Skip over this surface if we only want to include BC surfaces.
@@ -1075,7 +1078,8 @@ bool Region::contains_simple(Position r, Direction u, int32_t on_surface, bool b
 
 //==============================================================================
 
-bool Region::contains_complex(Position r, Direction u, int32_t on_surface, bool bc_only) const
+bool Region::contains_complex(
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   bool in_cell = true;
   int total_depth = 0;

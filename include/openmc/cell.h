@@ -78,7 +78,8 @@ public:
   //! \param on_surface The signed index of a surface that the coordinate is
   //!   known to be on.  This index takes precedence over surface sense
   //!   calculations.
-  bool contains(Position r, Direction u, int32_t on_surface, bool bc_only) const;
+  bool contains(
+    Position r, Direction u, int32_t on_surface, bool bc_only) const;
 
   //! Find the oncoming boundary of this cell.
   std::pair<double, int32_t> distance(
@@ -111,18 +112,21 @@ private:
 
   //! Determine if a particle is inside the cell for a simple cell (only
   //! intersection operators)
-  bool contains_simple(Position r, Direction u, int32_t on_surface, bool bc_only) const;
+  bool contains_simple(
+    Position r, Direction u, int32_t on_surface, bool bc_only) const;
 
   //! Determine if a particle is inside the cell for a complex cell.
   //!
   //! Uses the combination of half-spaces and binary operators to determine
   //! if short circuiting can be used. Short circuiting uses the relative and
   //! absolute depth of parentheses in the expression.
-  bool contains_complex(Position r, Direction u, int32_t on_surface, bool bc_only) const;
+  bool contains_complex(
+    Position r, Direction u, int32_t on_surface, bool bc_only) const;
 
   //! Find the nearest intersection with any surface in the region expression.
   std::pair<double, int32_t> distance_to_nearest_surface(Position r,
-    Direction u, int32_t on_surface, bool ignore_coincident_surfaces, bool bc_only) const;
+    Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+    bool bc_only) const;
 
   //! Find the oncoming boundary of this cell for a complex cell.
   std::pair<double, int32_t> distance_complex(
@@ -213,11 +217,12 @@ public:
   //! \param on_surface The signed index of a surface that the coordinate is
   //!   known to be on.  This index takes precedence over surface sense
   //!   calculations.
-  virtual bool contains(Position r, Direction u, int32_t on_surface, bool bc_only = false) const = 0;
+  virtual bool contains(Position r, Direction u, int32_t on_surface,
+    bool bc_only = false) const = 0;
 
   //! Find the oncoming boundary of this cell.
-  virtual std::pair<double, int32_t> distance(
-    Position r, Direction u, int32_t on_surface, GeometryState* p, bool bc_only = false) const = 0;
+  virtual std::pair<double, int32_t> distance(Position r, Direction u,
+    int32_t on_surface, GeometryState* p, bool bc_only = false) const = 0;
 
   //! Write all information needed to reconstruct the cell to an HDF5 group.
   //! \param group_id An HDF5 group id.
@@ -442,7 +447,8 @@ public:
     return region_.distance(r, u, on_surface, bc_only);
   }
 
-  bool contains(Position r, Direction u, int32_t on_surface, bool bc_only = false) const override
+  bool contains(Position r, Direction u, int32_t on_surface,
+    bool bc_only = false) const override
   {
     return region_.contains(r, u, on_surface, bc_only);
   }
@@ -458,7 +464,7 @@ public:
 
   virtual GeometryType geom_type() const override { return GeometryType::CSG; }
 
-  const Region & region() const { return region_; }
+  const Region& region() const { return region_; }
 
 protected:
   //! Returns the beginning position of a parenthesis block (immediately before

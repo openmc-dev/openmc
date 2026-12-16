@@ -719,20 +719,6 @@ int32_t XDGMeshUniverse::match_material(const std::string& material_name) const
 
 void XDGMeshUniverse::create_cells(pugi::xml_node node)
 {
-  // vector<std::string> cell_fills;
-  // if (check_for_node(node, "fills")) {
-  //   cell_fills = get_node_array<std::string>(node, "fills");
-  // }
-
-  // int n_bins = mesh->n_bins();
-  // if (cell_fills.size() != 1 && cell_fills.size() != n_bins) {
-  //   fatal_error(
-  //     fmt::format("Invalid number of cell fills provided for structured mesh
-  //     "
-  //                 "universe {}. Must be 1 or {}",
-  //       id_, n_bins));
-  // }
-
   int32_t next_cell_id = 0;
   for (const auto& c : model::cells) {
     if (c->id_ > next_cell_id)

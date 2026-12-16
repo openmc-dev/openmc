@@ -1019,7 +1019,8 @@ attributes/sub-elements:
       For "mesh-angular" distributions, this element specifies the relative
       probability of sampling a direction from each element of the mesh.
 
-      *Default*: 1.0 for every mesh element
+      *Default*: proportional to the area of each mesh element, i.e., an
+      isotropic distribution
 
     :bias:
       For "isotropic" angular distributions, this optional element specifies a

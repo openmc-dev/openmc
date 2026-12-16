@@ -5,8 +5,8 @@
 
 #include "openmc/constants.h"
 #include "openmc/error.h"
-#include "openmc/mesh.h"
 #include "openmc/math_functions.h"
+#include "openmc/mesh.h"
 #include "openmc/random_dist.h"
 #include "openmc/random_lcg.h"
 #include "openmc/xml_interface.h"
@@ -212,7 +212,13 @@ MeshAngular::MeshAngular(pugi::xml_node node) : UnitSphereDistribution {node}
   check_element_types();
 
   size_t n_bins = this->n_sources();
-  std::vector<double> strengths(n_bins, 1.0);
+
+  // Default to strengths proportional to element area, i.e., an isotropic
+  // distribution
+  vector<double> strengths(n_bins);
+  for (int i = 0; i < n_bins; ++i) {
+    strengths[i] = this->mesh()->volume(i);
+  }
 
   // Create cdfs for sampling for an element over a mesh
   if (check_for_node(node, "strengths")) {

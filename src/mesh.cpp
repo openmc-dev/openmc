@@ -2734,7 +2734,7 @@ int UnitSpherePointset::get_bin(Direction u) const
 const std::string UnitSphereTriangularMesh::mesh_type = "angular_triangular";
 
 UnitSphereTriangularMesh::UnitSphereTriangularMesh(vector<double> vertices)
-  : vertices_(std::move(vertices))
+  : AngularMesh(), vertices_(std::move(vertices))
 {
   if (vertices_.size() % 9 != 0) {
     fatal_error(fmt::format("Vertex array for triangular unit sphere mesh {} "
@@ -2869,13 +2869,18 @@ Direction UnitSphereTriangularMesh::sample_element(
 
   c_orth_a /= c_orth_a.norm();
 
-  Direction n_BA = b.cross(a);
-  n_BA /= n_BA.norm();
+  // Interior angle alpha at vertex A, between the planes containing edges AB
+  // and AC. Arvo's thesis (algorithm DefineTriangle, p. 125) computes it from 
+  // B x A, which yields pi - alpha and makes the samples nonuniform (or fall 
+  // outside the triangle when alpha is obtuse). The SIGGRAPH '95 paper cited
+  // in the OpenMC docs doesn't reference this step.
+  Direction n_AB = a.cross(b);
+  n_AB /= n_AB.norm();
 
   Direction n_AC = a.cross(c);
   n_AC /= n_AC.norm();
 
-  double cos_a = n_BA.dot(n_AC);
+  double cos_a = n_AB.dot(n_AC);
   cos_a = std::clamp(cos_a, -1.0, 1.0);
 
   double alpha = std::acos(cos_a);

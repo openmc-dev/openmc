@@ -381,6 +381,7 @@ class MeshAngular(UnitSphere):
 
     """
     def __init__(self, mesh, strengths=None, bias: Sequence[float] | None = None):
+        super().__init__()
         self.mesh = mesh
         self.strengths = strengths
         self.bias = bias

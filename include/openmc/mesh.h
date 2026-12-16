@@ -1019,7 +1019,7 @@ public:
   //! particle encounters during transport.
   int get_bin(Direction u) const override
   {
-    fatal_error("get_bin() is not supported for UnitSpereTriangularMesh");
+    fatal_error("get_bin() is not supported for UnitSphereTriangularMesh");
   }
 
   int n_bins() const override { return static_cast<int>(vertices_.size() / 9); }

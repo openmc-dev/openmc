@@ -3870,25 +3870,27 @@ class SphericalTriangle:
             vertices, 
             area=None
         ):
-        self._vertices = vertices
+        self.vertices = vertices
 
         if area is None:
-            a, b, c = self.vertices
-            num = np.dot(a, np.cross(b, c))
-            denom = 1 + np.dot(a, b) + np.dot(b, c) + np.dot(c, a)
-            area = 2 * np.arctan2(num, denom)
+            area = _spherical_triangle_area(*self.vertices)
+            if area <= 0.0:
+                raise ValueError(
+                    "SphericalTriangle vertices must be ordered "
+                    "counterclockwise as viewed from outside the unit sphere, "
+                    "i.e., such that a . (b x c) > 0.")
 
-        self._area = area
-    
+        self.area = area
+
     @property
     def vertices(self):
         return self._vertices
 
     @vertices.setter
     def vertices(self, pointset):
-        cv.check_type("angular mesh vertices", pointset, Iterable, Real)
-        pointset = np.asarray(pointset)
-        if pointset.shape != (3,3):
+        cv.check_type("angular mesh vertices", pointset, Iterable)
+        pointset = np.asarray(pointset, dtype=float)
+        if pointset.shape != (3, 3):
             raise ValueError(
                 "Vertex array for SphericalTriangle must have shape (3,3).")
         self._vertices = pointset
@@ -3999,8 +4001,10 @@ class UnitSphereTriangularMesh(AngularMesh):
         """Sample a direction uniformly from within a given SphericalTriangle 
         in the mesh.
 
-        Uses the sampling algorithm of Arvo, James, “Analytic Methods for 
-        Simulated Light Transport.” PhD Thesis, Yale University, December 1995.
+        Uses the sampling algorithm of J. Arvo, "Stratified Sampling of
+        Spherical Triangles," Proceedings of the 22nd Annual Conference on
+        Computer Graphics and Interactive Techniques (SIGGRAPH '95),
+        pp. 437-438 (1995).
 
         Parameters
         ----------
@@ -4029,12 +4033,18 @@ class UnitSphereTriangularMesh(AngularMesh):
         c_orth_a = C - np.dot(C, A)*A
         c_orth_a /= np.linalg.norm(c_orth_a) # used later
         
-        n_BA = np.cross(B,A)
-        n_BA /= np.linalg.norm(n_BA)
+        # alpha is the interior angle at vertex A. Arvo's thesis
+        # ("Analytic Methods for Simulated Light Transport," Yale, 1995,
+        # algorithm DefineTriangle, p. 125) computes it from B x A, which 
+        # yields pi - alpha and makes the samples nonuniform (or fall outside 
+        # the triangle when alpha > 90 degrees). The SIGGRAPH '95 paper does 
+        # not reference this step.
+        n_AB = np.cross(A, B)
+        n_AB /= np.linalg.norm(n_AB)
         n_AC = np.cross(A, C)
         n_AC /= np.linalg.norm(n_AC)
 
-        cos_a = np.clip(np.dot(n_BA, n_AC), -1.0, 1.0) # used later
+        cos_a = np.clip(np.dot(n_AB, n_AC), -1.0, 1.0) # used later
         alpha = np.acos(cos_a) # used later
         sin_a = np.sin(alpha) # used later
 
@@ -4070,7 +4080,9 @@ class UnitSphereTriangularMesh(AngularMesh):
         # error-check: make sure P is a unit vector
         mag_p = np.linalg.norm(P)
         if np.abs(mag_p - 1.0) > 1e-14:
-            print(f"P (magnitude {mag_p}) was not a unit vector!")
+            warnings.warn(
+                f"Sampled direction was not a unit vector (magnitude {mag_p}) "
+                "and has been renormalized.")
             P /= mag_p
         
         return P

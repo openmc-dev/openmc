@@ -17,6 +17,14 @@ extern int rank;
 extern int n_procs;
 extern bool master;
 
+//! Whether a condition holds on any process (collective under MPI)
+//
+//! Every process must call this together, so that a decision that leads to
+//! a collective operation is the same on all of them.
+//! \param value The condition on this process
+//! \return Whether the condition holds on at least one process
+bool any_process(bool value);
+
 #ifdef OPENMC_MPI
 extern MPI_Datatype source_site;
 extern MPI_Datatype collision_track_site;

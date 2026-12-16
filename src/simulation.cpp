@@ -591,7 +591,9 @@ void finalize_batch()
   if (settings::surf_source_write &&
       simulation::ssw_current_file <= settings::ssw_max_files) {
     bool last_batch = (simulation::current_batch == settings::n_batches);
-    if (simulation::surf_source_bank.full() || last_batch) {
+    // The write below is collective, so every process must take the same
+    // decision even though each one's bank fills at a different time
+    if (mpi::any_process(simulation::surf_source_bank.full()) || last_batch) {
       // Determine appropriate filename
       auto filename = fmt::format("{}surface_source.{}", settings::path_output,
         simulation::current_batch);

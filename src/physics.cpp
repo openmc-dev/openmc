@@ -423,11 +423,11 @@ void sample_photon_reaction(Particle& p)
           }
         }
 
+        // The Sauter distribution gives the cosine of the angle relative to
+        // the incident photon direction, so rotate about it rather than
+        // about a fixed lab-frame axis
         double phi = uniform_distribution(0., 2.0 * PI, p.current_seed());
-        Direction u;
-        u.x = mu;
-        u.y = std::sqrt(1.0 - mu * mu) * std::cos(phi);
-        u.z = std::sqrt(1.0 - mu * mu) * std::sin(phi);
+        Direction u = rotate_angle(p.u(), mu, &phi, p.current_seed());
 
         // Process secondary electron at the photon collision site.
         process_charged_secondary(p, u, E_electron, ParticleType::electron());

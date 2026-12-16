@@ -18,9 +18,13 @@ void setup_cad_geometry()
 
   std::shared_ptr<xdg::XDG> xdg_ptr = xdg::XDG::create(mesh_lib);
 
+  xdg_ptr->mesh_manager()->load_file(filename);
+  xdg_ptr->mesh_manager()->init();
+  xdg_ptr->mesh_manager()->parse_metadata();
+
   // Create new XDG universe
   openmc::model::universes.push_back(
-    std::make_unique<openmc::XDGUniverse>(xdg_ptr, filename));
+    std::make_unique<openmc::XDGUniverse>(xdg_ptr));
   model::universe_map[model::universes.back()->id_] =
     model::universes.size() - 1;
 

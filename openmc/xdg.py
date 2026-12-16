@@ -330,3 +330,25 @@ class XDGUniverse(openmc.UniverseBase):
         clone.library = self.library
         clone.type = self.type
         return clone
+
+    def add_cell(self, cell):
+        """Add a cell to the universe.
+
+        Parameters
+        ----------
+        cell : openmc.XDGCell
+            Cell to add
+
+        """
+        raise NotImplementedError("Add cell is not implemented for XDG")
+
+    def remove_cell(self, cell):
+        """Remove a cell from the universe.
+
+        Parameters
+        ----------
+        cell : openmc.Cell
+            Cell to remove
+
+        """
+        raise NotImplementedError("Remove cell is not implemented for XDG")

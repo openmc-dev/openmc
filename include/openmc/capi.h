@@ -414,9 +414,9 @@ int openmc_properties_import(const char* filename);
 //! Get whether an optional build feature is enabled.
 //!
 //! Supported feature names are ``dagmc``, ``xdg``, ``libmesh``, ``strict_fp``,
-//! and ``uwuw``. To check for support of specific mesh libraries enabled for XDG,
-//! use the feature name ``xdg-<library>``, where ``<library>`` is the name of
-//! the specific mesh library.
+//! and ``uwuw``. To check for support of specific mesh libraries enabled for
+//! XDG, use the feature name ``xdg-<library>``, where ``<library>`` is the name
+//! of the specific mesh library.
 //! \param feature Name of the feature to query
 //! \param enabled Whether the feature is enabled
 //! \return Error code

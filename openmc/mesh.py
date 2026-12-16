@@ -4411,8 +4411,7 @@ def triangulate_unit_sphere_mesh(mesh, data=None, broadcast_data=None, method='d
         perp = np.cross(pole, ref)
 
         angles = np.empty(n)
-        coords_2d = np.empty((n, 2)) # vertex coordinates for Delaunay
-                                     # and ear-clipping
+        coords_2d = np.empty((n, 2)) # vertex coordinates for ear-clipping
         for i in range(n):
             v = verts[i] - np.dot(pole, verts[i]) * pole
             v_norm = np.linalg.norm(v)
@@ -4462,7 +4461,11 @@ def triangulate_unit_sphere_mesh(mesh, data=None, broadcast_data=None, method='d
                     new_broadcast_data.append(broadcast_data[pole_index])
         else:
             if method == 'delaunay':
-                triangles = _delaunay_triangulate_convex_2d(coords_2d)
+                # Use stereographic projection about the pole to get 
+                # coordinates for edge flipping
+                stereo_2d = (np.column_stack((verts @ ref, verts @ perp))
+                             / (1.0 + verts @ pole)[:, None])
+                triangles = _delaunay_triangulate_convex_2d(stereo_2d)
             elif method == 'ear clipping':
                 triangles = _ear_clip_2d(coords_2d)
             else:

@@ -599,6 +599,7 @@ void RandomRaySimulation::output_simulation_results()
   int64_t total_n_source_regions = domain_->n_source_regions();
   int64_t total_n_external_source_regions = domain_->n_external_source_regions_;
   double max_load_imbalance = 0.0;
+  DemotionStats total_demotion_stats = domain_->final_demotion_stats_;
 
 #ifdef OPENMC_MPI
   if (mpi::n_procs > 1) {
@@ -650,6 +651,19 @@ void RandomRaySimulation::output_simulation_results()
       max_load_imbalance = (max_load_measured - mpi::decomp_map.target_load_) /
                            mpi::decomp_map.target_load_;
     }
+
+    // Exchange final demotion stats
+    if (domain_->final_stats_valid_) {
+      constexpr int n = sizeof(DemotionStats) / sizeof(int64_t);
+
+      if (mpi::master) {
+        MPI_Reduce(MPI_IN_PLACE, &total_demotion_stats, n, MPI_INT64_T, MPI_SUM,
+          0, mpi::intracomm);
+      } else {
+        MPI_Reduce(&total_demotion_stats, nullptr, n, MPI_INT64_T, MPI_SUM, 0,
+          mpi::intracomm);
+      }
+    }
   }
 #endif
 
@@ -658,7 +672,7 @@ void RandomRaySimulation::output_simulation_results()
     print_results_random_ray(total_geometric_intersections_,
       avg_miss_rate_ / settings::n_batches, negroups_, total_n_source_regions,
       total_n_external_source_regions, avg_num_communication_rounds_,
-      max_load_imbalance);
+      max_load_imbalance, total_demotion_stats);
   }
 
   if (model::plots.size() > 0) {
@@ -730,7 +744,8 @@ void RandomRaySimulation::instability_check(
 void RandomRaySimulation::print_results_random_ray(
   uint64_t total_geometric_intersections, double avg_miss_rate, int negroups,
   int64_t n_source_regions, int64_t n_external_source_regions,
-  uint64_t avg_num_communication_rounds, double max_load_imbalance) const
+  uint64_t avg_num_communication_rounds, double max_load_imbalance,
+  const DemotionStats& total_demotion_stats) const
 {
   using namespace simulation;
 
@@ -813,13 +828,13 @@ void RandomRaySimulation::print_results_random_ray(
     }
     fmt::print(" Volume Estimator Type             = {}\n", estimator);
     if (domain_->final_stats_valid_) {
-      double inv = 100.0 / domain_->n_source_regions();
+      double inv = 100.0 / n_source_regions;
       // Single summary at default verbosity: every source region that
       // received the naive volume treatment in the final batch, for any
       // reason (the demote-only decisions made from the accumulated flux
       // plus that batch's per-iteration demotions).
       fmt::print(" Number of Naive Demotions         = {} SRs ({:.4f}%)\n",
-        domain_->n_final_naive_, domain_->n_final_naive_ * inv);
+        total_demotion_stats.n_naive, total_demotion_stats.n_naive * inv);
       // The per-cause diagnostic breakdown is developer-facing, so it is
       // printed at verbosity 8, above the default (7) but below the
       // per-particle output (9).
@@ -830,13 +845,13 @@ void RandomRaySimulation::print_results_random_ray(
       // for the final batch.
       if (settings::verbosity >= 8) {
         fmt::print("   Strong source (accumulated)     = {} SRs ({:.4f}%)\n",
-          domain_->n_final_latch_, domain_->n_final_latch_ * inv);
+          total_demotion_stats.n_latch, total_demotion_stats.n_latch * inv);
         fmt::print("   Strong source (per batch)       = {} SRs ({:.4f}%)\n",
-          domain_->n_final_strong_, domain_->n_final_strong_ * inv);
+          total_demotion_stats.n_strong, total_demotion_stats.n_strong * inv);
         fmt::print("   Negative flux (accumulated)     = {} SRs ({:.4f}%)\n",
-          domain_->n_final_sign_, domain_->n_final_sign_ * inv);
+          total_demotion_stats.n_sign, total_demotion_stats.n_sign * inv);
         fmt::print("   Hit-starved (per batch)         = {} SRs ({:.4f}%)\n",
-          domain_->n_final_small_, domain_->n_final_small_ * inv);
+          total_demotion_stats.n_small, total_demotion_stats.n_small * inv);
         // The strict adaptive estimator's per-batch non-negativity
         // enforcement, reported for the final batch. These overlap the
         // partition above rather than extending it: a rescued or floored
@@ -844,11 +859,14 @@ void RandomRaySimulation::print_results_random_ray(
         if (FlatSourceDomain::resolved_volume_estimator_ ==
             RandomRayVolumeEstimator::STRICT_ADAPTIVE) {
           fmt::print("   Chronic negative (per batch)    = {} SRs ({:.4f}%)\n",
-            domain_->n_final_chronic_, domain_->n_final_chronic_ * inv);
+            total_demotion_stats.n_chronic,
+            total_demotion_stats.n_chronic * inv);
           fmt::print("   Rescued (batch volume)          = {} SRs ({:.4f}%)\n",
-            domain_->n_final_rescued_, domain_->n_final_rescued_ * inv);
+            total_demotion_stats.n_rescued,
+            total_demotion_stats.n_rescued * inv);
           fmt::print("   Floored (previous flux)         = {} SRs ({:.4f}%)\n",
-            domain_->n_final_floored_, domain_->n_final_floored_ * inv);
+            total_demotion_stats.n_floored,
+            total_demotion_stats.n_floored * inv);
         }
       }
     }

@@ -195,7 +195,16 @@ void XDGUniverse::init_geometry()
 
     to_lower(mat_str);
 
-    assign_material(mat_str, c);
+    int32_t mat_idx = match_material(mat_str);
+    if (mat_idx == MATERIAL_INVALID) {
+      fatal_error(fmt::format("Material with name/ID '{}' not found for volume (cell) {}", mat_str, c->id_));
+    }
+
+    if (mat_idx != MATERIAL_VOID) {
+      c->material_.push_back(model::materials[mat_idx]->id());
+    } else {
+      c->material_.push_back(MATERIAL_VOID);
+    }
 
     // ----Temperatures-----
 
@@ -418,70 +427,6 @@ void XDGUniverse::next_cell(Particle& p) const
   p.density_mult() = cell->density_mult(p.cell_instance());
 }
 
-void XDGUniverse::assign_material(
-  std::string& mat_string, std::unique_ptr<XDGCell>& c) const
-{
-  // material void checks
-  if (mat_string == "void" || mat_string == "vacuum" ||
-      mat_string == "graveyard") {
-    c->material_.push_back(MATERIAL_VOID);
-    return;
-  }
-
-  bool mat_found_by_name = false;
-  // attempt to find a material with a matching name
-  to_lower(mat_string);
-  for (const auto& m : model::materials) {
-    std::string m_name = m->name();
-    to_lower(m_name);
-    if (mat_string == m_name) {
-      // assign the material with that name
-      if (!mat_found_by_name) {
-        mat_found_by_name = true;
-        c->material_.push_back(m->id_);
-        // report error if more than one material is found
-      } else {
-        fatal_error(fmt::format(
-          "More than one material found with name '{}'. Please ensure "
-          "materials "
-          "have unique names if using this property to assign materials.",
-          mat_string));
-      }
-    }
-  }
-
-  // if no material was set using a name, assign by id
-  if (!mat_found_by_name) {
-    bool found_by_id = true;
-    try {
-      auto id = std::stoi(mat_string);
-      if (model::material_map.find(id) == model::material_map.end())
-        found_by_id = false;
-      c->material_.emplace_back(id);
-    } catch (const std::invalid_argument&) {
-      found_by_id = false;
-    }
-
-    // report failure for failed int conversion or missing material
-    if (!found_by_id && !mat_found_by_name)
-      fatal_error(
-        fmt::format("Material with name/ID '{}' not found for volume (cell) {}",
-          mat_string, c->id_));
-  }
-
-  if (settings::verbosity >= 10) {
-    const auto& m = model::materials[model::material_map.at(c->material_[0])];
-    std::stringstream msg;
-    msg << "XDG material " << mat_string << " was assigned";
-    if (mat_found_by_name) {
-      msg << " using material name: " << m->name_;
-    } else {
-      msg << " using material id: " << m->id_;
-    }
-    write_message(msg.str(), 10);
-  }
-}
-
 //==============================================================================
 // XDG Cell implementation
 //==============================================================================
@@ -672,34 +617,34 @@ XDGMeshUniverse::XDGMeshUniverse(pugi::xml_node node)
   mesh()->prepare_for_point_location();
 }
 
-int32_t XDGMeshUniverse::match_material(const std::string& material_name) const
+int32_t XDGUniverseBase::match_material(const std::string& material_label) const
 {
-  int32_t mat_idx {MATERIAL_INVALID};
-  if (material_name == "void" || material_name == "vacuum" ||
-      material_name == "graveyard") {
+  if (material_label == "void" || material_label == "vacuum" ||
+      material_label == "graveyard") {
     return MATERIAL_VOID;
   }
 
   // attempt to assign material by name
-  mat_idx = get_material_by_name(material_name);
+  int32_t mat_idx = get_material_idx_by_name(material_label);
   if (mat_idx != MATERIAL_INVALID) {
     write_message(
-      fmt::format("Assigning material {} by name", material_name), 10);
+      fmt::format("Assigning material {} by name", material_label), 10);
     return mat_idx;
   }
 
   // attempt to assign material by ID, treating the string as an integer
   try {
-    int32_t mat_id = std::stoi(material_name);
-    if (model::material_map.find(mat_id) != model::material_map.end()) {
-      return model::material_map.at(mat_id);
+    int32_t mat_idx = std::stoi(material_label);
+    if (model::material_map.find(mat_idx) != model::material_map.end()) {
+      write_message(fmt::format("Assigning material {} by ID", mat_idx), 10);
+      return model::material_map.at(mat_idx);
     }
   } catch (const std::invalid_argument&) {
     // continue to next step
+  } catch (const std::out_of_range&) {
+    // continue to next step
   }
 
-  fatal_error(
-    fmt::format("Material with name/ID '{}' not found", material_name));
   return MATERIAL_INVALID;
 }
 
@@ -718,7 +663,13 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
     const auto& material = xdg_ptr()->mesh_manager()->get_volume_property(
       volume, xdg::PropertyType::MATERIAL);
     std::string mat_str = material.value;
+
     int32_t mat_idx = match_material(to_lower(mat_str));
+
+    if (mat_idx == MATERIAL_INVALID) {
+      fatal_error(
+        fmt::format("Material assignment for mesh block {} with name/ID '{}' not found", volume, mat_str));
+    }
 
     // go over all elements in the volume and assign the material to the element
     for (const auto& element :
@@ -734,7 +685,7 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
       c->universe_ = id_;
       c->fill_ = C_NONE;
       if (mat_idx != MATERIAL_VOID) {
-        c->material_.push_back(model::materials[mat_idx]->id_);
+        c->material_.push_back(model::materials[mat_idx]->id());
       } else {
         c->material_.push_back(MATERIAL_VOID);
       }
@@ -747,13 +698,17 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
 
   // create a cell for the exterior of the mesh
   if (check_for_node(node, "background_material")) {
-    // get id of outer material
-    outer_material_ =
-      match_material(get_node_value(node, "background_material"));
-    if (outer_material_ == MATERIAL_INVALID) {
-      outer_material_ = MATERIAL_VOID;
+    // get ID of outer material, set to VOID by default
+    int32_t outer_material_idx = match_material(get_node_value(node, "background_material"));
+    if (outer_material_idx == MATERIAL_INVALID) {
+      fatal_error(
+        fmt::format("Background material '{}' not found", get_node_value(node, "background_material")));
+    }
+    if (outer_material_idx != MATERIAL_VOID) {
+      outer_material_ = outer_material_idx;
     }
   }
+
   // create a cell for the exterior of the mesh
   model::cells.push_back(std::make_unique<XDGElementCell>(mesh_idx(), C_NONE));
   auto& c = model::cells.back();

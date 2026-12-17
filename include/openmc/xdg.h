@@ -225,7 +225,10 @@ public:
     return dynamic_cast<const XDGMesh*>(mesh());
   }
 
+  int32_t match_material(const std::string& material_label) const;
+
 private:
+  // Data members
   int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
 };
 
@@ -267,12 +270,6 @@ public:
   //! Returns the index to the implicit complement's index in OpenMC for this
   //! XDG universe
   int32_t implicit_complement_idx() const;
-
-  //! Assign a material to a cell based
-  //! \param[in] mat_string The XDG material assignment string
-  //! \param[in] c The OpenMC cell to which the material is assigned
-  void assign_material(
-    std::string& mat_string, std::unique_ptr<XDGCell>& c) const;
 
   //! Return the index into the model cells vector for a given XDG volume
   //! handle in the universe
@@ -337,9 +334,6 @@ public:
   // contains mesh-generic code
   void create_cells(pugi::xml_node node);
 
-  // match a material name to an OpenMC material index
-  int32_t match_material(const std::string& material_name) const;
-
   // transport methods
   virtual bool find_cell(openmc::GeometryState& p) const override;
 
@@ -358,6 +352,7 @@ public:
 protected:
   std::string name_;
   std::unordered_map<xdg::MeshID, std::vector<int32_t>> element_material_map_;
+  //! Index for material assigned to the exterior of the mesh
   int32_t outer_material_ {MATERIAL_VOID};
 };
 

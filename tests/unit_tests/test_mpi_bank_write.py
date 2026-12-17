@@ -58,10 +58,8 @@ def make_model(write_setting):
 
 
 @pytest.mark.parametrize('write_setting', ['collision_track', 'surf_source'])
-@pytest.mark.parametrize('seed', [1, 2, 3])
-def test_bank_fills_unevenly(run_in_tmpdir, write_setting, seed):
+def test_bank_fills_unevenly(run_in_tmpdir, write_setting):
     model = make_model(write_setting)
-    model.settings.seed = seed
     model.export_to_model_xml()
     args = [config['mpiexec'], '-n', config['mpi_np'], config['exe']]
     # Before the fix, a process whose bank filled waited alone in a

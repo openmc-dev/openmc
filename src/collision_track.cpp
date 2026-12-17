@@ -157,8 +157,7 @@ void collision_track_flush_bank()
   if (simulation::ct_current_file > cfg.max_files)
     return;
 
-  // The write below is collective, so every process must take the same
-  // decision even though each one's bank fills at a different time
+  // The write is collective, so all processes must make the same decision
   bool last_batch = (simulation::current_batch == settings::n_batches);
   if (!mpi::any_process(simulation::collision_track_bank.full()) && !last_batch)
     return;

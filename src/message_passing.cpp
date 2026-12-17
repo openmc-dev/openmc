@@ -25,12 +25,7 @@ extern "C" bool openmc_master()
 bool any_process(bool value)
 {
 #ifdef OPENMC_MPI
-  if (n_procs > 1) {
-    int local = value ? 1 : 0;
-    int global = 0;
-    MPI_Allreduce(&local, &global, 1, MPI_INT, MPI_LOR, intracomm);
-    return global != 0;
-  }
+  MPI_Allreduce(MPI_IN_PLACE, &value, 1, MPI_C_BOOL, MPI_LOR, intracomm);
 #endif
   return value;
 }

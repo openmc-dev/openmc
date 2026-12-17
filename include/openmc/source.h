@@ -324,7 +324,7 @@ private:
   double sample_poloidal_angle(double r_norm, uint64_t* seed) const;
 
   //! Compute the k-th mixture weight w_k(r) * I_hat_k for poloidal sampling
-  //! \param k Basis function index (0-5)
+  //! \param k Basis function index (0-3)
   //! \param r Normalized minor radius r/a
   //! \return Mixture weight for component k
   double mixture_weight(int k, double r) const;
@@ -387,15 +387,16 @@ private:
   // Using the factorization f(r_tilde, alpha) = R_tilde x J_tilde where:
   //   R_tilde = b0*(1-r)^2 + 2*b1*r*(1-r) + b2*r^2  (Bernstein quadratic)
   //   J_tilde = b3*(1-r) + b4*r                      (Bernstein linear)
-  // The product gives 6 non-negative basis functions g_k(alpha) with
-  // weights w_k(r_tilde) that are products of Bernstein polynomials.
+  // The product is a cubic in r_tilde; collecting its terms by cubic
+  // Bernstein polynomial gives 4 non-negative basis functions g_k(alpha)
+  // with weights w_k(r_tilde) = C(3,k) * r^k * (1-r)^(3-k).
   // Distributions are tabulated on [0, pi] exploiting up-down symmetry.
-  static constexpr int N_POLOIDAL_BASIS = 6; //!< Number of basis functions
+  static constexpr int N_POLOIDAL_BASIS = 4; //!< Number of basis functions
   int n_alpha_; //!< Number of poloidal angle grid points
   array<unique_ptr<Tabular>, N_POLOIDAL_BASIS>
     poloidal_dists_; //!< Distributions for each basis function g_k(alpha)
   array<double, N_POLOIDAL_BASIS>
-    poloidal_integrals_; //!< Integrals of g_k(alpha) over [0, pi]
+    poloidal_integrals_; //!< Normalized integrals I_hat_k of g_k(alpha)
 };
 
 //==============================================================================

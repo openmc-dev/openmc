@@ -11,8 +11,11 @@ import pytest
 def skip_if_lib_disabled(request):
     if 'interface' in request.fixturenames:
         interface_value = request.getfixturevalue('interface')
+        # if the interface value is only "xdg" the assumption is that MOAB is being used
+        if interface_value == 'xdg':
+            interface_value += '-moab'
         if not openmc.lib.feature_enabled(interface_value):
-            pytest.skip(f"{interface_value} library is not enabled")
+            pytest.skip(f"{interface_value} interface is not enabled")
 
 
 @pytest.fixture()

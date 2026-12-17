@@ -802,8 +802,12 @@ void XDGMeshUniverse::next_cell(Particle& p) const
   const auto& cell = model::cells.at(next_cell_idx);
   // TODO: Support multiple cell instances
   p.cell_instance() = 0;
+  if (cell->distribcell_index_ >=0)
+    p.cell_instance() = cell_instance_at_level(p, p.n_coord() -1);
+
   p.material() = cell->material(p.cell_instance());
   p.sqrtkT() = cell->sqrtkT(p.cell_instance());
+  p.density_mult() = cell->density_mult(p.cell_instance());
 }
 
 //==============================================================================

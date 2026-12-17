@@ -87,7 +87,7 @@ public:
 
   //! Apply the current cell/field temperature
   void update_temperature();
-  
+
   //! Compute the distance to the next collision with hybrid delta tracking.
   //! If the particle is flagged to be running with delta tracking, the
   //! distance to next collision is sampled with the majorant. Otherwise,

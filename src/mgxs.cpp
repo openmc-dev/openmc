@@ -82,6 +82,13 @@ void Mgxs::metadata_from_hdf5(hid_t xs_id, const vector<double>& temperature,
   delete[] dset_names;
   std::sort(temps_available.begin(), temps_available.end());
 
+  // Set the global upper and lower interpolation bounds to avoid errors
+  // involving C-API functions.
+  data::temperature_min =
+    std::min(data::temperature_min, temps_available.front());
+  data::temperature_max =
+    std::max(data::temperature_max, temps_available.back());
+
   // If only one temperature is available, lets just use nearest temperature
   // interpolation
   if ((num_temps == 1) &&
@@ -90,24 +97,6 @@ void Mgxs::metadata_from_hdf5(hid_t xs_id, const vector<double>& temperature,
             "at one temperature.  Reverting to the nearest temperature " +
             "method.");
     settings::temperature_method = TemperatureMethod::NEAREST;
-  }
-
-  // If a temperature range was given (indicated by its upper bound being
-  // positive), load every available temperature that brackets the range,
-  // irrespective of which temperatures appear in the model, as is done for
-  // continuous-energy data
-  if (!temperature.empty() && settings::temperature_range[1] > 0.0) {
-    auto T_min_it = std::upper_bound(temps_available.begin(),
-      temps_available.end(), settings::temperature_range[0]);
-    if (T_min_it != temps_available.begin())
-      --T_min_it;
-    auto T_max_it = std::lower_bound(temps_available.begin(),
-      temps_available.end(), settings::temperature_range[1]);
-    if (T_max_it != temps_available.end())
-      ++T_max_it;
-    for (auto it = T_min_it; it != T_max_it; ++it) {
-      temps_to_read.push_back(static_cast<int>(*it));
-    }
   }
 
   switch (settings::temperature_method) {
@@ -159,18 +148,6 @@ void Mgxs::metadata_from_hdf5(hid_t xs_id, const vector<double>& temperature,
     }
   }
   std::sort(temps_to_read.begin(), temps_to_read.end());
-  temps_to_read.erase(std::unique(temps_to_read.begin(), temps_to_read.end()),
-    temps_to_read.end());
-
-  // Set the global upper and lower interpolation bounds from the temperatures
-  // that are actually loaded, so that the C API refuses temperatures for which
-  // no data is available
-  if (!temps_to_read.empty()) {
-    data::temperature_min =
-      std::min(data::temperature_min, double(temps_to_read.front()));
-    data::temperature_max =
-      std::max(data::temperature_max, double(temps_to_read.back()));
-  }
 
   // Get the library's temperatures
   int n_temperature = temps_to_read.size();
@@ -372,20 +349,17 @@ Mgxs::Mgxs(const std::string& in_name, const vector<double>& mat_kTs,
             name, std::round(temp_desired / K_BOLTZMANN)));
         }
       } break;
-      case TemperatureMethod::INTERPOLATION: {
-        // Find the pair of loaded temperatures that bound the desired
-        // temperature; values outside the loaded range are clamped to it
-        const auto& kTs_m = micros[m]->kTs;
-        int n_kT = kTs_m.shape(0);
-        if (n_kT < 2)
-          break;
-        int k = std::upper_bound(kTs_m.begin(), kTs_m.end(), temp_desired) -
-                kTs_m.begin() - 1;
-        k = std::max(0, std::min(k, n_kT - 2));
-        micro_t[m] = k;
-        double f = (temp_desired - kTs_m[k]) / (kTs_m[k + 1] - kTs_m[k]);
-        micro_t_interp[m] = std::max(0.0, std::min(f, 1.0));
-      } break;
+      case TemperatureMethod::INTERPOLATION:
+        // Get a list of bounding temperatures for each actual temperature
+        // present in the model
+        for (int k = 0; k < micros[m]->kTs.shape(0) - 1; k++) {
+          if ((micros[m]->kTs[k] <= temp_desired) &&
+              (temp_desired < micros[m]->kTs[k + 1])) {
+            micro_t[m] = k;
+            micro_t_interp[m] = (temp_desired - micros[m]->kTs[k]) /
+                                (micros[m]->kTs[k + 1] - micros[m]->kTs[k]);
+          }
+        }
       } // end switch
     } // end microscopic temperature loop
 
@@ -415,12 +389,10 @@ Mgxs::Mgxs(const std::string& in_name, const vector<double>& mat_kTs,
         interpolant.push_back((1. - micro_t_interp[m]) * atom_densities[m]);
         temp_indices.push_back(micro_t[m]);
         mgxs_to_combine.push_back(micros[m]);
-        // The higher point, if there is one
-        if (micros[m]->kTs.shape(0) > 1) {
-          interpolant.push_back((micro_t_interp[m]) * atom_densities[m]);
-          temp_indices.push_back(micro_t[m] + 1);
-          mgxs_to_combine.push_back(micros[m]);
-        }
+        // The higher point
+        interpolant.push_back((micro_t_interp[m]) * atom_densities[m]);
+        temp_indices.push_back(micro_t[m] + 1);
+        mgxs_to_combine.push_back(micros[m]);
       }
     }
 

@@ -1,6 +1,5 @@
 #include "openmc/mgxs_interface.h"
 
-#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -142,25 +141,6 @@ void MgxsInterface::create_macro_xs()
       vector<Mgxs*> mgxs_ptr;
       for (int i_nuclide : mat->nuclide_) {
         mgxs_ptr.push_back(&nuclides_[i_nuclide]);
-      }
-
-      // If a temperature range was given, also build the material data at
-      // every loaded temperature in that range so that cell temperatures
-      // changed later (e.g., through the C API) find data at or near them
-      if (settings::temperature_range[1] > 0.0) {
-        for (const auto* micro : mgxs_ptr) {
-          for (double kT : micro->kTs_loaded()) {
-            double T = kT / K_BOLTZMANN;
-            if (T >= settings::temperature_range[0] -
-                       settings::temperature_tolerance &&
-                T <= settings::temperature_range[1] +
-                       settings::temperature_tolerance &&
-                !contains(kTs[i], kT)) {
-              kTs[i].push_back(kT);
-            }
-          }
-        }
-        std::sort(kTs[i].begin(), kTs[i].end());
       }
 
       macro_xs_.emplace_back(mat->name_, kTs[i], mgxs_ptr, atom_densities,

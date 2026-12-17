@@ -1,8 +1,7 @@
-"""Temperature interpolation and temperature range handling in MG mode."""
+"""Temperature interpolation in multigroup mode"""
 
 import numpy as np
 import openmc
-import openmc.lib
 import pytest
 
 
@@ -74,56 +73,3 @@ def test_interpolation_between_upper_points(run_in_tmpdir):
         'three.h5', 308.0, {'method': 'interpolation'}, unreachable_T=296.0))
     exact = keff(sphere_model('exact.h5', 308.0, {'method': 'nearest'}))
     assert interpolated == pytest.approx(exact, rel=1e-8)
-
-
-def test_interpolation_at_highest_temperature(run_in_tmpdir):
-    # A temperature equal to the highest loaded one uses that data exactly
-    write_library([293.0, 303.0, 313.0], 'three.h5')
-    write_library([313.0], 'exact.h5')
-    interpolated = keff(sphere_model(
-        'three.h5', 313.0, {'method': 'interpolation'}, unreachable_T=296.0))
-    exact = keff(sphere_model('exact.h5', 313.0, {'method': 'nearest'}))
-    assert interpolated == pytest.approx(exact, rel=1e-8)
-
-
-def test_set_temperature_within_range(run_in_tmpdir):
-    # With a temperature range, a cell temperature changed through the C API
-    # must use data at the new temperature (openmc-dev/openmc#2296)
-    temperatures = [float(T) for T in range(293, 314)]
-    write_library(temperatures, 'lib.h5')
-    temp_settings = {'method': 'interpolation', 'range': (293.0, 313.0)}
-
-    reference = keff(sphere_model('lib.h5', 296.0, temp_settings))
-
-    model = sphere_model('lib.h5', 303.0, temp_settings)
-    model.export_to_model_xml()
-    openmc.lib.init(output=False)
-    try:
-        fuel = model.geometry.get_all_material_cells()
-        cell = openmc.lib.cells[min(fuel)]
-        cell.set_temperature(296.0)
-        openmc.lib.run(output=False)
-        k = openmc.lib.keff()[0]
-    finally:
-        openmc.lib.finalize()
-    assert k == pytest.approx(reference, rel=1e-8)
-
-
-def test_set_temperature_outside_loaded_data(run_in_tmpdir):
-    # Without a range only the temperatures that bound the model's are
-    # loaded, so a temperature outside them must be refused rather than
-    # silently using data at another temperature
-    temperatures = [float(T) for T in range(293, 314)]
-    write_library(temperatures, 'lib.h5')
-    model = sphere_model('lib.h5', 296.0, {'method': 'interpolation'})
-    model.export_to_model_xml()
-    openmc.lib.init(output=False)
-    try:
-        fuel = model.geometry.get_all_material_cells()
-        cell = openmc.lib.cells[min(fuel)]
-        # 296 K and 297 K are loaded; allow for the default 10 K tolerance
-        with pytest.raises(openmc.exceptions.OpenMCError,
-                           match='above maximum temperature'):
-            cell.set_temperature(310.0)
-    finally:
-        openmc.lib.finalize()

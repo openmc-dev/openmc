@@ -118,9 +118,6 @@ public:
   //! @return The number of temperature data points for this MGXS
   inline int n_temperature_points() { return kTs.size(); }
 
-  //! \brief Temperatures (in units of eV) at which data is loaded
-  const tensor::Tensor<double>& kTs_loaded() const { return kTs; }
-
   //! \brief Provides a cross section value given certain parameters
   //!
   //! @param xstype Type of cross section requested, according to the

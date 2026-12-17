@@ -940,7 +940,7 @@ void TokamakSource::precompute_sampling_distributions()
   //   - I_hat_k are the "static" normalized integrals (precomputed constants)
   //   - p_k(alpha) are the normalized basis distributions (precomputed CDFs)
   //
-  // The static weights I_hat_k = I_k / (2*pi*c0) are:
+  // For I_k integrated over [0, pi], the weights I_hat_k = I_k / (pi*c0) are:
   //   I_hat_0 = 1 + eps*Dt
   //   I_hat_1 = 1 + eps*Dt - (1/8)*c1*eps
   //   I_hat_2 = 1 + (1/3)*eps*Dt - (1/4)*c1*eps

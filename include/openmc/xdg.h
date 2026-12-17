@@ -371,7 +371,8 @@ public:
     Position r, Direction u, int32_t on_surface) const override
   {
     int mesh_bin = xdg_mesh()->get_bin(r);
-    if (mesh_bin > 0) mesh_bin = xdg_mesh()->bin_to_mesh_id(mesh_bin);
+    if (mesh_bin > 0)
+      mesh_bin = xdg_mesh()->bin_to_mesh_id(mesh_bin);
     return mesh_bin == element_id();
   };
 

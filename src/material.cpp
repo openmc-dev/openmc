@@ -1340,7 +1340,8 @@ int32_t get_material_idx_by_name(const std::string& mat_name)
     std::string name = model::materials[i]->name();
     if (to_lower(name) == mat_name) {
       if (name_found) {
-        warning(fmt::format("Duplicate material names present for '{}'", mat_name));
+        warning(
+          fmt::format("Duplicate material names present for '{}'", mat_name));
         break;
       }
       name_found = true;

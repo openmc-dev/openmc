@@ -197,7 +197,9 @@ void XDGUniverse::init_geometry()
 
     int32_t mat_idx = match_material(mat_str);
     if (mat_idx == MATERIAL_INVALID) {
-      fatal_error(fmt::format("Material with name/ID '{}' not found for volume (cell) {}", mat_str, c->id_));
+      fatal_error(
+        fmt::format("Material with name/ID '{}' not found for volume (cell) {}",
+          mat_str, c->id_));
     }
 
     if (mat_idx != MATERIAL_VOID) {
@@ -671,8 +673,9 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
     int32_t mat_idx = match_material(to_lower(mat_str));
 
     if (mat_idx == MATERIAL_INVALID) {
-      fatal_error(
-        fmt::format("Material assignment for mesh block {} with name/ID '{}' not found", volume, mat_str));
+      fatal_error(fmt::format(
+        "Material assignment for mesh block {} with name/ID '{}' not found",
+        volume, mat_str));
     }
 
     // go over all elements in the volume and assign the material to the element
@@ -711,10 +714,11 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
   // create a cell for the exterior of the mesh
   if (check_for_node(node, "background_material")) {
     // get ID of outer material, set to VOID by default
-    int32_t outer_material_idx = match_material(get_node_value(node, "background_material"));
+    int32_t outer_material_idx =
+      match_material(get_node_value(node, "background_material"));
     if (outer_material_idx == MATERIAL_INVALID) {
-      fatal_error(
-        fmt::format("Background material '{}' not found", get_node_value(node, "background_material")));
+      fatal_error(fmt::format("Background material '{}' not found",
+        get_node_value(node, "background_material")));
     }
     if (outer_material_idx != MATERIAL_VOID) {
       outer_material_ = outer_material_idx;
@@ -802,8 +806,8 @@ void XDGMeshUniverse::next_cell(Particle& p) const
   const auto& cell = model::cells.at(next_cell_idx);
   // TODO: Support multiple cell instances
   p.cell_instance() = 0;
-  if (cell->distribcell_index_ >=0)
-    p.cell_instance() = cell_instance_at_level(p, p.n_coord() -1);
+  if (cell->distribcell_index_ >= 0)
+    p.cell_instance() = cell_instance_at_level(p, p.n_coord() - 1);
 
   p.material() = cell->material(p.cell_instance());
   p.sqrtkT() = cell->sqrtkT(p.cell_instance());

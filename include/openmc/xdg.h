@@ -376,7 +376,8 @@ public:
     Position r, Direction u, int32_t on_surface) const override
   {
     int mesh_bin = xdg_mesh()->get_bin(r);
-    return xdg_mesh()->bin_to_mesh_id(mesh_bin) == element_id();
+    if (mesh_bin > 0) mesh_bin = xdg_mesh()->bin_to_mesh_id(mesh_bin);
+    return mesh_bin == element_id();
   };
 
   virtual std::pair<double, int32_t> distance(Position r, Direction u,

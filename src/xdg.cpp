@@ -1095,8 +1095,11 @@ NextMeshCell XDGMesh::distance_to_bin_boundary(GeometryState& g) const
 {
   const auto& coord = g.lowest_coord();
   int bin = coord.mesh_cell_index();
-  Position r {g.r().x, g.r().y, g.r().z};
-  Direction u {g.u().x, g.u().y, g.u().z};
+  Position r {g.r_local().x, g.r_local().y, g.r_local().z};
+  Direction u {g.u_local().x, g.u_local().y, g.u_local().z};
+  if (length_multiplier_ > 0.0) {
+    r /= length_multiplier_;
+  }
   // if the bin corresponds to the implicit complement, handle separately
   if (bin == C_NONE) {
     auto ipc = xdg_->mesh_manager()->implicit_complement();
@@ -1111,6 +1114,9 @@ NextMeshCell XDGMesh::distance_to_bin_boundary(GeometryState& g) const
   }
   auto mesh_id = bin_to_mesh_id(bin);
   auto dist = xdg_->next_element(mesh_id, {r.x, r.y, r.z}, {u.x, u.y, u.z});
+  if (length_multiplier_ > 0.0) {
+    dist.first *= length_multiplier_;
+  }
   return {dist.second, {mesh_id_to_bin(dist.first), 0, 0}};
 }
 

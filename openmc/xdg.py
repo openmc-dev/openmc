@@ -52,7 +52,7 @@ class XDGUniverse(openmc.UniverseBase):
     auto_geom_ids : bool
         Whether to assign new cell and surface IDs for a surface-mesh universe.
         Volume-mesh universes always receive new cell IDs.
-    background_material : openmc.Material or None
+    background_material : openmc.Material, int, or None
         Material outside a volume mesh. Initially None, which gives a void
         exterior. This property applies only when :attr:`type` is 'volume_mesh'.
     bounding_box : openmc.BoundingBox
@@ -150,7 +150,7 @@ class XDGUniverse(openmc.UniverseBase):
 
     @background_material.setter
     def background_material(self, val):
-        cv.check_type('XDG background material', val, openmc.Material)
+        cv.check_type('XDG background material', val, (openmc.Material, Integral))
         self._background_material = val
 
     def create_xml_subelement(self, xml_element, memo=None):
@@ -315,7 +315,7 @@ class XDGUniverse(openmc.UniverseBase):
             out.library = library
 
         if background_material := elem.get('background_material'):
-            out.background_material = background_material
+            out.background_material = int(background_material)
 
         return out
 
@@ -324,11 +324,11 @@ class XDGUniverse(openmc.UniverseBase):
         its cells, as they are copied within the clone function. This should
         only to be used within the openmc.UniverseBase.clone() context.
         """
-        clone = openmc.XDGUniverse(name=self.name, filename=self.filename)
+        clone = openmc.XDGUniverse(name=self.name, mesh=self.mesh)
         clone.auto_geom_ids = self.auto_geom_ids
-        clone.auto_mat_ids = self.auto_mat_ids
-        clone.library = self.library
         clone.type = self.type
+        if self.background_material is not None:
+            clone.background_material = self.background_material
         return clone
 
     def add_cell(self, cell):

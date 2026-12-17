@@ -90,3 +90,27 @@ def test_condensation_with_shared_energy_filter():
     # A second condensation must still use the original fine-group data.
     single_group = openmc.mgxs.EnergyGroups([1.0, 1000.0])
     assert np.allclose(total.get_condensed_xs(single_group).get_xs(), 28.0 / 6.0)
+
+
+def test_elastic_matrix_is_supported():
+    """(n,elastic) has a neutron exit channel, so it must allow a matrix."""
+    assert '(n,elastic) matrix' in openmc.mgxs.ARBITRARY_MATRIX_TYPES
+
+    groups = openmc.mgxs.EnergyGroups([1.0, 10.0, 100.0])
+    mgxs = openmc.mgxs.MGXS.get_mgxs(
+        '(n,elastic) matrix', openmc.Material(), 'material', groups)
+    assert isinstance(mgxs, openmc.mgxs.ArbitraryMatrixXS)
+    assert mgxs.rxn_type == '(n,elastic)'
+    assert mgxs.estimator == 'analog'
+
+    # The reaction rate tally needs an outgoing energy filter to form a matrix
+    reaction = mgxs.tallies[mgxs.rxn_type]
+    assert reaction.scores == ['(n,elastic)']
+    assert reaction.find_filter(openmc.EnergyoutFilter) is not None
+
+
+def test_arbitrary_matrix_types_have_neutron_products():
+    """Reactions without a neutron exit channel must not become matrices."""
+    for rxn in ('(n,gamma)', '(n,p)', '(n,a)', '(n,Xp)'):
+        assert rxn in openmc.mgxs.ARBITRARY_VECTOR_TYPES
+        assert f'{rxn} matrix' not in openmc.mgxs.ARBITRARY_MATRIX_TYPES

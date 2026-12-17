@@ -218,8 +218,12 @@ void XDGUniverse::init_geometry()
       double temperature = std::stod(xdg_temperature.value);
       c->sqrtkT_.push_back(std::sqrt(K_BOLTZMANN * temperature));
     } else { // otherwise, set the temperature as usual
-      const auto& mat = model::materials[model::material_map[c->material_[0]]];
-      if (mat->temperature() > 0.0) {
+      const Material* mat = nullptr;
+      if (mat_idx != MATERIAL_VOID) {
+        mat = model::materials[model::material_map[c->material_[0]]].get();
+      }
+      // prefer material temperature
+      if (mat && mat->temperature() > 0.0) {
         c->sqrtkT_.push_back(std::sqrt(K_BOLTZMANN * mat->temperature()));
       } else {
         c->sqrtkT_.push_back(
@@ -436,8 +440,8 @@ std::pair<double, int32_t> XDGCell::distance(
 {
   // if we've changed direction or we're not on a surface,
   // reset the history and update last direction
-  if (u != p->u_last()) {
-    p->u_last() = u;
+  if (p->u() != p->u_last()) {
+    p->u_last() = p->u();
     p->xdg_prev_elements().clear();
   }
   if (on_surface == 0) {
@@ -689,8 +693,16 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
       } else {
         c->material_.push_back(MATERIAL_VOID);
       }
-      c->sqrtkT_.push_back(
-        std::sqrt(K_BOLTZMANN * settings::temperature_default));
+      const Material* mat = nullptr;
+      if (mat_idx != MATERIAL_VOID)
+        mat = model::materials[model::material_map[c->material_[0]]].get();
+      if (mat && mat->temperature() > 0.0) {
+        c->sqrtkT_.push_back(std::sqrt(K_BOLTZMANN * mat->temperature()));
+      } else {
+        c->sqrtkT_.push_back(
+          std::sqrt(K_BOLTZMANN * settings::temperature_default));
+      }
+      // assign to cells
       int32_t element_idx = xdg_mesh()->mesh_id_to_bin(element);
       cells_[element_idx] = model::cell_map[c->id_];
     }

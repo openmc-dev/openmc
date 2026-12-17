@@ -62,6 +62,10 @@ void write_bank_dataset(
 
     for (int i = 0; i < mpi::n_procs; ++i) {
       hsize_t count[] {static_cast<hsize_t>(bank_index[i + 1] - bank_index[i])};
+      // Ranks with no sites send nothing
+      if (count[0] == 0) {
+        continue;
+      }
       hid_t memspace = H5Screate_simple(1, count, nullptr);
 
 #ifdef OPENMC_MPI

@@ -622,19 +622,25 @@ void read_xdg_universes(pugi::xml_node node)
 
 void check_xdg_root_univ()
 {
-  return;
-  //// TODO: Find an alternative method for this check
-  // const auto& ru = model::universes[model::root_universe];
-  // if (ru->geom_type() == GeometryType::XDG) {
-  //   // if the root universe contains XDG geometry, warn the user
-  //   // if it does not contain a graveyard volume
-  //   auto dag_univ = dynamic_cast<XDGUniverse*>(ru.get());
-  //   if (dag_univ && !dag_univ->has_graveyard()) {
-  //     warning(
-  //       "No graveyard volume found in the XDG model. "
-  //       "This may result in lost particles and rapid simulation failure.");
-  //   }
-  // }
+  const auto& root = model::universes[model::root_universe];
+  if (root->geom_type() == GeometryType::XDG_VOLUME_MESH) {
+    fatal_error("An XDG volumetric mesh cannot be the root universe because "
+                "XDG does not yet provide surface boundary conditions for "
+                "volumetric meshes.");
+  }
+
+  if (root->geom_type() == GeometryType::XDG_SURFACE_MESH) {
+    const auto* xdg_univ = static_cast<const XDGUniverse*>(root.get());
+    for (const auto& surf : model::surfaces) {
+      const auto* xdg_surf = dynamic_cast<const XDGSurface*>(surf.get());
+      if (xdg_surf && xdg_surf->mesh_idx() == xdg_univ->mesh_idx() &&
+          surf->bc_) {
+        return;
+      }
+    }
+    fatal_error("No boundary conditions were applied to any surfaces in the "
+                "root XDG universe.");
+  }
 }
 
 // XDG mesh element universe implementation

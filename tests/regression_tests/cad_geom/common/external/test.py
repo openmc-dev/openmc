@@ -139,7 +139,7 @@ class ExternalDAGMCTest(PyAPITestHarness):
         """
         if config['update']:
             # Generate the results file with internal python API
-            openmc.run(openmc_exec=config['exe'], event_based=config['event'])
+            openmc.run(openmc_exec=self.executable, event_based=config['event'])
         elif config['mpi']:
             mpi_args = [config['mpiexec'], '-n', config['mpi_np']]
             # Run main cpp executable with MPI

@@ -217,6 +217,10 @@ void create_fission_sites(Particle& p, int i_nuclide, const Reaction& rx)
     site.particle = ParticleType::neutron();
     site.time = p.time();
     site.wgt = 1. / weight;
+    site.E_parent = p.E_last();
+    site.fission_nuclide = i_nuclide;
+    site.parent_id = p.id();
+    site.progeny_id = p.n_progeny()++;
     site.surf_id = 0;
 
     // Sample delayed group and angle/energy for fission reaction
@@ -1236,6 +1240,8 @@ void sample_secondary_photons(Particle& p, int i_nuclide)
 
     // Sample the outgoing energy and angle
     auto& rx = data::nuclides[i_nuclide]->reactions_[i_rx];
+    p.photon_rx_mt() = rx->mt_;
+
     double E;
     double mu;
     rx->products_[i_product].sample(p.E(), E, mu, p.current_seed());

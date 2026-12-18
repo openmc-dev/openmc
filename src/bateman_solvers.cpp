@@ -4,6 +4,8 @@
 #include "openmc/bateman_solvers.h"
 
 #include <complex>
+#include <limits>
+#include <stdexcept>
 
 #include "openmc/capi.h"
 #include "openmc/error.h"
@@ -278,6 +280,10 @@ vector<double> IPFCramSolver::solve(
   }
 
   int n = A.n();
+  if (n0.size() != static_cast<size_t>(n)) {
+    throw std::invalid_argument {fmt::format(
+      "Initial composition has {} entries, expected {}.", n0.size(), n)};
+  }
   double step_dt = dt / substeps;
 
   // Symbolic factorization: compute L/U sparsity patterns for this matrix.
@@ -352,13 +358,17 @@ extern "C" int openmc_cram_solve(int n, const int* indptr, const int* indices,
     set_errmsg("openmc_cram_solve: null pointer argument");
     return OPENMC_E_INVALID_ARGUMENT;
   }
-  if (n < 0) {
-    set_errmsg(fmt::format("matrix dimension must be non-negative, got {}", n));
+  if (n < 0 || n == std::numeric_limits<int>::max()) {
+    set_errmsg(fmt::format("Invalid matrix dimension {}", n));
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
   try {
     int nnz = indptr[n];
+    if (nnz < 0) {
+      set_errmsg("openmc_cram_solve: negative nonzero count");
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
     CSCMatrix A(n, vector<int>(indptr, indptr + n + 1),
       vector<int>(indices, indices + nnz), vector<double>(data, data + nnz));
     vector<double> n0_vec(n0, n0 + n);

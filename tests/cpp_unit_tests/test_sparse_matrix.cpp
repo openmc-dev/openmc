@@ -2,6 +2,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "openmc/bateman_solvers.h"
+#include "openmc/capi.h"
 #include "openmc/sparse_matrix.h"
 
 using namespace openmc;
@@ -139,6 +141,10 @@ TEST_CASE("CSCMatrix default constructor")
 
 TEST_CASE("CSCPattern rejects malformed inputs")
 {
+  CHECK_THROWS_AS(CSCPattern(-1, {}, {}), std::invalid_argument);
+  CHECK_THROWS_AS(CSCPattern(2, {0, -1, 1}, {0}), std::invalid_argument);
+  CHECK_THROWS_AS(CSCPattern(2, {0, 2, 1}, {0}), std::invalid_argument);
+
   // indptr size mismatch (n=3 requires 4 entries)
   CHECK_THROWS_AS(CSCPattern(3, {0, 1, 2}, {0, 1}), std::invalid_argument);
 
@@ -163,4 +169,20 @@ TEST_CASE("CSCMatrix rejects data/nnz size mismatch")
   // Pattern has 2 nonzeros, only 1 data value supplied
   CHECK_THROWS_AS(
     CSCMatrix(2, {0, 1, 2}, {0, 1}, {1.0}), std::invalid_argument);
+}
+
+TEST_CASE("CRAM rejects incompatible input sizes")
+{
+  CSCMatrix A(2, {0, 0, 0}, {}, {});
+  IPFCramSolver solver;
+  CHECK_THROWS_AS(solver.solve(A, {1.0}, 1.0), std::invalid_argument);
+  CHECK_THROWS_AS(solver.solve(A, {1.0, 0.0, 0.0}, 1.0), std::invalid_argument);
+
+  int indptr[] = {0, -1};
+  int index = 0;
+  double data = 0.0;
+  double result = 1.0;
+  CHECK(openmc_cram_solve(1, indptr, &index, &data, &data, 1.0, 48, 1,
+          &result) == OPENMC_E_INVALID_ARGUMENT);
+  CHECK(result == 1.0);
 }

@@ -4,6 +4,7 @@
 #include "openmc/sparse_matrix.h"
 
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 
 #include <fmt/core.h>
@@ -17,7 +18,10 @@ namespace openmc {
 CSCPattern::CSCPattern(int n, vector<int> indptr, vector<int> indices)
   : n_(n), indptr_(std::move(indptr)), indices_(std::move(indices))
 {
-  if (static_cast<int>(indptr_.size()) != n_ + 1) {
+  if (n_ < 0 || n_ == std::numeric_limits<int>::max()) {
+    throw std::invalid_argument {"CSCPattern: invalid matrix dimension"};
+  }
+  if (indptr_.size() != static_cast<size_t>(n_) + 1) {
     throw std::invalid_argument {fmt::format(
       "CSCPattern: indptr size ({}) != n + 1 ({})", indptr_.size(), n_ + 1)};
   }
@@ -25,7 +29,11 @@ CSCPattern::CSCPattern(int n, vector<int> indptr, vector<int> indices)
     throw std::invalid_argument {
       fmt::format("CSCPattern: indptr[0] ({}) != 0", indptr_[0])};
   }
-  if (indptr_[n_] != static_cast<int>(indices_.size())) {
+  if (!std::is_sorted(indptr_.begin(), indptr_.end())) {
+    throw std::invalid_argument {
+      "CSCPattern: column pointers must be nondecreasing"};
+  }
+  if (static_cast<size_t>(indptr_[n_]) != indices_.size()) {
     throw std::invalid_argument {
       fmt::format("CSCPattern: indptr[n] ({}) != indices size ({})",
         indptr_[n_], indices_.size())};

@@ -26,9 +26,9 @@ struct NumericLUFactorization {
   vector<std::complex<double>> u_diag_inv;
 };
 
-//! Numeric left-looking LU factorization of the CRAM shifted operator
-//! (dt*A - theta*I) without explicitly forming it.
-//! The fixed elimination order requires nonzero, well-conditioned pivots.
+//! Numeric left-looking LU factorization of the CRAM shifted operator (dt*A -
+//! theta*I) without explicitly forming it. The fixed elimination order requires
+//! nonzero, well-conditioned pivots.
 void numeric_factorize_cram(const CSCMatrix& A, double dt,
   std::complex<double> theta, const SymbolicLUFactorization& symbolic,
   NumericLUFactorization& numeric, vector<std::complex<double>>& work);
@@ -66,13 +66,13 @@ public:
 //!   M. Pusa, "Higher-Order Chebyshev Rational Approximation Method and
 //!   Application to Burnup Equations," Nucl. Sci. Eng., 182:3, 297-318 (2016).
 //!
-//! The numeric factorization uses left-looking column LU without
-//! pivoting. Each call to solve() performs a symbolic factorization
-//! to compute L/U sparsity patterns, then reuses those patterns for
-//! all pole solves within that call. The fixed elimination order
-//! allows all 24 (CRAM48) or 8 (CRAM16) linear solves to share one pattern.
-//! The imaginary shift alone does not bound the pivots after elimination.
-//! Small pivots can cause loss of accuracy even for a nonsingular system.
+//! The numeric factorization uses left-looking column LU without pivoting. Each
+//! call to solve() performs a symbolic factorization to compute L/U sparsity
+//! patterns, then reuses those patterns for all pole solves within that call.
+//! The fixed elimination order allows all 24 (CRAM48) or 8 (CRAM16) linear
+//! solves to share one pattern. The imaginary shift alone does not bound the
+//! pivots after elimination. Small pivots can cause loss of accuracy even for a
+//! nonsingular system.
 //==============================================================================
 
 class IPFCramSolver : public BatemanSolver {

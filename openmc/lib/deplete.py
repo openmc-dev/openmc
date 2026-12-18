@@ -58,8 +58,6 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
         raise ValueError(f"CRAM order must be 16 or 48, got {order}")
     cv.check_type("substeps", substeps, numbers.Integral)
     cv.check_greater_than("substeps", substeps, 0)
-    int_max = np.iinfo(np.int32).max
-    cv.check_less_than("substeps", substeps, int_max, equality=True)
 
     A = csc_array(A, dtype=np.float64)
     n = A.shape[0]

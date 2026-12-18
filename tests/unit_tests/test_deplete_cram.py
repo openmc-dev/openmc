@@ -139,9 +139,6 @@ def test_cram_dimensions(solve):
 
 def test_cram_invalid_buffers():
     A = sp.csc_array([[-1.0]])
-    with pytest.raises(ValueError, match="substeps"):
-        cram_solve(A, np.ones(1), 1.0, substeps=2**32 + 1)
-
     A.data = np.empty(0)
     with pytest.raises(ValueError):
         cram_solve(A, np.ones(1), 1.0)

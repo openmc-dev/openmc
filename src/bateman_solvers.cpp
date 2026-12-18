@@ -3,9 +3,7 @@
 
 #include "openmc/bateman_solvers.h"
 
-#include <cmath>
 #include <complex>
-#include <limits>
 #include <stdexcept>
 
 #include "openmc/capi.h"
@@ -30,11 +28,6 @@ inline std::complex<double> fast_crecip(std::complex<double> z)
 {
   double a = z.real();
   double b = z.imag();
-  // Use scaled complex division if the squared magnitude could overflow.
-  static const double limit = std::sqrt(std::numeric_limits<double>::max() / 2);
-  if (std::abs(a) > limit || std::abs(b) > limit) {
-    return 1.0 / z;
-  }
   double denom = a * a + b * b;
   return {a / denom, -b / denom};
 }

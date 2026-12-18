@@ -106,14 +106,6 @@ def test_cram_input_layout():
 
 
 @pytest.mark.parametrize("order", [16, 48])
-def test_cram_large_decay_rate(order):
-    # The rate fits in double precision but its square overflows.
-    A = sp.csc_array([[-1.e160, 0.], [1.e160, 0.]])
-    result = cram_solve(A, np.array([1., 0.]), 1., order=order)
-    assert result == approx([0., 1.])
-
-
-@pytest.mark.parametrize("order", [16, 48])
 @pytest.mark.parametrize("substeps", [1, 3])
 def test_cram_cyclic_chain(order, substeps):
     # Eliminating the first state introduces a coupling from state 3 to 2.

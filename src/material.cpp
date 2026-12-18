@@ -1332,6 +1332,25 @@ double density_effect(const vector<double>& f, const vector<double>& e_b_sq,
   return delta - w_sq * (1.0 - beta_sq);
 }
 
+int32_t get_material_idx_by_name(const std::string& mat_name)
+{
+  int32_t out = MATERIAL_INVALID;
+  bool name_found = false;
+  for (int i = 0; i < model::materials.size(); i++) {
+    std::string name = model::materials[i]->name();
+    if (to_lower(name) == mat_name) {
+      if (name_found) {
+        warning(
+          fmt::format("Duplicate material names present for '{}'", mat_name));
+        break;
+      }
+      name_found = true;
+      out = i;
+    }
+  }
+  return out;
+}
+
 void read_materials_xml()
 {
   write_message("Reading materials XML file...", 5);

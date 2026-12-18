@@ -9,6 +9,7 @@ import lxml.etree as ET
 
 import openmc
 import openmc._xml as xml
+from .mesh import _read_meshes
 from .plots import add_plot_params
 from .checkvalue import check_type, check_less_than, check_greater_than, PathLike
 from .utility_funcs import set_xml_input_path
@@ -173,7 +174,7 @@ class Geometry:
         tree.write(str(p), xml_declaration=True, encoding='utf-8')
 
     @classmethod
-    def from_xml_element(cls, elem, materials=None) -> Geometry:
+    def from_xml_element(cls, elem, materials=None, meshes=None) -> Geometry:
         """Generate geometry from an XML element
 
         Parameters
@@ -183,6 +184,11 @@ class Geometry:
         materials : openmc.Materials or None
             Materials used to assign to cells. If None, an attempt is made to
             generate it from the materials.xml file.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances. Meshes
+            defined in the XML element are added to this dictionary, replacing
+            entries with the same IDs. A dictionary must be supplied when
+            reading XDG universes, even if initially empty.
 
         Returns
         -------
@@ -194,6 +200,10 @@ class Geometry:
         if materials is not None:
             mats.update({str(m.id): m for m in materials})
         mats['void'] = None
+
+        # Update mesh dictionary to include meshes defined in the geometry.xml file
+        if meshes is not None:
+            meshes.update(_read_meshes(elem))
 
         # Helper function for keeping a cache of Universe instances
         universes = {}
@@ -223,6 +233,13 @@ class Geometry:
         for e in elem.findall('dagmc_universe'):
             dag_univ = openmc.DAGMCUniverse.from_xml_element(e, mats)
             universes[dag_univ.id] = dag_univ
+
+        # Add any XDG universes
+        for e in elem.findall('xdg_universe'):
+            if meshes is None:
+                raise ValueError('Meshes must be provided to read XDG universes.')
+            xdg_univ = openmc.XDGUniverse.from_xml_element(e, meshes)
+            universes[xdg_univ.id] = xdg_univ
 
         # Dictionary that maps each universe to a list of cells/lattices that
         # contain it (needed to determine which universe is the elem)
@@ -268,7 +285,8 @@ class Geometry:
     def from_xml(
         cls,
         path: PathLike = 'geometry.xml',
-        materials: PathLike | 'openmc.Materials' | None = 'materials.xml'
+        materials: PathLike | 'openmc.Materials' | None = 'materials.xml',
+        meshes: dict[int, 'openmc.Mesh'] | None = None
     ) -> Geometry:
         """Generate geometry from XML file
 
@@ -279,6 +297,11 @@ class Geometry:
         materials : openmc.Materials or PathLike
             Materials used to assign to cells. If PathLike, an attempt is made
             to generate materials from the provided xml file.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances, used to
+            resolve mesh references in XDG universes. Meshes defined in the
+            geometry XML file are added to this dictionary, replacing entries
+            with the same IDs. If None, a new dictionary is created.
 
         Returns
         -------
@@ -294,12 +317,15 @@ class Geometry:
         if isinstance(materials, (str, os.PathLike)):
             materials = openmc.Materials.from_xml(materials)
 
+        if meshes is None:
+            meshes = {}
+
         with set_xml_input_path(path):
             parser = ET.XMLParser(huge_tree=True)
             tree = ET.parse(path, parser=parser)
             root = tree.getroot()
-
-            return cls.from_xml_element(root, materials)
+            meshes.update(_read_meshes(root))
+            return cls.from_xml_element(root, materials, meshes)
 
     def find(self, point) -> list:
         """Find cells/universes/lattices which contain a given point

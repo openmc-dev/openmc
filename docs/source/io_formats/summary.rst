@@ -52,7 +52,7 @@ The current version of the summary file format is 6.1.
              cell. Only present if fill_type is set to 'lattice'.
            - **region** (*char[]*) -- Region specification for the cell.
            - **geom_type** (*char[]*) -- Type of geometry used to create the cell.
-             Either 'csg' or 'dagmc'.
+             Either 'csg', 'dagmc', or 'xdg'.
 
 **/geometry/surfaces/surface <uid>/**
 
@@ -70,7 +70,7 @@ The current version of the summary file format is 6.1.
            - **albedo** (*double*) -- Boundary albedo as a positive multiplier
              of particle weight. If absent, it is assumed to be 1.0.
            - **geom_type** (*char[]*) -- Type of geometry used to create the cell.
-             Either 'csg' or 'dagmc'.
+             Either 'csg', 'dagmc', or 'xdg'.
 
 
 **/geometry/universes/universe <uid>/**
@@ -79,7 +79,7 @@ The current version of the summary file format is 6.1.
            - **cells** (*int[]*) -- Array of unique IDs of cells that appear in
              the universe.
            - **geom_type** (*char[]*) -- Type of geometry used to create the cell.
-             Either 'csg' or 'dagmc'.
+             Either 'csg', 'dagmc', or 'xdg'.
            - **filename** (*char[]*) -- Name of the DAGMC file representing this universe.
              Only present for DAGMC Universes.
 :Attributes:

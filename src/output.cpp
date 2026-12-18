@@ -41,6 +41,7 @@
 #include "openmc/tallies/tally.h"
 #include "openmc/tallies/tally_scoring.h"
 #include "openmc/timer.h"
+#include "openmc/xdg.h"
 
 namespace openmc {
 
@@ -50,6 +51,9 @@ extern "C" int openmc_get_feature_enabled(const char* feature, bool* enabled)
     set_errmsg("Feature name and output pointer must not be null.");
     return OPENMC_E_INVALID_ARGUMENT;
   }
+
+  // compose string from feature name
+  std::string feature_str(feature);
 
   if (strcmp(feature, "dagmc") == 0) {
 #ifdef OPENMC_DAGMC_ENABLED
@@ -66,6 +70,20 @@ extern "C" int openmc_get_feature_enabled(const char* feature, bool* enabled)
   } else if (strcmp(feature, "xdg") == 0) {
 #ifdef OPENMC_XDG_ENABLED
     *enabled = true;
+#else
+    *enabled = false;
+#endif
+  } else if (strcmp(feature, "xdg-libmesh") == 0) {
+#ifdef OPENMC_XDG_ENABLED
+    *enabled =
+      xdg::XDGConfig::config().mesh_manager_enabled(xdg::MeshLibrary::LIBMESH);
+#else
+    *enabled = false;
+#endif
+  } else if (strcmp(feature, "xdg-moab") == 0) {
+#ifdef OPENMC_XDG_ENABLED
+    *enabled =
+      xdg::XDGConfig::config().mesh_manager_enabled(xdg::MeshLibrary::MOAB);
 #else
     *enabled = false;
 #endif

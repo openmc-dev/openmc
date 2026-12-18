@@ -5,16 +5,33 @@ namespace openmc {
 extern "C" const bool XDG_ENABLED;
 }
 
-#ifdef OPENMC_XDG_ENABLED
-
-#include "xdg/xdg.h"
-
-#include "openmc/mesh.h"
-#include "openmc/position.h"
+// always include the XML interface header
 #include "openmc/xml_interface.h"
 
 namespace openmc {
 
+void read_xdg_universes(pugi::xml_node node);
+
+} // namespace openmc
+
+#ifdef OPENMC_XDG_ENABLED
+
+#include "openmc/cell.h"
+#include "openmc/constants.h"
+#include "openmc/mesh.h"
+#include "openmc/particle.h"
+#include "openmc/position.h"
+#include "openmc/surface.h"
+
+#include "xdg/config.h"
+#include "xdg/xdg.h"
+
+namespace openmc {
+
+struct NextMeshCell {
+  double distance {INFTY};
+  std::array<int, 3> next_ijk;
+};
 class XDGMesh : public UnstructuredMesh {
 
 public:
@@ -23,7 +40,8 @@ public:
   XDGMesh() = default;
   XDGMesh(pugi::xml_node node);
   XDGMesh(hid_t group);
-  XDGMesh(const std::string& filename, double length_multiplier = 1.0);
+  XDGMesh(const std::string& filename, const std::string& library,
+    double length_multiplier = 1.0);
   XDGMesh(
     std::shared_ptr<xdg::XDG> external_xdg, double length_multiplier = 1.0);
 
@@ -107,6 +125,12 @@ public:
   //! \return Volume of the bin
   double volume(int bin) const override;
 
+  //! Get the distance to the nearest boundary for a given position and
+  //! direction \param[in] g GeometryState object containing position and
+  //! direction \return NextMeshCell struct containing distance, face index, and
+  //! next indices
+  NextMeshCell distance_to_bin_boundary(GeometryState& g) const;
+
 private:
   void initialize() override;
 
@@ -118,6 +142,275 @@ private:
   xdg::MeshLibrary mesh_library_ {
     xdg::MeshLibrary::LIBMESH}; //!< Mesh library type
 };
+
+class XDGGeometryObject {
+public:
+  XDGGeometryObject(int32_t mesh_idx, int32_t mesh_id)
+    : mesh_idx_ {mesh_idx}, xdg_id_ {mesh_id}
+  {}
+
+  // Accessor methods
+  int mesh_idx() const { return mesh_idx_; }
+  xdg::MeshID xdg_id() const { return xdg_id_; }
+
+  const XDGMesh* xdg_mesh() const
+  {
+    return dynamic_cast<const XDGMesh*>(model::meshes[mesh_idx_].get());
+  }
+
+  const xdg::XDG* xdg_ptr() const { return xdg_mesh()->xdg_instance().get(); }
+
+private:
+  int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
+  xdg::MeshID xdg_id_;    //!< XDG ID
+};
+
+class XDGSurface : public XDGGeometryObject, public Surface {
+public:
+  XDGSurface(int32_t mesh_idx, xdg::MeshID xdg_id)
+    : XDGGeometryObject(mesh_idx, xdg_id)
+  {}
+
+  GeometryType geom_type() const override
+  {
+    return GeometryType::XDG_SURFACE_MESH;
+  }
+
+  double evaluate(Position r) const override;
+  double distance(Position r, Direction u, bool coincident) const override;
+
+  Direction normal(Position r) const override;
+  Direction reflect(Position r, Direction u, GeometryState* p) const override;
+
+  inline void to_hdf5_inner(hid_t group_id) const override {};
+};
+
+class XDGCell : public XDGGeometryObject, public Cell {
+public:
+  XDGCell(int32_t mesh_idx, xdg::MeshID xdg_id)
+    : XDGGeometryObject(mesh_idx, xdg_id)
+  {
+    // TODO: Allow XDG cells to be filled with other geometry
+    fill_ = C_NONE;
+  }
+
+  GeometryType geom_type() const override
+  {
+    return GeometryType::XDG_SURFACE_MESH;
+  }
+
+  bool contains(Position r, Direction u, int32_t on_surface) const override;
+
+  std::pair<double, int32_t> distance(Position r, Direction u,
+    int32_t on_surface, GeometryState* p) const override;
+
+  BoundingBox bounding_box() const override;
+
+  void to_hdf5_inner(hid_t group_id) const override;
+};
+
+class XDGUniverseBase {
+public:
+  // Accessors and derived properties for XDG universes
+  int32_t mesh_idx() const { return mesh_idx_; }
+
+  int32_t& mesh_idx() { return mesh_idx_; }
+
+  const xdg::XDG* xdg_ptr() const { return xdg_mesh()->xdg_instance().get(); }
+
+  Mesh* mesh() const { return model::meshes[mesh_idx_].get(); }
+
+  const XDGMesh* xdg_mesh() const
+  {
+    return dynamic_cast<const XDGMesh*>(mesh());
+  }
+
+  int32_t match_material(const std::string& material_label) const;
+
+private:
+  // Data members
+  int32_t mesh_idx_ {-1}; //!< Index of the mesh in the model
+};
+
+class XDGUniverse : public XDGUniverseBase, public Universe {
+
+public:
+  explicit XDGUniverse(pugi::xml_node node);
+
+  GeometryType geom_type() const override
+  {
+    return GeometryType::XDG_SURFACE_MESH;
+  }
+
+  //! Create a new XDG universe
+  //! \param[in] filename Name of the XDG file
+  //! \param[in] auto_geom_ids Whether or not to automatically assign cell and
+  //! surface IDs
+  //! \param[in] auto_mat_ids Whether or not to automatically assign
+  //! material IDs
+  explicit XDGUniverse(const std::string& filename,
+    const std::string& library = "", bool auto_geom_ids = false,
+    bool auto_mat_ids = false);
+
+  //! Alternative XDG universe constructor for external XDG instance
+  explicit XDGUniverse(std::shared_ptr<xdg::XDG> external_xdg_ptr,
+    bool auto_geom_ids = false, bool auto_mat_ids = false);
+
+  //! Create new XDGMesh from an existing XDG instance
+  int32_t create_mesh(std::shared_ptr<xdg::XDG> external_xdg_ptr);
+
+  //! Create a new XDGMesh from a filename and libarary
+  int32_t create_mesh(
+    const std::string& filename, const std::string& library = "");
+
+  //! Initialize the XDG accel. data structures, indices, material
+  //! assignments, etc.
+  void initialize();
+
+  //! Returns the index to the implicit complement's index in OpenMC for this
+  //! XDG universe
+  int32_t implicit_complement_idx() const;
+
+  //! Return the index into the model cells vector for a given XDG volume
+  //! handle in the universe
+  //! \param[in] volume XDG ID for the volume
+  int32_t cell_index(xdg::MeshID volume) const;
+
+  //! Return the index into the model surfaces vector for a given XDG surface
+  //! handle in the universe
+  //! \param[in] surface XDG ID for the surface
+  int32_t surface_index(xdg::MeshID surface) const;
+
+  //! Generate a string representing the ranges of IDs present in the XDG
+  //! model. Contiguous chunks of IDs are represented as a range (i.e. 1-10). If
+  //! there is a single ID a chunk, it will be represented as a single number
+  //! (i.e. 2, 4, 6, 8).
+  //! \param[in] dim Dimension of the entities
+  //! \return A string of the ID ranges for entities of dimension \p dim
+  std::string xdg_ids_for_dim(int dim) const;
+
+  //! Move the particle to the next cell in the XDG universe
+  //! \param[in] p The particle to move. Particle should be on a
+  //! surface when called.
+  void next_cell(Particle& p) const;
+
+  bool find_cell(GeometryState& p) const override;
+
+  void to_hdf5(hid_t universes_group) const override;
+
+  std::string library() const { return xdg_mesh()->library(); }
+  std::string filename() const { return xdg_mesh()->filename(); }
+
+private:
+  void set_id();        //!< Deduce the universe id from model::universes
+  void init_geometry(); //!< Create cells and surfaces from XDG entities
+
+  bool adjust_geometry_ids_; //!< Indicates whether or not to automatically
+                             //!< generate new cell and surface IDs for the
+                             //!< universe
+  bool adjust_material_ids_; //!< Indicates whether or not to automatically
+                             //!< generate new material IDs for the universe
+
+  // mappings from XDG IDs to OpenMC surface and cell indices
+  std::unordered_map<xdg::MeshID, int32_t> surface_index_map_;
+  std::unordered_map<xdg::MeshID, int32_t> cell_index_map_;
+};
+
+class XDGMeshUniverse : public XDGUniverseBase, public Universe {
+
+public:
+  // constructors
+  XDGMeshUniverse() = default;
+
+  GeometryType geom_type() const override
+  {
+    return GeometryType::XDG_VOLUME_MESH;
+  }
+
+  explicit XDGMeshUniverse(pugi::xml_node node);
+
+  // setup functions
+
+  // contains mesh-generic code
+  void create_cells(pugi::xml_node node);
+
+  // transport methods
+  virtual bool find_cell(openmc::GeometryState& p) const override;
+
+  void next_cell(Particle& p) const;
+
+  // accessors
+  int32_t outer_material() const { return outer_material_; }
+  int32_t& outer_material() { return outer_material_; }
+
+  const std::unordered_map<xdg::MeshID, std::vector<int32_t>>&
+  element_material_map() const
+  {
+    return element_material_map_;
+  }
+
+protected:
+  std::string name_;
+  std::unordered_map<xdg::MeshID, std::vector<int32_t>> element_material_map_;
+  //! Index for material assigned to the exterior of the mesh
+  int32_t outer_material_ {MATERIAL_VOID};
+};
+
+class XDGElementCell : public XDGGeometryObject, public Cell {
+public:
+  XDGElementCell(int32_t mesh, int32_t element_id)
+    : XDGGeometryObject(mesh, element_id)
+  {}
+
+  GeometryType geom_type() const override
+  {
+    return GeometryType::XDG_VOLUME_MESH;
+  }
+
+  virtual bool contains(
+    Position r, Direction u, int32_t on_surface) const override
+  {
+    int mesh_bin = xdg_mesh()->get_bin(r);
+    if (mesh_bin > 0)
+      mesh_bin = xdg_mesh()->bin_to_mesh_id(mesh_bin);
+    return mesh_bin == element_id();
+  };
+
+  virtual std::pair<double, int32_t> distance(Position r, Direction u,
+    int32_t on_surface, GeometryState* p) const override
+  {
+    // if this element is the background, determine
+    // if the particle might re-enter the mesh
+    if (element_id() == C_NONE) {
+      auto ipc = xdg_ptr()->mesh_manager()->implicit_complement();
+      auto ipc_elem =
+        xdg_ptr()->ray_fire(ipc, {r.x, r.y, r.z}, {u.x, u.y, u.z});
+      if (ipc_elem.second == C_NONE) {
+        return {INFTY, element_id()};
+      }
+      // if the particle will re-enter the mesh, return the distance to the
+      // surface of the implicit complement
+      auto new_r = r + u * (ipc_elem.first + TINY_BIT);
+      auto next_element = xdg_ptr()->find_element({new_r.x, new_r.y, new_r.z});
+      return {ipc_elem.first, next_element};
+    }
+    auto result = xdg_ptr()->mesh_manager()->next_element(
+      element_id(), {r.x, r.y, r.z}, {u.x, u.y, u.z});
+    return {result.second, result.first};
+  }
+
+  virtual void to_hdf5_inner(hid_t group_id) const override {};
+
+  virtual BoundingBox bounding_box() const override { return BoundingBox {}; };
+
+  xdg::MeshID element_id() const { return xdg_id(); }
+};
+
+//==============================================================================
+// Non-member functions
+//==============================================================================
+
+int32_t xdg_next_cell(int32_t surf, int32_t curr_cell, int32_t univ);
 
 } // namespace openmc
 

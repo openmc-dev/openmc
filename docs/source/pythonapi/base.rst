@@ -94,6 +94,8 @@ Building geometry
    openmc.Cell
    openmc.Universe
    openmc.DAGMCUniverse
+   openmc.XDGUniverse
+   openmc.XDGCell
    openmc.RectLattice
    openmc.HexLattice
    openmc.Geometry

@@ -280,6 +280,63 @@ def test_create_xml(cell_with_lattice):
                 set(str(c.id) for c in cells))
 
 
+@pytest.mark.parametrize('background', ['void', 'material', 'id'])
+def test_xdg_clone(water, background):
+    mesh = openmc.UnstructuredMesh('mesh.exo', 'libmesh')
+    mesh.interface = 'xdg'
+    universe = openmc.XDGUniverse(mesh, name='XDG universe', auto_geom_ids=True)
+    universe.type = 'volume_mesh'
+    if background == 'material':
+        universe.background_material = water
+    elif background == 'id':
+        universe.background_material = water.id
+
+    clone = universe.clone()
+    assert isinstance(clone, openmc.XDGUniverse)
+    assert clone.id != universe.id
+    assert clone.name == universe.name
+    assert clone.mesh is mesh
+    assert clone.auto_geom_ids == universe.auto_geom_ids
+    assert clone.type == universe.type
+    assert clone.background_material == universe.background_material
+
+    universe.name = 'another name'
+    universe.auto_geom_ids = False
+    universe.type = 'surface_mesh'
+    universe.background_material = openmc.Material()
+    assert clone.name == 'XDG universe'
+    assert clone.auto_geom_ids
+    assert clone.type == 'volume_mesh'
+    assert clone.background_material != universe.background_material
+
+
+@pytest.mark.parametrize('auto_geom_ids', [False, True])
+def test_xdg_xml_roundtrip(water, auto_geom_ids):
+    mesh = openmc.UnstructuredMesh('mesh.exo', 'libmesh')
+    mesh.interface = 'xdg'
+    universe = openmc.XDGUniverse(mesh, auto_geom_ids=auto_geom_ids)
+    universe.type = 'volume_mesh'
+    universe.background_material = water
+
+    geom = ET.Element('geometry')
+    universe.create_xml_subelement(geom)
+    geom = ET.fromstring(ET.tostring(geom))
+
+    xml_mesh = openmc.UnstructuredMesh.from_xml_element(geom.find('mesh'))
+    xml_universe = openmc.XDGUniverse.from_xml_element(
+        geom.find('xdg_universe'), meshes={xml_mesh.id: xml_mesh})
+
+    assert xml_universe.id == universe.id
+    assert xml_universe.type == 'volume_mesh'
+    assert xml_universe.auto_geom_ids == auto_geom_ids
+    assert xml_universe.background_material == water.id
+    assert xml_universe.mesh is xml_mesh
+    assert xml_mesh.id == mesh.id
+    assert xml_mesh.filename == mesh.filename
+    assert xml_mesh.library == mesh.library
+    assert xml_mesh.interface == 'xdg'
+
+
 def test_get_nuclide_densities():
     surf = openmc.Sphere()
     material = openmc.Material()

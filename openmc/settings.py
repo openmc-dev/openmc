@@ -2756,10 +2756,11 @@ class Settings:
         ----------
         elem : lxml.etree._Element
             XML element
-        meshes : dict or None
-            A dictionary with mesh IDs as keys and mesh instances as values that
-            have already been read from XML. Pre-existing meshes are used
-            and new meshes are added to when creating tally objects.
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances, used to
+            resolve mesh references in settings. Meshes defined in the XML
+            element are added to this dictionary, replacing entries with the
+            same IDs. If None, a new dictionary is created.
 
         Returns
         -------
@@ -2845,15 +2846,20 @@ class Settings:
         return settings
 
     @classmethod
-    def from_xml(cls, path: PathLike = 'settings.xml'):
+    def from_xml(cls, path: PathLike = 'settings.xml', meshes=None):
         """Generate settings from XML file
 
         .. versionadded:: 0.13.0
 
         Parameters
         ----------
-        path : str, optional
+        path : str or os.PathLike, optional
             Path to settings XML file
+        meshes : dict of int to openmc.MeshBase, optional
+            Dictionary mapping mesh IDs to existing mesh instances, used to
+            resolve mesh references in settings. Meshes defined in the settings
+            XML file are added to this dictionary, replacing entries with the
+            same IDs. If None, a new dictionary is created.
 
         Returns
         -------
@@ -2865,5 +2871,7 @@ class Settings:
             parser = ET.XMLParser(huge_tree=True)
             tree = ET.parse(path, parser=parser)
             root = tree.getroot()
-            meshes = _read_meshes(root)
+            if meshes is None:
+                meshes = {}
+            meshes.update(_read_meshes(root))
             return cls.from_xml_element(root, meshes)

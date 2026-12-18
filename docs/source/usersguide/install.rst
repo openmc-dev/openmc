@@ -320,16 +320,16 @@ Prerequisites
 
           cmake -DOPENMC_USE_DAGMC=on -DCMAKE_PREFIX_PATH=/path/to/dagmc/installation ..
 
-      Distributed memory calculations with the random ray solver require MOAB 
+      Distributed memory calculations with the random ray solver require MOAB
       version 5.2.0 or later.
 
     * MCPL_ library for reading and writing .mcpl files
 
       This option allows OpenMC to read and write MCPL (Monte Carlo Particle
       Lists) files instead of .h5 files for sources (external source
-      distribution, k-eigenvalue source distribution, and surface sources). 
+      distribution, k-eigenvalue source distribution, and surface sources).
       OpenMC does not need any particular build option to use this, but MCPL
-      must be installed on the system in order to do so. Refer to the 
+      must be installed on the system in order to do so. Refer to the
       `MCPL documentation <https://github.com/mctools/mcpl/blob/HEAD/INSTALL.md>`_
       for instructions on how to accomplish this.
 
@@ -359,10 +359,15 @@ Prerequisites
 
     * XDG_ interface for unstructured mesh operations
 
-      XDG provides a common interface for unstructured mesh operations backed
-      by MOAB or libMesh. The desired mesh libraries must be enabled when XDG
-      is built. To enable the XDG interface in OpenMC, specify the XDG
-      installation in ``CMAKE_PREFIX_PATH``::
+      OpenMC supports improved unstructured mesh tallying and particle tracking
+      on both surface mesh and volumetric mesh geometry using the XDG interface.
+      See the `XDG documentation
+      <https://xdg-org.github.io/xdg/usersguide/install.html>`_ for instructions
+      on how to install this interface. It is important to ensure that the
+      unstructured mesh library intended for use with OpenMC is enabled in the
+      XDG installation. When building OpenMC from source the location of the XDG
+      installation should be specified as part of the ``CMAKE_PREFIX_PATH``
+      variable and the ``OPENMC_USE_XDG`` option should be turned on::
 
           cmake -DOPENMC_USE_XDG=on -DCMAKE_PREFIX_PATH=/path/to/xdg/installation ..
 
@@ -454,7 +459,8 @@ OPENMC_USE_LIBMESH
   Enables the use of unstructured mesh tallies with libMesh_. (Default: off)
 
 OPENMC_USE_XDG
-  Enables the XDG_ interface for unstructured mesh tallies. (Default: off)
+  Enables the XDG_ interface for unstructured mesh tallies and mesh-based
+  geometry using unstructured mesh. (Default: off)
 
 OPENMC_USE_MPI
   Turns on compiling with MPI (Default: off). For further information on MPI

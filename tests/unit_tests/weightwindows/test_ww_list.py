@@ -85,15 +85,19 @@ def test_export_periodic_mesh_metadata(run_in_tmpdir):
 
 
 @pytest.mark.parametrize('library', ('libmesh', 'moab'))
-def test_export_hdf5_unstructured_mesh(request, run_in_tmpdir, library):
-    if library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
+@pytest.mark.parametrize('interface', ('native', 'xdg'))
+def test_export_hdf5_unstructured_mesh(request, run_in_tmpdir, library, interface):
+    if interface == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{library}'):
+        pytest.skip(f'XDG mesh interface for {library} not enabled in this build.')
+    if interface != 'xdg' and library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
         pytest.skip('LibMesh not enabled in this build.')
-    if library == 'moab' and not openmc.lib.feature_enabled('dagmc'):
+    if interface != 'xdg' and library == 'moab' and not openmc.lib.feature_enabled('dagmc'):
         pytest.skip('DAGMC (and MOAB) not enabled in this build.')
 
     mesh = openmc.UnstructuredMesh(
         UMESH_TETS, library, mesh_id=20,
         name='unstructured', length_multiplier=2.0)
+    mesh.interface = interface
     ww = openmc.WeightWindows(mesh, np.ones(12_000), upper_bound_ratio=5.0)
     openmc.WeightWindowsList([ww]).export_to_hdf5('ww.h5')
 
@@ -102,3 +106,5 @@ def test_export_hdf5_unstructured_mesh(request, run_in_tmpdir, library):
         assert mesh_group['type'][()] == b'unstructured'
         assert mesh_group['name'][()] == b'unstructured'
         assert mesh_group['length_multiplier'][()] == 2.0
+        if interface != 'native':
+            assert mesh_group['interface'][()] == interface.encode()

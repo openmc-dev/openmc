@@ -65,6 +65,10 @@ scripts/jeff-3.2-hdf5
 scripts/*.tar.*
 scripts/G4EMLOW*/
 
+# CAD/Mesh files
+*.h5m
+*.exo
+
 # Images
 *.png
 *.ppm

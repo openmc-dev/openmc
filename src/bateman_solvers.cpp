@@ -3,6 +3,7 @@
 
 #include "openmc/bateman_solvers.h"
 
+#include <algorithm>
 #include <complex>
 #include <stdexcept>
 
@@ -119,7 +120,7 @@ void numeric_factorize_cram(const CSCMatrix& A, double dt,
   }
 }
 
-void triangular_solve_lu(const vector<double>& b,
+void triangular_solve_lu(span<const double> b,
   const SymbolicLUFactorization& symbolic,
   const NumericLUFactorization& numeric, vector<std::complex<double>>& x)
 {
@@ -270,8 +271,8 @@ IPFCramSolver::IPFCramSolver(int order)
   }
 }
 
-vector<double> IPFCramSolver::solve(
-  const CSCMatrix& A, const vector<double>& n0, double dt, int substeps)
+void IPFCramSolver::solve(
+  const CSCMatrix& A, span<double> y, double dt, int substeps)
 {
   if (substeps <= 0) {
     throw std::invalid_argument {
@@ -279,9 +280,9 @@ vector<double> IPFCramSolver::solve(
   }
 
   int n = A.n();
-  if (n0.size() != static_cast<size_t>(n)) {
+  if (y.size() != static_cast<size_t>(n)) {
     throw std::invalid_argument {fmt::format(
-      "Initial composition has {} entries, expected {}.", n0.size(), n)};
+      "Initial composition has {} entries, expected {}.", y.size(), n)};
   }
   double step_dt = dt / substeps;
 
@@ -295,7 +296,6 @@ vector<double> IPFCramSolver::solve(
   //   y_0 = n0
   //   y_{k+1} = y_k + 2*Re(alpha_k * (A*dt - theta_k*I)^{-1} * y_k)
   //   result = alpha0 * y_final
-  vector<double> y(n0.begin(), n0.end());
 
   if (substeps > 1) {
     vector<NumericLUFactorization> cached_pole_factorizations(n_poles_);
@@ -338,8 +338,6 @@ vector<double> IPFCramSolver::solve(
       y[i] *= alpha0_;
     }
   }
-
-  return y;
 }
 } // namespace openmc
 
@@ -370,11 +368,10 @@ extern "C" int openmc_cram_solve(int n, const int* indptr, const int* indices,
     }
     CSCMatrix A(n, vector<int>(indptr, indptr + n + 1),
       vector<int>(indices, indices + nnz), vector<double>(data, data + nnz));
-    vector<double> n0_vec(n0, n0 + n);
 
     IPFCramSolver solver(order);
-    vector<double> y = solver.solve(A, n0_vec, dt, substeps);
-    std::copy(y.begin(), y.end(), result);
+    std::copy_n(n0, n, result);
+    solver.solve(A, {result, static_cast<size_t>(n)}, dt, substeps);
   } catch (const std::invalid_argument& e) {
     set_errmsg(e.what());
     return OPENMC_E_INVALID_ARGUMENT;

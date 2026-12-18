@@ -13,7 +13,9 @@ from openmc.lib import cram_solve
 def test_cram_solve(order):
     """Compare both orders with a Mathematica reference."""
     A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
-    result = cram_solve(A, np.ones(2), 0.1, order=order)
+    n0 = np.ones(2)
+    result = cram_solve(A, n0, 0.1, order=order)
+    np.testing.assert_array_equal(n0, [1., 1.])
     assert result == approx([0.904837418035960, 0.576799023327476])
 
 

@@ -1,3 +1,4 @@
+#include <cmath>
 #include <stdexcept>
 
 #include <catch2/catch_approx.hpp>
@@ -175,15 +176,19 @@ TEST_CASE("CRAM rejects incompatible input sizes")
 {
   CSCMatrix A(2, {0, 0, 0}, {}, {});
   IPFCramSolver solver;
-  CHECK_THROWS_AS(solver.solve(A, {1.0}, 1.0), std::invalid_argument);
-  CHECK_THROWS_AS(solver.solve(A, {1.0, 0.0, 0.0}, 1.0), std::invalid_argument);
+  vector<double> y(1);
+  CHECK_THROWS_AS(solver.solve(A, y, 1.0), std::invalid_argument);
+  y.resize(3);
+  CHECK_THROWS_AS(solver.solve(A, y, 1.0), std::invalid_argument);
 }
 
 TEST_CASE("CRAM handles a missing diagonal entry")
 {
-  CSCMatrix A(1, {0, 0}, {}, {});
-
+  // The first nuclide decays into a stable daughter.
+  CSCMatrix A(2, {0, 2, 2}, {0, 1}, {-1.0, 1.0});
+  vector<double> y {1.0, 0.0};
   IPFCramSolver solver;
-  auto result = solver.solve(A, {1.0}, 1.0);
-  CHECK(result[0] == Catch::Approx(1.0));
+  solver.solve(A, y, std::log(2.0));
+  CHECK(y[0] == Catch::Approx(0.5));
+  CHECK(y[1] == Catch::Approx(0.5));
 }

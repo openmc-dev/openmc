@@ -6,6 +6,7 @@
 
 #include <complex>
 
+#include "openmc/span.h"
 #include "openmc/sparse_matrix.h"
 #include "openmc/vector.h"
 
@@ -36,7 +37,7 @@ void numeric_factorize_cram(const CSCMatrix& A, double dt,
   NumericLUFactorization& numeric, vector<std::complex<double>>& work);
 
 //! Solve LUx = b using a symbolic LU pattern and matching numeric values.
-void triangular_solve_lu(const vector<double>& b,
+void triangular_solve_lu(span<const double> b,
   const SymbolicLUFactorization& symbolic,
   const NumericLUFactorization& numeric, vector<std::complex<double>>& x);
 
@@ -52,12 +53,11 @@ public:
 
   //! Solve the Bateman equations
   //! \param A   Sparse transmutation matrix (n x n)
-  //! \param n0  Initial atom densities [n]
+  //! \param[in,out] y  Initial and final atom densities [n]
   //! \param dt  Time interval [s]
   //! \param substeps Number of substeps to use within dt
-  //! \return    Final atom densities [n]
-  virtual vector<double> solve(const CSCMatrix& A, const vector<double>& n0,
-    double dt, int substeps = 1) = 0;
+  virtual void solve(
+    const CSCMatrix& A, span<double> y, double dt, int substeps = 1) = 0;
 };
 
 //==============================================================================
@@ -82,8 +82,8 @@ public:
   explicit IPFCramSolver(int order = 48);
 
   //! Solve using full LU factorization (general transmutation matrix).
-  vector<double> solve(const CSCMatrix& A, const vector<double>& n0, double dt,
-    int substeps = 1) override;
+  void solve(
+    const CSCMatrix& A, span<double> y, double dt, int substeps = 1) override;
 
 private:
   // --- CRAM coefficients (non-owning views of the static tables) ---

@@ -123,3 +123,24 @@ def test_substeps_self_convergence():
         err = np.linalg.norm(n_sub - n_ref) / np.linalg.norm(n_ref)
         assert err < prev_err
         prev_err = err
+
+
+@pytest.mark.parametrize("solve", [CRAM48, cram_solve])
+def test_cram_dimensions(solve):
+    for shape in [(2, 1), (2, 3)]:
+        with pytest.raises(ValueError, match="square"):
+            solve(sp.csc_array(shape), np.ones(2), 1.0)
+
+    for shape in [(1,), (3,), (2, 1)]:
+        with pytest.raises(ValueError, match="n0"):
+            solve(sp.csc_array((2, 2)), np.ones(shape), 1.0)
+
+
+def test_cram_invalid_buffers():
+    A = sp.csc_array([[-1.0]])
+    with pytest.raises(ValueError, match="substeps"):
+        cram_solve(A, np.ones(1), 1.0, substeps=2**32 + 1)
+
+    A.data = np.empty(0)
+    with pytest.raises(ValueError):
+        cram_solve(A, np.ones(1), 1.0)

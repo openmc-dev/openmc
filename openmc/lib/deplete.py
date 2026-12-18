@@ -6,6 +6,7 @@ import numbers
 import numpy as np
 from numpy.ctypeslib import ndpointer
 
+import openmc.checkvalue as cv
 from .error import _error_handler
 from . import _dll
 
@@ -51,18 +52,30 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
         Final atom numbers.
 
     """
+    cv.check_type("order", order, numbers.Integral)
     if order not in (16, 48):
         raise ValueError(f"CRAM order must be 16 or 48, got {order}")
-    if not isinstance(substeps, numbers.Integral):
-        raise TypeError(f"substeps must be an integer, got {type(substeps)}")
-    if substeps <= 0:
-        raise ValueError(f"substeps must be positive, got {substeps}")
+    cv.check_type("substeps", substeps, numbers.Integral)
+    cv.check_greater_than("substeps", substeps, 0)
+    int_max = np.iinfo(np.int32).max
+    cv.check_less_than("substeps", substeps, int_max, equality=True)
 
     n = A.shape[0]
+    if A.shape != (n, n):
+        raise ValueError(f"A must be square, got shape {A.shape}")
+    n0 = np.asarray(n0, dtype=np.float64)
+    if n0.shape != (n,):
+        raise ValueError(f"n0 must have shape ({n},), got {n0.shape}")
+
+    # Check buffers before narrowing indices to the C API's integer type.
+    cv.check_less_than("matrix dimension", n, int_max)
+    cv.check_less_than("nonzero count", A.nnz, int_max, equality=True)
+    if np.any(A.indptr[1:] < A.indptr[:-1]):
+        raise ValueError("Column pointers must be nondecreasing")
+    A.check_format(full_check=True)
     indptr = np.asarray(A.indptr, dtype=np.int32)
     indices = np.asarray(A.indices, dtype=np.int32)
     data = np.asarray(A.data, dtype=np.float64)
-    n0 = np.asarray(n0, dtype=np.float64)
     result = np.empty(n, dtype=np.float64)
 
     _dll.openmc_cram_solve(

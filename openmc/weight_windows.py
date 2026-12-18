@@ -498,6 +498,9 @@ class WeightWindowGenerator:
         Particle type the weight windows apply to
     method : {'magic', 'fw_cadis'}
         The weight window generation methodology applied during an update.
+        The ``'fw_cadis'`` method requires the random ray solver,
+        multi-group energy mode, and a multi-group cross section library.
+        See :ref:`usersguide_fw_cadis` for the model setup and an example.
     targets : :class:`openmc.Tallies` or iterable of int
         Target tallies for local variance reduction via FW-CADIS.
     max_realizations : int

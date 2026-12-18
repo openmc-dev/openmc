@@ -13,6 +13,7 @@ Functions
    :template: myfunction.rst
 
    calculate_volumes
+   cram_solve
    current_batch
    export_properties
    export_weight_windows

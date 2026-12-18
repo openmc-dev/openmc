@@ -59,7 +59,8 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
     cv.check_type("substeps", substeps, numbers.Integral)
     cv.check_greater_than("substeps", substeps, 0)
 
-    A = csc_array(A, dtype=np.float64)
+    if not isinstance(A, csc_array):
+        A = csc_array(A)
     n = A.shape[0]
     if A.shape != (n, n):
         raise ValueError(f"A must be square, got shape {A.shape}")
@@ -73,7 +74,7 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
     A.check_format(full_check=True)
     if not A.has_canonical_format:
         # Sorting and summing duplicates modifies the sparse buffers in place.
-        A = A.copy()
+        A = A.astype(np.float64, copy=True)
         A.sum_duplicates()
 
     n0 = np.ascontiguousarray(n0)

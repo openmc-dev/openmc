@@ -172,3 +172,11 @@ def test_cram_cyclic_chain(solve, substeps):
     n0 = np.array([1., 0., 0.])
     result = solve(sp.csc_array(A), n0, 1., substeps=substeps)
     np.testing.assert_allclose(result, expm(A) @ n0, rtol=1.e-12)
+
+
+def test_cram_integer_duplicates():
+    # The combined decay rate exceeds the range of int8.
+    data = np.array([-100, -100], dtype=np.int8)
+    A = sp.csc_array((data, [0, 0], [0, 2]), shape=(1, 1))
+    assert cram_solve(A, np.ones(1), 0.005) == approx([np.exp(-1.)])
+    np.testing.assert_array_equal(A.data, [-100, -100])

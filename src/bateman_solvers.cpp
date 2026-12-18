@@ -358,14 +358,14 @@ extern "C" int openmc_cram_solve(int n, const int* indptr, const int* indices,
     return OPENMC_E_INVALID_ARGUMENT;
   }
   if (n < 0) {
-    set_errmsg(fmt::format("Invalid matrix dimension {}", n));
+    set_errmsg(fmt::format("matrix dimension must be non-negative, got {}", n));
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
   try {
     int nnz = indptr[n];
     if (nnz < 0) {
-      set_errmsg("openmc_cram_solve: negative nonzero count");
+      set_errmsg("number of nonzeros must be non-negative");
       return OPENMC_E_INVALID_ARGUMENT;
     }
     CSCMatrix A(n, vector<int>(indptr, indptr + n + 1),

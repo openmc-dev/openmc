@@ -31,26 +31,37 @@ _dll.openmc_cram_solve.argtypes = [
 ]
 
 
-def cram_solve(A, n0, dt, order=48, substeps=1):
-    """Solve a single Bateman system using C++ CRAM.
+def cram_solve(A, n0, dt, substeps=1, *, order=48):
+    """Solve the Bateman equations using IPF CRAM.
+
+    Implements the Incomplete Partial Fraction form of the Chebyshev
+    Rational Approximation Method (CRAM) as described in M. Pusa,
+    "`Higher-Order Chebyshev Rational Approximation Method and Application to
+    Burnup Equations <https://doi.org/10.13182/NSE15-26>`_," Nucl. Sci. Eng.,
+    182:3, 297-318. When ``substeps > 1`` the time interval is split into
+    equal sub-intervals and LU factorizations are reused across them as
+    described in A. Isotalo and M. Pusa, "`Improving the Accuracy of the
+    Chebyshev Rational Approximation Method Using Substeps
+    <https://doi.org/10.13182/NSE15-67>`_," Nucl. Sci. Eng., 183:1, 65-77.
 
     Parameters
     ----------
     A : scipy.sparse array or matrix
-        Square transmutation matrix. Converted to CSC format for the solve.
+        Square transmutation matrix. Entry ``A[j, i]`` gives the rate at which
+        nuclide ``i`` transmutes to nuclide ``j``.
     n0 : numpy.ndarray
-        Initial atom number vector.
+        Initial atom numbers or number densities.
     dt : float
-        Time step in seconds.
-    order : int
-        CRAM approximation order (16 or 48).
-    substeps : int
-        Number of equal substeps to use within ``dt``.
+        Time interval in seconds.
+    substeps : int, optional
+        Number of equal substeps within ``dt``. Defaults to 1.
+    order : {16, 48}, optional
+        CRAM approximation order. Defaults to 48.
 
     Returns
     -------
     numpy.ndarray
-        Final atom numbers.
+        Final composition in the same units as ``n0``.
 
     """
     if order not in (16, 48):

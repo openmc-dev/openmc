@@ -7,6 +7,7 @@ will be left unimplemented and testing will be done via regression.
 """
 
 import copy
+from functools import partial
 from random import uniform
 from unittest.mock import MagicMock
 
@@ -19,7 +20,8 @@ from openmc.mpi import comm
 from openmc.deplete import (
     ReactionRates, StepResult, Results, OperatorResult, PredictorIntegrator,
     CECMIntegrator, CF4Integrator, CELIIntegrator, EPCRK4Integrator,
-    LEQIIntegrator, SICELIIntegrator, SILEQIIntegrator, cram, pool)
+    LEQIIntegrator, SICELIIntegrator, SILEQIIntegrator, pool)
+from openmc.lib.deplete import cram_solve
 
 from tests import dummy_operator
 
@@ -244,15 +246,15 @@ def test_integrator(run_in_tmpdir, scheme):
     assert dep_time.shape == (2, )
     assert all(dep_time > 0)
 
-    integrator = bundle.solver(operator, [0.75], 1, solver=cram.CRAM48)
-    assert integrator.solver is cram.CRAM48
+    integrator = bundle.solver(operator, [0.75], 1, solver="cram48")
+    assert integrator.solver is cram_solve
 
     integrator = bundle.solver(operator, [0.75], 1, solver="cram16")
-    assert integrator.solver is cram.CRAM16
+    assert integrator.solver.func is cram_solve
+    assert integrator.solver.keywords == {"order": 16}
 
-    integrator = bundle.solver(operator, [0.75], 1, solver=cram.CRAM48,
-                               substeps=2)
-    assert integrator.solver is cram.CRAM48
+    integrator = bundle.solver(operator, [0.75], 1, solver=cram_solve, substeps=2)
+    assert integrator.solver is cram_solve
     assert integrator.substeps == 2
 
     integrator.solver = mock_good_solver
@@ -264,6 +266,30 @@ def test_integrator(run_in_tmpdir, scheme):
 
     integrator.solver = mock_good_solver_substeps
     assert integrator.solver is mock_good_solver_substeps
+
+
+@pytest.mark.parametrize("solver", ["cram16", partial(cram_solve, order=16)])
+def test_cram16_substeps(solver):
+    operator = dummy_operator.DummyOperator()
+    n = operator.initial_condition()
+    rates = operator(n, 1.0).rates
+    integrator = PredictorIntegrator(operator, [0.75], power=1.0,
+                                     solver=solver, substeps=3)
+    _, result = integrator._timed_deplete(n, rates, 0.75)
+    A = operator.chain.form_matrix(rates[0])
+    expected = cram_solve(A, n[0], 0.75, substeps=3, order=16)
+    np.testing.assert_array_equal(result[0], expected)
+
+
+@pytest.mark.parametrize("solver", [
+    lambda A, n, t, substeps=1, *, required: n,
+    lambda A, n, t, substeps=1, extra=0: n,
+    lambda A, n, t, *, substeps=1: n,
+])
+def test_invalid_solver_parameters(solver):
+    with pytest.raises(ValueError, match="four arguments"):
+        PredictorIntegrator(dummy_operator.DummyOperator(), [1], power=1,
+                            solver=solver)
 
 
 def test_custom_solver_with_default_substeps(monkeypatch):

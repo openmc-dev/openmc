@@ -1,8 +1,4 @@
-"""Tests for cram.py.
-
-Compares a few Mathematica matrix exponentials to CRAM16/CRAM48.
-Tests substep accuracy against self-converged reference solutions.
-"""
+"""Tests for the CRAM depletion solver."""
 
 import numpy as np
 import pytest
@@ -10,79 +6,35 @@ import scipy.sparse as sp
 from pytest import approx
 from scipy.linalg import expm
 
-from openmc.deplete.cram import CRAM16, CRAM48
 from openmc.exceptions import InvalidArgumentError
 from openmc.lib.deplete import cram_solve
 
 
-def test_CRAM16():
-    """Test 16th order CRAM against Mathematica reference."""
-    x = np.array([1.0, 1.0])
-    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
-    dt = 0.1
-
-    z = CRAM16(mat, x, dt)
-
-    z0 = np.array((0.904837418035960, 0.576799023327476))
-
-    assert z == approx(z0)
-
-
-def test_CRAM48():
-    """Test 48th order CRAM against Mathematica reference."""
-    x = np.array([1.0, 1.0])
-    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
-    dt = 0.1
-
-    z = CRAM48(mat, x, dt)
-
-    z0 = np.array((0.904837418035960, 0.576799023327476))
-
-    assert z == approx(z0)
-
-
-def test_cram_solve_cpp():
-    """Test C++ cram_solve binding directly against Mathematica reference."""
+@pytest.mark.parametrize("order", [16, 48])
+def test_cram_solve(order):
+    """Compare both orders with a Mathematica reference."""
     A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
-    n0 = np.array([1.0, 1.0])
-    dt = 0.1
-
-    z48 = cram_solve(A, n0, dt, order=48)
-    z16 = cram_solve(A, n0, dt, order=16)
-
-    z_ref = np.array((0.904837418035960, 0.576799023327476))
-
-    assert z48 == approx(z_ref)
-    assert z16 == approx(z_ref)
+    result = cram_solve(A, np.ones(2), 0.1, order=order)
+    assert result == approx([0.904837418035960, 0.576799023327476])
 
 
-def test_substeps1_matches_original():
-    """substeps=1 must be bitwise identical to original result."""
-    x = np.array([1.0, 1.0])
-    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
-    dt = 0.1
-
-    z_orig = CRAM48(mat, x, dt)
-    z_sub1 = CRAM48(mat, x, dt, substeps=1)
-    z_cpp = cram_solve(mat, x, dt, order=48, substeps=1)
-
-    np.testing.assert_array_equal(z_sub1, z_orig)
-    np.testing.assert_array_equal(z_cpp, z_orig)
+def test_cram_defaults():
+    A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
+    n0 = np.ones(2)
+    expected = cram_solve(A, n0, 1.0, substeps=1, order=48)
+    np.testing.assert_array_equal(cram_solve(A, n0, 1.0), expected)
+    with pytest.raises(TypeError):
+        cram_solve(A, n0, 1.0, 1, 48)
 
 
-def test_substeps2_matches_two_half_steps():
-    """substeps=2 must match two independent CRAM calls with dt/2."""
-    x = np.array([1.0, 1.0])
-    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
-    dt = 1.0
-
-    z_half = CRAM48(mat, x, dt / 2)
-    z_two = CRAM48(mat, z_half, dt / 2)
-    z_sub2 = CRAM48(mat, x, dt, substeps=2)
-    z_cpp = cram_solve(mat, x, dt, order=48, substeps=2)
-
-    assert z_sub2 == approx(z_two, rel=1e-12)
-    assert z_cpp == approx(z_two, rel=1e-12)
+@pytest.mark.parametrize("order", [16, 48])
+def test_substeps2_matches_two_half_steps(order):
+    """The fourth positional argument controls substeps for either order."""
+    A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
+    n0 = np.ones(2)
+    half = cram_solve(A, n0, 0.5, order=order)
+    expected = cram_solve(A, half, 0.5, order=order)
+    assert cram_solve(A, n0, 1.0, 2, order=order) == approx(expected, rel=1e-12)
 
 
 @pytest.mark.parametrize("substeps", [0, -1])
@@ -92,10 +44,7 @@ def test_invalid_substeps(substeps):
     mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
 
     with pytest.raises(ValueError, match="substeps"):
-        CRAM48(mat, x, 0.1, substeps=substeps)
-
-    with pytest.raises(ValueError, match="substeps"):
-        cram_solve(mat, x, 0.1, order=48, substeps=substeps)
+        cram_solve(mat, x, 0.1, substeps=substeps)
 
 
 @pytest.mark.parametrize("order", [0, 1, 32, 64])
@@ -117,25 +66,24 @@ def test_substeps_self_convergence():
     x = np.array([1.0, 1.0])
     dt = 50.0
 
-    n_ref = CRAM16(mat, x, dt, substeps=128)
+    n_ref = cram_solve(mat, x, dt, order=16, substeps=128)
 
     prev_err = np.inf
     for substeps in [1, 2, 4, 8, 16]:
-        n_sub = CRAM16(mat, x, dt, substeps=substeps)
+        n_sub = cram_solve(mat, x, dt, order=16, substeps=substeps)
         err = np.linalg.norm(n_sub - n_ref) / np.linalg.norm(n_ref)
         assert err < prev_err
         prev_err = err
 
 
-@pytest.mark.parametrize("solve", [CRAM48, cram_solve])
-def test_cram_dimensions(solve):
+def test_cram_dimensions():
     for shape in [(2, 1), (2, 3)]:
         with pytest.raises(ValueError, match="square"):
-            solve(sp.csc_array(shape), np.ones(2), 1.0)
+            cram_solve(sp.csc_array(shape), np.ones(2), 1.0)
 
     for shape in [(1,), (3,), (2, 1)]:
         with pytest.raises(ValueError, match="n0"):
-            solve(sp.csc_array((2, 2)), np.ones(shape), 1.0)
+            cram_solve(sp.csc_array((2, 2)), np.ones(shape), 1.0)
 
 
 def test_cram_invalid_row_index():
@@ -145,33 +93,33 @@ def test_cram_invalid_row_index():
         cram_solve(A, np.ones(1), 1.0)
 
 
-@pytest.mark.parametrize("solve", [CRAM16, CRAM48, cram_solve])
-def test_cram_input_layout(solve):
+def test_cram_input_layout():
     # One parent decays into a stable daughter. Split the production rate
     # between two unsorted entries and use a strided initial composition.
     A = sp.csc_array(([0.5, -1., 0.5], [1, 0, 1], [0, 3, 3]), shape=(2, 2))
     n0 = np.array([1., 2., 0.])[::2]
     expected = [np.exp(-1.), 1. - np.exp(-1.)]
-    assert solve(A, n0, 1.) == approx(expected)
+    assert cram_solve(A, n0, 1.) == approx(expected)
     np.testing.assert_array_equal(A.indices, [1, 0, 1])
     np.testing.assert_array_equal(A.data, [0.5, -1., 0.5])
-    assert solve(A.tocsr(), n0, 1.) == approx(expected)
+    assert cram_solve(A.tocsr(), n0, 1.) == approx(expected)
 
 
-@pytest.mark.parametrize("solve", [CRAM16, CRAM48])
-def test_cram_large_decay_rate(solve):
+@pytest.mark.parametrize("order", [16, 48])
+def test_cram_large_decay_rate(order):
     # The rate fits in double precision but its square overflows.
     A = sp.csc_array([[-1.e160, 0.], [1.e160, 0.]])
-    assert solve(A, np.array([1., 0.]), 1.) == approx([0., 1.])
+    result = cram_solve(A, np.array([1., 0.]), 1., order=order)
+    assert result == approx([0., 1.])
 
 
-@pytest.mark.parametrize("solve", [CRAM16, CRAM48])
+@pytest.mark.parametrize("order", [16, 48])
 @pytest.mark.parametrize("substeps", [1, 3])
-def test_cram_cyclic_chain(solve, substeps):
+def test_cram_cyclic_chain(order, substeps):
     # Eliminating the first state introduces a coupling from state 3 to 2.
     A = np.array([[-1., 0., 3.], [1., -2., 0.], [0., 2., -3.]])
     n0 = np.array([1., 0., 0.])
-    result = solve(sp.csc_array(A), n0, 1., substeps=substeps)
+    result = cram_solve(sp.csc_array(A), n0, 1., substeps, order=order)
     np.testing.assert_allclose(result, expm(A) @ n0, rtol=1.e-12)
 
 

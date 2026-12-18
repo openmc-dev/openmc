@@ -1,5 +1,6 @@
 #include <stdexcept>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "openmc/bateman_solvers.h"
@@ -187,13 +188,12 @@ TEST_CASE("CRAM rejects incompatible input sizes")
   CHECK(result == 1.0);
 }
 
-TEST_CASE("CRAM factorization shifts absent diagonal entries")
+TEST_CASE("CRAM handles a missing diagonal entry")
 {
   CSCMatrix A(1, {0, 0}, {}, {});
-  auto symbolic = symbolic_factorize(A.pattern());
-  NumericLUFactorization numeric;
-  vector<std::complex<double>> work;
-  std::complex<double> theta {1., 2.};
-  numeric_factorize_cram(A, 1., theta, symbolic, numeric, work);
-  CHECK(numeric.u_data[0] == -theta);
+  CHECK(symbolic_factorize(A.pattern()).pattern == A.pattern());
+
+  IPFCramSolver solver;
+  auto result = solver.solve(A, {1.0}, 1.0);
+  CHECK(result[0] == Catch::Approx(1.0));
 }

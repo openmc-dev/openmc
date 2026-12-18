@@ -29,6 +29,8 @@ struct NumericLUFactorization {
 //! Numeric left-looking LU factorization of the CRAM shifted operator (dt*A -
 //! theta*I) without explicitly forming it. The fixed elimination order requires
 //! nonzero, well-conditioned pivots.
+//! \pre Compute symbolic with symbolic_factorize(A.pattern().with_diagonal())
+//! so the shift applies even where A has no stored diagonal entry.
 void numeric_factorize_cram(const CSCMatrix& A, double dt,
   std::complex<double> theta, const SymbolicLUFactorization& symbolic,
   NumericLUFactorization& numeric, vector<std::complex<double>>& work);

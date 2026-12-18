@@ -287,7 +287,7 @@ vector<double> IPFCramSolver::solve(
 
   // Symbolic factorization: compute L/U sparsity patterns for this matrix.
   // Reused across all pole solves below.
-  auto symbolic = symbolic_factorize(A.pattern());
+  auto symbolic = symbolic_factorize(A.pattern().with_diagonal());
   vector<std::complex<double>> work(n);
   vector<std::complex<double>> x(n);
 

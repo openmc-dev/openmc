@@ -157,3 +157,10 @@ def test_cram_input_layout(solve):
     np.testing.assert_array_equal(A.indices, [1, 0, 1])
     np.testing.assert_array_equal(A.data, [0.5, -1., 0.5])
     assert solve(A.tocsr(), n0, 1.) == approx(expected)
+
+
+@pytest.mark.parametrize("solve", [CRAM16, CRAM48])
+def test_cram_large_decay_rate(solve):
+    # The rate fits in double precision but its square overflows.
+    A = sp.csc_array([[-1.e160, 0.], [1.e160, 0.]])
+    assert solve(A, np.array([1., 0.]), 1.) == approx([0., 1.])

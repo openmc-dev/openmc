@@ -186,3 +186,14 @@ TEST_CASE("CRAM rejects incompatible input sizes")
           &result) == OPENMC_E_INVALID_ARGUMENT);
   CHECK(result == 1.0);
 }
+
+TEST_CASE("CRAM factorization shifts absent diagonal entries")
+{
+  CSCMatrix A(1, {0, 0}, {}, {});
+  auto symbolic = symbolic_factorize(A.pattern());
+  NumericLUFactorization numeric;
+  vector<std::complex<double>> work;
+  std::complex<double> theta {1., 2.};
+  numeric_factorize_cram(A, 1., theta, symbolic, numeric, work);
+  CHECK(numeric.u_data[0] == -theta);
+}

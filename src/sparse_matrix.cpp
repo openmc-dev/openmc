@@ -112,8 +112,9 @@ CSCPattern CSCPattern::with_diagonal() const
 // LU factorization helpers
 //==============================================================================
 
-SymbolicLUFactorization symbolic_factorize(CSCPattern pattern)
+SymbolicLUFactorization symbolic_factorize(const CSCPattern& input)
 {
+  auto pattern = input.with_diagonal();
   int n = pattern.n();
   const auto& indptr = pattern.indptr();
   const auto& indices = pattern.indices();

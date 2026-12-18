@@ -86,8 +86,8 @@ struct SymbolicLUFactorization {
 };
 
 //! Compute symbolic LU fill patterns for left-looking column LU without
-//! pivoting.
-SymbolicLUFactorization symbolic_factorize(CSCPattern pattern);
+//! pivoting. Include the diagonal for shifted systems.
+SymbolicLUFactorization symbolic_factorize(const CSCPattern& input);
 
 } // namespace openmc
 

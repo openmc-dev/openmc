@@ -68,10 +68,10 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
     if n0.shape != (n,):
         raise ValueError(f"n0 must have shape ({n},), got {n0.shape}")
 
-    # Check buffers before narrowing indices to the C API's integer type.
+    # Check column ranges before combining duplicates. C++ checks row indices.
     if np.any(A.indptr[1:] < A.indptr[:-1]):
         raise ValueError("Column pointers must be nondecreasing")
-    A.check_format(full_check=True)
+    A.check_format(full_check=False)
     if not A.has_canonical_format:
         # Sorting and summing duplicates modifies the sparse buffers in place.
         A = A.astype(np.float64, copy=True)

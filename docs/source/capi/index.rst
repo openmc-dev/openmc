@@ -317,6 +317,32 @@ Functions
    :return: Return status (negative if an error occurs)
    :rtype: int
 
+.. c:function:: int openmc_lifetime_moment_filter_get_order(int32_t index, int* order)
+
+   Get the highest moment order of a lifetime moment filter
+
+   :param int32_t index: Index in the filters array
+   :param order: Highest moment order
+   :type order: int*
+   :return: Return status (negative if an error occurred)
+   :rtype: int
+
+.. c:function:: int openmc_lifetime_moment_filter_set_order(int32_t index, int order)
+
+   Set the highest moment order of a lifetime moment filter
+
+   :param int32_t index: Index in the filters array
+   :param int order: Highest moment order, which must be non-negative and
+                     less than INT_MAX
+   :return: Return status (negative if an error occurred). An order of INT_MAX
+            is refused with OPENMC_E_INVALID_ARGUMENT, because its number of
+            bins does not fit in an int. While a simulation
+            is initialized, a value that differs from the current order is
+            refused with OPENMC_E_ALLOCATE, because the tally results are
+            sized from the number of filter bins when the simulation is
+            initialized. The same value is accepted.
+   :rtype: int
+
 .. c:function:: int openmc_load_nuclide(const char* name, const double* temps, int n)
 
    Load data for a nuclide from the HDF5 data library.
@@ -986,15 +1012,22 @@ Functions
    :return: Return status (negative if an error occurred)
    :rtype: int
 
-.. c:function:: int openmc_tally_set_filters(int32_t index, int n, const int32_t* indices)
+.. c:function:: int openmc_tally_set_filters(int32_t index, size_t n, const int32_t* indices)
 
    Set filters for a tally
 
    :param int32_t index: Index in the tallies array
-   :param int n: Number of filters
+   :param size_t n: Number of filters
    :param indices: Array of filter indices
    :type indices: const int32_t*
-   :return: Return status (negative if an error occurred)
+   :return: Return status (negative if an error occurred). While a simulation
+            is initialized, a list that, once repeated filters are dropped,
+            differs from the tally's current filters is refused with
+            OPENMC_E_ALLOCATE when the current or the proposed list holds a
+            lifetime moment filter, because the estimator and the tally
+            results are set from the filters when the simulation is
+            initialized. The same list, or one that differs only by repeated
+            filters, is accepted.
    :rtype: int
 
 .. c:function:: int openmc_tally_set_id(int32_t index, int32_t id)

@@ -64,24 +64,25 @@ extern bool event_based;  //!< use event-based mode (instead of history-based)
 extern bool ifp_delayed_group_on; //!< Store delayed group IFP data?
 extern bool ifp_lifetime_on;      //!< Store lifetime IFP data?
 extern bool legendre_to_tabular; //!< convert Legendre distributions to tabular?
-extern bool material_cell_offsets;   //!< create material cells offsets?
-extern bool output_summary;          //!< write summary.h5?
-extern bool output_tallies;          //!< write tallies.out?
-extern bool particle_restart_run;    //!< particle restart run?
-extern bool photon_transport;        //!< photon transport turned on?
-extern bool atomic_relaxation;       //!< atomic relaxation enabled?
-extern bool reduce_tallies;          //!< reduce tallies at end of batch?
-extern bool res_scat_on;             //!< use resonance upscattering method?
-extern bool restart_run;             //!< restart run?
-extern bool run_CE;                  //!< run with continuous-energy data?
-extern bool source_latest;           //!< write latest source at each batch?
-extern bool source_separate;         //!< write source to separate file?
-extern bool source_write;            //!< write source in HDF5 files?
-extern bool source_mcpl_write;       //!< write source in mcpl files?
-extern bool surf_source_write;       //!< write surface source file?
-extern bool surf_mcpl_write;         //!< write surface mcpl file?
-extern bool survival_biasing;        //!< use survival biasing?
-extern bool survival_normalization;  //!< use survival normalization?
+extern bool material_cell_offsets;       //!< create material cells offsets?
+extern bool output_summary;              //!< write summary.h5?
+extern bool output_tallies;              //!< write tallies.out?
+extern bool particle_restart_run;        //!< particle restart run?
+extern bool photon_transport;            //!< photon transport turned on?
+extern bool atomic_relaxation;           //!< atomic relaxation enabled?
+extern bool reduce_tallies;              //!< reduce tallies at end of batch?
+extern bool res_scat_on;                 //!< use resonance upscattering method?
+extern bool restart_run;                 //!< restart run?
+extern bool run_CE;                      //!< run with continuous-energy data?
+extern bool secondary_birth_inheritance; //!< secondaries inherit birth site?
+extern bool source_latest;               //!< write latest source at each batch?
+extern bool source_separate;             //!< write source to separate file?
+extern bool source_write;                //!< write source in HDF5 files?
+extern bool source_mcpl_write;           //!< write source in mcpl files?
+extern bool surf_source_write;           //!< write surface source file?
+extern bool surf_mcpl_write;             //!< write surface mcpl file?
+extern bool survival_biasing;            //!< use survival biasing?
+extern bool survival_normalization;      //!< use survival normalization?
 extern bool temperature_field_on;    //!< Is a temperature field being applied?
 extern bool temperature_multipole;   //!< use multipole data?
 extern bool trigger_on;              //!< tally triggers enabled?

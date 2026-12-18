@@ -21,6 +21,9 @@ The current version of the statepoint file format is 18.2.
                are present (1) or not (0).
              - **source_present** (*int*) -- Flag indicating whether the source
                bank is present (1) or not (0).
+             - **secondary_birth_inheritance** (*int*) -- Flag indicating
+               whether the ``<secondary_birth_inheritance>`` settings element
+               was true (1) or not (0) in the run.
 
 :Datasets: - **seed** (*int8_t*) -- Pseudo-random number generator seed.
            - **stride** (*uint64_t*) -- Pseudo-random number generator stride.
@@ -119,14 +122,18 @@ The current version of the statepoint file format is 18.2.
 
 **/tallies/filters/filter <uid>/**
 
-:Datasets: - **type** (*char[]*) -- Type of the j-th filter. Can be 'universe',
+:Datasets: - **type** (*char[]*) -- Type of the j-th filter, e.g., 'universe',
              'material', 'cell', 'cellborn', 'surface', 'mesh', 'energy',
              'energyout', 'distribcell', 'mu', 'polar', 'azimuthal',
-             'delayedgroup', or 'energyfunction'.
+             'delayedgroup', 'delayedgroupborn', 'energyfunction', or
+             'lifetimemoment'.
            - **n_bins** (*int*) -- Number of bins for the j-th filter. Not
              present for 'energyfunction' filters.
            - **bins** (*int[]* or *double[]*) -- Value for each filter bin of
              this type. Not present for 'energyfunction' filters.
+           - **order** (*int*) -- Highest order of a functional expansion
+             filter, such as a 'lifetimemoment' filter, used in place of
+             **bins**.
            - **energy** (*double[]*) -- Energy grid points for energyfunction
              interpolation. Only used for 'energyfunction' filters.
            - **y** (*double[]*) -- Interpolant values for energyfunction

@@ -17,10 +17,12 @@
 #include "openmc/tallies/filter_cellfrom.h"
 #include "openmc/tallies/filter_collision.h"
 #include "openmc/tallies/filter_delayedgroup.h"
+#include "openmc/tallies/filter_delayedgroupborn.h"
 #include "openmc/tallies/filter_distribcell.h"
 #include "openmc/tallies/filter_energy.h"
 #include "openmc/tallies/filter_energyfunc.h"
 #include "openmc/tallies/filter_legendre.h"
+#include "openmc/tallies/filter_lifetime_moment.h"
 #include "openmc/tallies/filter_material.h"
 #include "openmc/tallies/filter_materialfrom.h"
 #include "openmc/tallies/filter_mesh.h"
@@ -118,6 +120,8 @@ Filter* Filter::create(const std::string& type, int32_t id)
     return Filter::create<DistribcellFilter>(id);
   } else if (type == "delayedgroup") {
     return Filter::create<DelayedGroupFilter>(id);
+  } else if (type == "delayedgroupborn") {
+    return Filter::create<DelayedGroupBornFilter>(id);
   } else if (type == "energyfunction") {
     return Filter::create<EnergyFunctionFilter>(id);
   } else if (type == "energy") {
@@ -128,6 +132,8 @@ Filter* Filter::create(const std::string& type, int32_t id)
     return Filter::create<EnergyoutFilter>(id);
   } else if (type == "legendre") {
     return Filter::create<LegendreFilter>(id);
+  } else if (type == "lifetimemoment") {
+    return Filter::create<LifetimeMomentFilter>(id);
   } else if (type == "material") {
     return Filter::create<MaterialFilter>(id);
   } else if (type == "materialfrom") {

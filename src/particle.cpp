@@ -116,6 +116,14 @@ bool Particle::create_secondary(
   bank.n_split = n_split();
   bank.parent_nuclide = parent_nuclide();
 
+  // A neutron emitted by a neutron reaction such as (n,2n) belongs to the same
+  // generation as the neutron that produced it and keeps its lifetime clock and
+  // delayed group
+  if (type.is_neutron() && this->type().is_neutron()) {
+    bank.lifetime = lifetime();
+    bank.delayed_group = delayed_group();
+  }
+
   local_secondary_bank().emplace_back(bank);
   return true;
 }
@@ -143,6 +151,12 @@ void Particle::split(double wgt)
   bank.n_split = n_split();
   bank.n_collision = n_collision();
   bank.parent_nuclide = parent_nuclide();
+  // A split neutron keeps the lifetime clock and delayed group of the neutron
+  // it was split from
+  if (type().is_neutron()) {
+    bank.lifetime = lifetime();
+    bank.delayed_group = delayed_group();
+  }
   bank.parent_id = current_work();
   if (settings::use_shared_secondary_bank) {
     bank.progeny_id = n_progeny()++;
@@ -161,7 +175,7 @@ void Particle::from_source(const SourceSite* src)
   n_collision() = src->n_collision;
   fission() = false;
   zero_flux_derivs();
-  lifetime() = 0.0;
+  lifetime() = src->lifetime;
 #ifdef OPENMC_DAGMC_ENABLED
   history().reset();
 #endif

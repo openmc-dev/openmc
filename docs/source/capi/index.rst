@@ -121,6 +121,8 @@ Functions
    :return: Return status (negative if an error occurred)
    :rtype: int
 
+.. doxygenfunction:: openmc_cram_solve
+
 .. c:function:: int openmc_energy_filter_get_bins(int32_t index, double** energies, int32_t* n)
 
    Return the bounding energies for an energy filter

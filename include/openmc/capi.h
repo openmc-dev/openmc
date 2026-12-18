@@ -373,8 +373,9 @@ int openmc_properties_import(const char* filename);
 //! The transmutation matrix A is provided in CSC (Compressed Sparse Column)
 //! format. The result is written to a caller-allocated output buffer.
 //!
-//! All pointer arguments must be non-null. CSC row indices within each
-//! column must be sorted in ascending order.
+//! All pointer arguments must be non-null. Column pointers start at zero
+//! and are nondecreasing, with indptr[n] equal to nnz. Zero-based row
+//! indices must be strictly increasing within each column.
 //!
 //! \param[in] n         Matrix dimension (number of nuclides)
 //! \param[in] indptr    CSC column pointers [n+1]
@@ -383,7 +384,7 @@ int openmc_properties_import(const char* filename);
 //! \param[in] n0        Initial atom densities [n]
 //! \param[in] dt        Time interval in seconds
 //! \param[in] order     CRAM approximation order (16 or 48)
-//! \param[in] substeps  Number of substeps to use within dt
+//! \param[in] substeps  Positive number of equal substeps within dt
 //! \param[out] result   Final atom densities [n]
 //! \return Error code
 int openmc_cram_solve(int n, const int* indptr, const int* indices,

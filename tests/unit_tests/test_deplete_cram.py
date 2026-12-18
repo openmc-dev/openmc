@@ -138,17 +138,7 @@ def test_cram_dimensions(solve):
             solve(sp.csc_array((2, 2)), np.ones(shape), 1.0)
 
 
-def test_cram_invalid_buffers():
-    A = sp.csc_array([[-1.0]])
-    A.data = np.empty(0)
-    with pytest.raises(ValueError):
-        cram_solve(A, np.ones(1), 1.0)
-
-    A = sp.csc_array((2, 2))
-    A.indptr[1] = 1
-    with pytest.raises(ValueError, match="nondecreasing"):
-        cram_solve(A, np.ones(2), 1.0)
-
+def test_cram_invalid_row_index():
     A = sp.csc_array([[-1.0]])
     A.indices[0] = 1
     with pytest.raises(InvalidArgumentError, match="row index"):

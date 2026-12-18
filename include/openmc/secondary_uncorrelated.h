@@ -43,6 +43,7 @@ public:
 
   // Accessors
   AngleDistribution& angle() { return angle_; }
+  const EnergyDistribution* energy() const { return energy_.get(); }
 
 private:
   AngleDistribution angle_;               //!< Angle distribution

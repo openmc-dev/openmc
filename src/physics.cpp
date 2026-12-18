@@ -19,6 +19,7 @@
 #include "openmc/random_dist.h"
 #include "openmc/random_lcg.h"
 #include "openmc/reaction.h"
+#include "openmc/recoil.h"
 #include "openmc/search.h"
 #include "openmc/secondary_uncorrelated.h"
 #include "openmc/settings.h"
@@ -35,6 +36,123 @@
 #include <cmath>     // for sqrt, exp, log, abs, copysign
 
 namespace openmc {
+
+namespace {
+
+//! Which absorption reaction occurred, and the cross sections it was drawn from
+struct AbsorptionSample {
+  const Reaction* rx {nullptr}; //!< sampled reaction, or nullptr if none
+  bool fission {false};         //!< sampled reaction is a fission channel
+  double nonfission_xs {0.0};   //!< nonfission disappearance xs
+  double absorption_xs {0.0};   //!< disappearance xs, fission included
+};
+
+//! Sample which disappearance (absorption) reaction occurred
+//!
+//! \param[in] include_fission  Draw from every disappearance channel, fission
+//!   among them, so that the sampled identity has the right probability of
+//!   being a fission. Passing false draws conditional on the reaction being a
+//!   nonfission one, which is what survival biasing needs alongside a weight
+//!   reduced to match.
+AbsorptionSample sample_absorption_reaction(
+  int i_nuclide, Particle& p, bool include_fission)
+{
+  AbsorptionSample out;
+  const auto& nuc {data::nuclides[i_nuclide]};
+  const auto& micro {p.neutron_xs(i_nuclide)};
+
+  // Windowed multipole and probability-table data provide only aggregate
+  // capture and fission cross sections. In particular, multipole evaluation
+  // deliberately leaves the pointwise grid indices invalid, while probability
+  // tables replace the smooth cross sections with the sampled realization.
+  // This is the same decomposition used for (n,gamma) tallies in
+  // get_nuclide_xs() and for reaction identity in sample_fission().
+  bool use_multipole = nuc->multipole_ && multipole_in_range(*nuc, p.E());
+  if (micro.use_ptable || use_multipole) {
+    double capture_xs = micro.absorption - micro.fission;
+    out.nonfission_xs = capture_xs;
+    out.absorption_xs = micro.absorption;
+
+    double norm = include_fission ? out.absorption_xs : out.nonfission_xs;
+    if (norm <= 0.0) {
+      return out;
+    }
+
+    bool capture =
+      !include_fission || prn(p.current_seed()) * norm < capture_xs;
+    if (capture) {
+      int i_capture = nuc->reaction_index_[N_GAMMA];
+      if (i_capture == C_NONE) {
+        fatal_error(fmt::format("Nuclide '{}' has a positive aggregate capture "
+                                "cross section but no MT=102 reaction.",
+          nuc->name_));
+      }
+      out.rx = nuc->reactions_[i_capture].get();
+    } else {
+      out.rx = &sample_fission(i_nuclide, p);
+      out.fission = true;
+    }
+    return out;
+  }
+
+  // is_disappearance() covers MT 101-117 and the charged-particle bands.
+  // Fission MTs are included explicitly because ENDF numbers them separately.
+  auto absorbs = [](int mt) { return is_disappearance(mt) || is_fission(mt); };
+
+  // Sum the absorption and nonfission cross sections over exclusive reactions
+  for (const auto& rx : nuc->reactions_) {
+    if (rx->redundant_ || !absorbs(rx->mt_)) {
+      continue;
+    }
+    double xs = rx->xs(micro);
+    out.absorption_xs += xs;
+    if (!is_fission(rx->mt_)) {
+      out.nonfission_xs += xs;
+    }
+  }
+
+  double norm = include_fission ? out.absorption_xs : out.nonfission_xs;
+  if (norm <= 0.0) {
+    return out;
+  }
+
+  // Sample a reaction with probability proportional to its cross section
+  double cutoff = prn(p.current_seed()) * norm;
+  double prob = 0.0;
+  for (const auto& rx : nuc->reactions_) {
+    if (rx->redundant_ || !absorbs(rx->mt_)) {
+      continue;
+    }
+    if (!include_fission && is_fission(rx->mt_)) {
+      continue;
+    }
+    prob += rx->xs(micro);
+    if (prob > cutoff) {
+      out.rx = rx.get();
+      out.fission = is_fission(rx->mt_);
+      return out;
+    }
+  }
+  return out;
+}
+
+//! Override outgoing direction for isotropic-in-lab (P0) scattering
+void apply_isotropic_lab_scatter(int i_nuclide, Direction u_in, Particle& p)
+{
+  if (p.material() == MATERIAL_VOID)
+    return;
+  const auto& mat {model::materials[p.material()]};
+  if (!mat->p0_.empty() && i_nuclide >= 0 &&
+      static_cast<size_t>(i_nuclide) < mat->mat_nuclide_index_.size()) {
+    int i_nuc_mat = mat->mat_nuclide_index_[i_nuclide];
+    if (i_nuc_mat >= 0 && mat->p0_[i_nuc_mat]) {
+      p.u() = isotropic_direction(p.current_seed());
+      p.mu() = u_in.dot(p.u());
+    }
+  }
+}
+
+} // namespace
 
 //==============================================================================
 // Non-member functions
@@ -677,12 +795,37 @@ void sample_photon_product(
 
 void absorption(Particle& p, int i_nuclide)
 {
+  // Which disappearance reaction occurred is only needed for recoil
+  // production. Sampling it consumes a random number, so it is done only when
+  // the feature is on; otherwise the random number stream is untouched.
+  //
+  // The sampled absorption MT determines recoil attribution. p.fission()
+  // indicates only whether a fission source site was banked and is not the
+  // identity of this analog absorption event.
+  double E_in = p.E();
+  Direction u_in = p.u();
+
   if (settings::survival_biasing) {
     // Determine weight absorbed in survival biasing
     const double wgt_absorb = p.wgt() * p.neutron_xs(i_nuclide).absorption /
                               p.neutron_xs(i_nuclide).total;
 
-    // Adjust weight of particle by probability of absorption
+    // Generate recoil with absorbed weight in survival biasing mode
+    if (settings::recoil_production && wgt_absorb > 0.0) {
+      // The sampled MT is conditional on nonfission absorption, so its recoil
+      // receives the corresponding nonfission absorbed weight.
+      auto sample = sample_absorption_reaction(i_nuclide, p, false);
+      double wgt_nonfission =
+        p.wgt() * sample.nonfission_xs / p.neutron_xs(i_nuclide).total;
+      if (sample.rx && wgt_nonfission > 0.0) {
+        recoil::from_absorption(p, *data::nuclides[i_nuclide], *sample.rx,
+          wgt_nonfission, E_in, u_in);
+      }
+    }
+
+    // Adjust weight by the total absorption probability, including fission.
+    // This population weight is distinct from the reaction-attributed recoil
+    // weight above.
     p.wgt() -= wgt_absorb;
 
     // Score implicit absorption estimate of keff
@@ -695,6 +838,19 @@ void absorption(Particle& p, int i_nuclide)
     // See if disappearance reaction happens
     if (p.neutron_xs(i_nuclide).absorption >
         prn(p.current_seed()) * p.neutron_xs(i_nuclide).total) {
+      bool sampled_reaction = false;
+      AbsorptionSample sample;
+      if (settings::recoil_production) {
+        // Draw from every disappearance channel, including fission, so that
+        // the recoil record is attributed to the sampled analog reaction.
+        sample = sample_absorption_reaction(i_nuclide, p, true);
+        sampled_reaction = sample.rx != nullptr;
+        if (sample.rx && !sample.fission) {
+          recoil::from_absorption(
+            p, *data::nuclides[i_nuclide], *sample.rx, p.wgt(), E_in, u_in);
+        }
+      }
+
       // Score absorption estimate of keff
       if (settings::run_mode == RunMode::EIGENVALUE) {
         p.keff_tally_absorption() += p.wgt() *
@@ -704,7 +860,14 @@ void absorption(Particle& p, int i_nuclide)
 
       p.wgt() = 0.0;
       p.event() = TallyEvent::ABSORB;
-      if (!p.fission()) {
+      if (sampled_reaction) {
+        // Report the reaction that actually absorbed the neutron, so that a
+        // ReactionFilter resolves (n,gamma), (n,p), (n,alpha) -- or a fission
+        // MT when the absorption was a fission. sample_neutron_reaction() may
+        // already have set event_mt to a fission MT because a source site was
+        // banked, which is a different event from this one.
+        p.event_mt() = sample.rx->mt_;
+      } else if (!p.fission()) {
         p.event_mt() = N_DISAPPEAR;
       }
     }
@@ -752,6 +915,7 @@ void scatter(Particle& p, int i_nuclide)
     // S(A,B) SCATTERING
 
     sab_scatter(i_nuclide, micro.index_sab, p);
+    apply_isotropic_lab_scatter(i_nuclide, u_old, p);
 
     p.event_mt() = ELASTIC;
     sampled = true;
@@ -778,23 +942,13 @@ void scatter(Particle& p, int i_nuclide)
 
   // Set event component
   p.event() = TallyEvent::SCATTER;
-
-  // Sample new outgoing angle for isotropic-in-lab scattering
-  const auto& mat {model::materials[p.material()]};
-  if (!mat->p0_.empty()) {
-    int i_nuc_mat = mat->mat_nuclide_index_[i_nuclide];
-    if (mat->p0_[i_nuc_mat]) {
-      // Sample isotropic-in-lab outgoing direction
-      p.u() = isotropic_direction(p.current_seed());
-      p.mu() = u_old.dot(p.u());
-    }
-  }
 }
 
 void elastic_scatter(int i_nuclide, const Reaction& rx, double kT, Particle& p)
 {
   // get pointer to nuclide
   const auto& nuc {data::nuclides[i_nuclide]};
+  Direction u_in = p.u();
 
   double vel = std::sqrt(p.E());
   double awr = nuc->awr_;
@@ -840,6 +994,7 @@ void elastic_scatter(int i_nuclide, const Reaction& rx, double kT, Particle& p)
   // Transform back to LAB frame
   v_n += v_cm;
 
+  double E_in = p.E();
   p.E() = v_n.dot(v_n);
   vel = std::sqrt(p.E());
 
@@ -855,6 +1010,12 @@ void elastic_scatter(int i_nuclide, const Reaction& rx, double kT, Particle& p)
   // -1 or 1
   if (std::abs(p.mu()) > 1.0)
     p.mu() = std::copysign(1.0, p.mu());
+
+  apply_isotropic_lab_scatter(i_nuclide, u_in, p);
+
+  if (settings::recoil_production) {
+    recoil::from_elastic(p, *nuc, E_in, u_in, p.E(), p.u());
+  }
 }
 
 void sab_scatter(int i_nuclide, int i_sab, Particle& p)
@@ -1156,42 +1317,50 @@ void sample_fission_neutron(
   site->u = rotate_angle(p.u(), mu, nullptr, seed);
 }
 
-void inelastic_scatter(const Nuclide& nuc, const Reaction& rx, Particle& p)
+void sample_inelastic_neutron(const Nuclide& nuc, const Reaction& rx,
+  double E_in, Direction u_in, uint64_t* seed, double& E_out, Direction& u_out,
+  double* mu_out)
 {
-  // copy energy of neutron
-  double E_in = p.E();
-
-  // sample outgoing energy and scattering cosine
-  double E;
   double mu;
-  rx.products_[0].sample(E_in, E, mu, p.current_seed());
+  rx.products_[0].sample(E_in, E_out, mu, seed);
 
-  // if scattering system is in center-of-mass, transfer cosine of scattering
-  // angle and outgoing energy from CM to LAB
   if (rx.scatter_in_cm_) {
-    double E_cm = E;
-
-    // determine outgoing energy in lab
+    double E_cm = E_out;
     double A = nuc.awr_;
-    E = E_cm + (E_in + 2.0 * mu * (A + 1.0) * std::sqrt(E_in * E_cm)) /
-                 ((A + 1.0) * (A + 1.0));
-
-    // determine outgoing angle in lab
-    mu = mu * std::sqrt(E_cm / E) + 1.0 / (A + 1.0) * std::sqrt(E_in / E);
+    E_out = E_cm + (E_in + 2.0 * mu * (A + 1.0) * std::sqrt(E_in * E_cm)) /
+                     ((A + 1.0) * (A + 1.0));
+    mu =
+      mu * std::sqrt(E_cm / E_out) + 1.0 / (A + 1.0) * std::sqrt(E_in / E_out);
   }
 
-  // Because of floating-point roundoff, it may be possible for mu to be
-  // outside of the range [-1,1). In these cases, we just set mu to exactly -1
-  // or 1
   if (std::abs(mu) > 1.0)
     mu = std::copysign(1.0, mu);
 
-  // Set outgoing energy and scattering angle
-  p.E() = E;
-  p.mu() = mu;
+  u_out = rotate_angle(u_in, mu, nullptr, seed);
+  if (mu_out)
+    *mu_out = mu;
+}
 
-  // change direction of particle
-  p.u() = rotate_angle(p.u(), mu, nullptr, p.current_seed());
+void inelastic_scatter(const Nuclide& nuc, const Reaction& rx, Particle& p)
+{
+  Direction u_in = p.u();
+  double E_in = p.E();
+
+  double E_out;
+  double mu_out;
+  Direction u_out;
+  sample_inelastic_neutron(
+    nuc, rx, E_in, u_in, p.current_seed(), E_out, u_out, &mu_out);
+
+  p.E() = E_out;
+  p.mu() = mu_out;
+  p.u() = u_out;
+
+  // Save the collision weight before it is scaled by a noninteger yield. A
+  // reaction produces one residual nucleus per interaction, so the recoil
+  // products keep the incident weight while the neutron weight tracks the
+  // neutron yield.
+  double wgt_in = p.wgt();
 
   // evaluate yield
   double yield = (*rx.products_[0].yield_)(E_in);
@@ -1203,6 +1372,12 @@ void inelastic_scatter(const Nuclide& nuc, const Reaction& rx, Particle& p)
   } else {
     // Otherwise, change weight of particle based on yield
     p.wgt() *= yield;
+  }
+
+  apply_isotropic_lab_scatter(nuc.index_, u_in, p);
+
+  if (settings::recoil_production) {
+    recoil::from_inelastic(p, nuc, rx, wgt_in, E_in, u_in, E_out, p.u(), yield);
   }
 }
 

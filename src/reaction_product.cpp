@@ -1,7 +1,8 @@
 #include "openmc/reaction_product.h"
 
 #include <cassert>
-#include <string> // for string
+#include <string>  // for string
+#include <utility> // for move
 
 #include <fmt/core.h>
 
@@ -71,7 +72,15 @@ ReactionProduct::ReactionProduct(hid_t group)
     // Determine distribution type and read data
     read_attribute(dgroup, "type", temp);
     if (temp == "uncorrelated") {
-      distribution_.push_back(make_unique<UncorrelatedAngleEnergy>(dgroup));
+      auto dist = make_unique<UncorrelatedAngleEnergy>(dgroup);
+      if (particle_.is_photon() && !dist->energy()) {
+        close_group(dgroup);
+        fatal_error(fmt::format(
+          "Photon product {} has an uncorrelated distribution with no energy "
+          "distribution.",
+          object_name(group)));
+      }
+      distribution_.push_back(std::move(dist));
     } else if (temp == "correlated") {
       distribution_.push_back(make_unique<CorrelatedAngleEnergy>(dgroup));
     } else if (temp == "nbody") {
@@ -81,6 +90,12 @@ ReactionProduct::ReactionProduct(hid_t group)
     }
 
     close_group(dgroup);
+  }
+
+  if (particle_.is_photon() && distribution_.empty()) {
+    fatal_error(
+      fmt::format("Photon product {} has no angle-energy distributions.",
+        object_name(group)));
   }
 }
 

@@ -31,6 +31,10 @@ The current version of the statepoint file format is 18.2.
            - **n_particles** (*int8_t*) -- Number of particles used per generation.
            - **n_batches** (*int*) -- Number of batches to simulate.
            - **current_batch** (*int*) -- The number of batches already simulated.
+           - **tracks_completed** (*int8_t*) -- The number of particle tracks
+             already simulated, which sets the particle IDs of the batches
+             that follow on restart. Only present when the shared secondary
+             bank is used.
            - **n_inactive** (*int*) -- Number of inactive batches. Only present
              when `run_mode` is 'eigenvalue'.
            - **generations_per_batch** (*int*) -- Number of generations per

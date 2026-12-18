@@ -150,15 +150,9 @@ data, such as number densities and reaction rates for each material.
    Results
    StepResult
 
-The following functions solve the depletion equations. Integrators use
-:func:`cram.CRAM48` by default.
-
-The C++ implementation replaces the Python solver instances
-``cram.Cram16Solver`` and ``cram.Cram48Solver``. Use :func:`cram.CRAM16` and
-:func:`cram.CRAM48` for the corresponding orders. The Python classes
-``cram.IPFCramSolver`` and ``abc.DepSystemSolver`` have been removed. To use
-custom coefficients or a different method, pass a callable with the signature
-``solver(A, n0, dt, substeps=1)`` to the integrator's ``solver`` argument.
+Integrators use :func:`cram.CRAM48` by default. To use :func:`cram.CRAM16`,
+pass ``solver="cram16"`` to the integrator. You can also pass a custom solver
+with the signature ``solver(A, n0, dt, substeps=1)``.
 
 .. autosummary::
    :toctree: generated

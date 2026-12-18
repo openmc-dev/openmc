@@ -1,8 +1,6 @@
 """Chebyshev Rational Approximation Method module.
 
-Provides :func:`CRAM16` and :func:`CRAM48` solvers for use in
-:mod:`openmc.deplete`, backed by the C++ ``IPFCramSolver`` implementation in
-:mod:`openmc.lib.deplete`.
+Provides :func:`CRAM16` and :func:`CRAM48` for :mod:`openmc.deplete`.
 """
 
 from openmc.lib.deplete import cram_solve

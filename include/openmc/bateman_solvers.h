@@ -27,9 +27,8 @@ struct NumericLUFactorization {
 };
 
 //! Numeric left-looking LU factorization of the CRAM shifted operator
-//! (dt*A - theta*I) without explicitly forming it. Uses no pivoting; this is
-//! safe because A is Metzler (non-negative off-diagonal) and |Im(theta)| >=
-//! 1.194 for every CRAM pole, so every pivot satisfies |u_jj| >= |Im(theta)|.
+//! (dt*A - theta*I) without explicitly forming it.
+//! The fixed elimination order requires nonzero, well-conditioned pivots.
 void numeric_factorize_cram(const CSCMatrix& A, double dt,
   std::complex<double> theta, const SymbolicLUFactorization& symbolic,
   NumericLUFactorization& numeric, vector<std::complex<double>>& work);
@@ -70,15 +69,10 @@ public:
 //! The numeric factorization uses left-looking column LU without
 //! pivoting. Each call to solve() performs a symbolic factorization
 //! to compute L/U sparsity patterns, then reuses those patterns for
-//! all pole solves within that call. Pivoting is unnecessary
-//! because the transmutation matrix is Metzler (non-negative off-diagonal)
-//! and the CRAM poles have nonzero imaginary parts (|Im(theta)| >= 1.194).
-//! For any real Metzler matrix R and complex shift theta with Im(theta) != 0,
-//! unpivoted Gaussian elimination on (R - theta*I) produces pivots u_jj
-//! satisfying |u_jj| >= |Im(theta)|, guaranteeing non-singular factorization.
-//! Since pivoting is not needed, the L/U sparsity patterns are deterministic
-//! and identical across all poles, allowing a single symbolic phase to serve
-//! all 24 (CRAM48) or 8 (CRAM16) linear solves.
+//! all pole solves within that call. The fixed elimination order
+//! allows all 24 (CRAM48) or 8 (CRAM16) linear solves to share one pattern.
+//! The imaginary shift alone does not bound the pivots after elimination.
+//! Small pivots can cause loss of accuracy even for a nonsingular system.
 //==============================================================================
 
 class IPFCramSolver : public BatemanSolver {

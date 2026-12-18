@@ -53,7 +53,6 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
         Final atom numbers.
 
     """
-    cv.check_type("order", order, numbers.Integral)
     if order not in (16, 48):
         raise ValueError(f"CRAM order must be 16 or 48, got {order}")
     cv.check_type("substeps", substeps, numbers.Integral)

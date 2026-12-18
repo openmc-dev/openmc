@@ -1582,7 +1582,7 @@ class Material(IDManagerMixin):
             nuc_densities.append(nuc.percent)
             nuc_density_types.append(nuc.percent_type)
 
-        nuc_densities = np.array(nuc_densities)
+        nuc_densities = np.array(nuc_densities, dtype=float)
         nuc_density_types = np.array(nuc_density_types)
 
         percent_in_atom = np.all(nuc_density_types == 'ao')

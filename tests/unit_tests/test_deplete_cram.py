@@ -7,7 +7,7 @@ from pytest import approx
 from scipy.linalg import expm
 
 from openmc.exceptions import InvalidArgumentError
-from openmc.lib.deplete import cram_solve
+from openmc.lib import cram_solve
 
 
 @pytest.mark.parametrize("order", [16, 48])

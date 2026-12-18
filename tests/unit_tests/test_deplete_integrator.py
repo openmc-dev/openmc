@@ -21,7 +21,7 @@ from openmc.deplete import (
     ReactionRates, StepResult, Results, OperatorResult, PredictorIntegrator,
     CECMIntegrator, CF4Integrator, CELIIntegrator, EPCRK4Integrator,
     LEQIIntegrator, SICELIIntegrator, SILEQIIntegrator, pool)
-from openmc.lib.deplete import cram_solve
+from openmc.lib import cram_solve
 
 from tests import dummy_operator
 

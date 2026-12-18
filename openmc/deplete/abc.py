@@ -22,7 +22,7 @@ import numpy as np
 from uncertainties import ufloat
 
 from openmc.checkvalue import check_type, check_greater_than, PathLike
-from openmc.lib.deplete import cram_solve
+from openmc.lib import cram_solve
 from openmc.mpi import comm
 from openmc.utility_funcs import change_directory
 from openmc import Material

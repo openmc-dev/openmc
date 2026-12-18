@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 from openmc.mpi import comm
 from openmc.deplete import Chain, reaction_rates, nuclide, pool
-from openmc.lib.deplete import cram_solve
+from openmc.lib import cram_solve
 from openmc.stats import Discrete
 import pytest
 

@@ -150,9 +150,9 @@ data, such as number densities and reaction rates for each material.
    Results
    StepResult
 
-Integrators use :func:`openmc.lib.deplete.cram_solve` with order 48 by default.
+Integrators use :func:`openmc.lib.cram_solve` with order 48 by default.
 To select order 16, pass ``solver="cram16"`` to an integrator or ``order=16`` to
-:func:`~openmc.lib.deplete.cram_solve` when calling it directly. A custom solver
+:func:`~openmc.lib.cram_solve` when calling it directly. A custom solver
 must accept four positional arguments, ``solver(A, n0, dt, substeps=1)``.
 Additional keyword-only parameters must have defaults.
 

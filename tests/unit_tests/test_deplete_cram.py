@@ -144,3 +144,16 @@ def test_cram_invalid_buffers():
     A.data = np.empty(0)
     with pytest.raises(ValueError):
         cram_solve(A, np.ones(1), 1.0)
+
+
+@pytest.mark.parametrize("solve", [CRAM16, CRAM48, cram_solve])
+def test_cram_input_layout(solve):
+    # One parent decays into a stable daughter. Split the production rate
+    # between two unsorted entries and use a strided initial composition.
+    A = sp.csc_array(([0.5, -1., 0.5], [1, 0, 1], [0, 3, 3]), shape=(2, 2))
+    n0 = np.array([1., 2., 0.])[::2]
+    expected = [np.exp(-1.), 1. - np.exp(-1.)]
+    assert solve(A, n0, 1.) == approx(expected)
+    np.testing.assert_array_equal(A.indices, [1, 0, 1])
+    np.testing.assert_array_equal(A.data, [0.5, -1., 0.5])
+    assert solve(A.tocsr(), n0, 1.) == approx(expected)

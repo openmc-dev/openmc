@@ -7,6 +7,7 @@ import numpy as np
 from numpy.ctypeslib import ndpointer
 
 import openmc.checkvalue as cv
+from .._sparse_compat import csc_array
 from .error import _error_handler
 from . import _dll
 
@@ -35,8 +36,8 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
 
     Parameters
     ----------
-    A : scipy.sparse.csc_array or scipy.sparse.csc_matrix
-        Sparse transmutation matrix in CSC format.
+    A : scipy.sparse array or matrix
+        Square transmutation matrix. Converted to CSC format for the solve.
     n0 : numpy.ndarray
         Initial atom number vector.
     dt : float
@@ -60,6 +61,7 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
     int_max = np.iinfo(np.int32).max
     cv.check_less_than("substeps", substeps, int_max, equality=True)
 
+    A = csc_array(A, dtype=np.float64)
     n = A.shape[0]
     if A.shape != (n, n):
         raise ValueError(f"A must be square, got shape {A.shape}")
@@ -73,12 +75,18 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
     if np.any(A.indptr[1:] < A.indptr[:-1]):
         raise ValueError("Column pointers must be nondecreasing")
     A.check_format(full_check=True)
-    indptr = np.asarray(A.indptr, dtype=np.int32)
-    indices = np.asarray(A.indices, dtype=np.int32)
-    data = np.asarray(A.data, dtype=np.float64)
+    if not A.has_canonical_format:
+        # Sorting and summing duplicates modifies the sparse buffers in place.
+        A = A.copy()
+        A.sum_duplicates()
+
+    n0 = np.ascontiguousarray(n0)
+    indptr = np.ascontiguousarray(A.indptr, dtype=np.int32)
+    indices = np.ascontiguousarray(A.indices, dtype=np.int32)
+    data = np.ascontiguousarray(A.data, dtype=np.float64)
     result = np.empty(n, dtype=np.float64)
 
     _dll.openmc_cram_solve(
-        n, indptr, indices, data, n0, dt, order, int(substeps), result)
+        n, indptr, indices, data, n0, float(dt), order, int(substeps), result)
 
     return result

@@ -5,19 +5,9 @@ Provides :func:`CRAM16` and :func:`CRAM48` solvers for use in
 :mod:`openmc.lib.deplete`.
 """
 
-import numpy as np
-
 from openmc.lib.deplete import cram_solve
-from .._sparse_compat import csc_array
 
 __all__ = ["CRAM16", "CRAM48"]
-
-
-def _cram_solve(A, n0, dt, order, substeps=1):
-    """Single-material CRAM solve via the C++ ``IPFCramSolver`` backend."""
-    return cram_solve(
-        csc_array(A, dtype=np.float64), np.asarray(n0, dtype=np.float64),
-        float(dt), order=order, substeps=substeps)
 
 
 def CRAM48(A, n0, dt, substeps=1):
@@ -52,7 +42,7 @@ def CRAM48(A, n0, dt, substeps=1):
         Final compositions after ``dt``.
 
     """
-    return _cram_solve(A, n0, dt, order=48, substeps=substeps)
+    return cram_solve(A, n0, dt, order=48, substeps=substeps)
 
 
 def CRAM16(A, n0, dt, substeps=1):
@@ -79,4 +69,4 @@ def CRAM16(A, n0, dt, substeps=1):
         Final compositions after ``dt``.
 
     """
-    return _cram_solve(A, n0, dt, order=16, substeps=substeps)
+    return cram_solve(A, n0, dt, order=16, substeps=substeps)

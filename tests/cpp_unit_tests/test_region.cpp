@@ -177,7 +177,7 @@ TEST_CASE("Find boundary after virtual surface crossings")
     // Crossing the plane at x=5 is also virtual because the point is inside
     // the sphere. Exiting the sphere at x=6 is the first true boundary.
     auto [distance, surface] =
-      region.distance({1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 0);
+      region.distance({1.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 0, false);
 
     REQUIRE(distance == Catch::Approx(5.0));
     REQUIRE(surface == 2);
@@ -187,7 +187,7 @@ TEST_CASE("Find boundary after virtual surface crossings")
   {
     // Along -x from x=7, entering the sphere at x=6 is the first boundary.
     auto [distance, surface] =
-      region.distance({7.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}, 0);
+      region.distance({7.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}, 0, false);
 
     REQUIRE(distance == Catch::Approx(1.0));
     REQUIRE(surface == -2);
@@ -199,7 +199,7 @@ TEST_CASE("Find boundary after virtual surface crossings")
     // is virtual, and accumulated roundoff must not cause the sphere exit to
     // be classified as another virtual crossing.
     auto [distance, surface] =
-      region.distance({4.2, 0.6, 0.0}, {1.0, 0.0, 0.0}, -2);
+      region.distance({4.2, 0.6, 0.0}, {1.0, 0.0, 0.0}, -2, false);
 
     REQUIRE(distance == Catch::Approx(1.6));
     REQUIRE(surface == 2);
@@ -218,7 +218,7 @@ TEST_CASE("Ignore roundoff-scale virtual surface crossings")
   openmc::Region region("1 | -2", 0);
   auto [distance, surface] = region.distance(
     {-427.64056354508085, -257.1469395319449, -20.851278766740666},
-    {0.8131471271523302, -0.39377148555937275, 0.4286441026822566}, -1);
+    {0.8131471271523302, -0.39377148555937275, 0.4286441026822566}, -1, false);
 
   REQUIRE(distance == Catch::Approx(603.9161175466262));
   REQUIRE(surface == 1);

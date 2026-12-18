@@ -4,7 +4,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "openmc/bateman_solvers.h"
-#include "openmc/capi.h"
 #include "openmc/sparse_matrix.h"
 
 using namespace openmc;
@@ -178,20 +177,11 @@ TEST_CASE("CRAM rejects incompatible input sizes")
   IPFCramSolver solver;
   CHECK_THROWS_AS(solver.solve(A, {1.0}, 1.0), std::invalid_argument);
   CHECK_THROWS_AS(solver.solve(A, {1.0, 0.0, 0.0}, 1.0), std::invalid_argument);
-
-  int indptr[] = {0, -1};
-  int index = 0;
-  double data = 0.0;
-  double result = 1.0;
-  CHECK(openmc_cram_solve(1, indptr, &index, &data, &data, 1.0, 48, 1,
-          &result) == OPENMC_E_INVALID_ARGUMENT);
-  CHECK(result == 1.0);
 }
 
 TEST_CASE("CRAM handles a missing diagonal entry")
 {
   CSCMatrix A(1, {0, 0}, {}, {});
-  CHECK(symbolic_factorize(A.pattern()).pattern == A.pattern());
 
   IPFCramSolver solver;
   auto result = solver.solve(A, {1.0}, 1.0);

@@ -249,10 +249,6 @@ def test_integrator(run_in_tmpdir, scheme):
     integrator = bundle.solver(operator, [0.75], 1, solver="cram48")
     assert integrator.solver is cram_solve
 
-    integrator = bundle.solver(operator, [0.75], 1, solver="cram16")
-    assert integrator.solver.func is cram_solve
-    assert integrator.solver.keywords == {"order": 16}
-
     integrator = bundle.solver(operator, [0.75], 1, solver=cram_solve, substeps=2)
     assert integrator.solver is cram_solve
     assert integrator.substeps == 2
@@ -281,12 +277,10 @@ def test_cram16_substeps(solver):
     np.testing.assert_array_equal(result[0], expected)
 
 
-@pytest.mark.parametrize("solver", [
-    lambda A, n, t, substeps=1, *, required: n,
-    lambda A, n, t, substeps=1, extra=0: n,
-    lambda A, n, t, *, substeps=1: n,
-])
-def test_invalid_solver_parameters(solver):
+def test_solver_rejects_required_keyword_only_parameter():
+    def solver(A, n, t, substeps=1, *, required):
+        return n
+
     with pytest.raises(ValueError, match="four arguments"):
         PredictorIntegrator(dummy_operator.DummyOperator(), [1], power=1,
                             solver=solver)

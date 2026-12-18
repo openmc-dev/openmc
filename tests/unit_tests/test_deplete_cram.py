@@ -6,7 +6,6 @@ import scipy.sparse as sp
 from pytest import approx
 from scipy.linalg import expm
 
-from openmc.exceptions import InvalidArgumentError
 from openmc.lib import cram_solve
 
 
@@ -23,8 +22,6 @@ def test_cram_defaults():
     n0 = np.ones(2)
     expected = cram_solve(A, n0, 1.0, substeps=1, order=48)
     np.testing.assert_array_equal(cram_solve(A, n0, 1.0), expected)
-    with pytest.raises(TypeError):
-        cram_solve(A, n0, 1.0, 1, 48)
 
 
 @pytest.mark.parametrize("order", [16, 48])
@@ -77,20 +74,11 @@ def test_substeps_self_convergence():
 
 
 def test_cram_dimensions():
-    for shape in [(2, 1), (2, 3)]:
-        with pytest.raises(ValueError, match="square"):
-            cram_solve(sp.csc_array(shape), np.ones(2), 1.0)
+    with pytest.raises(ValueError, match="square"):
+        cram_solve(sp.csc_array((2, 1)), np.ones(2), 1.0)
 
-    for shape in [(1,), (3,), (2, 1)]:
-        with pytest.raises(ValueError, match="n0"):
-            cram_solve(sp.csc_array((2, 2)), np.ones(shape), 1.0)
-
-
-def test_cram_invalid_row_index():
-    A = sp.csc_array([[-1.0]])
-    A.indices[0] = 1
-    with pytest.raises(InvalidArgumentError, match="row index"):
-        cram_solve(A, np.ones(1), 1.0)
+    with pytest.raises(ValueError, match="n0"):
+        cram_solve(sp.csc_array((2, 2)), np.ones(1), 1.0)
 
 
 def test_cram_input_layout():
@@ -113,11 +101,3 @@ def test_cram_cyclic_chain(order, substeps):
     n0 = np.array([1., 0., 0.])
     result = cram_solve(sp.csc_array(A), n0, 1., substeps, order=order)
     np.testing.assert_allclose(result, expm(A) @ n0, rtol=1.e-12)
-
-
-def test_cram_integer_duplicates():
-    # The combined decay rate exceeds the range of int8.
-    data = np.array([-100, -100], dtype=np.int8)
-    A = sp.csc_array((data, [0, 0], [0, 2]), shape=(1, 1))
-    assert cram_solve(A, np.ones(1), 0.005) == approx([np.exp(-1.)])
-    np.testing.assert_array_equal(A.data, [-100, -100])

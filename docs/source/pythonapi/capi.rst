@@ -14,6 +14,7 @@ Functions
 
    calculate_volumes
    current_batch
+   deplete.cram_solve
    export_properties
    export_weight_windows
    feature_enabled

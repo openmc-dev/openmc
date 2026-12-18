@@ -87,6 +87,14 @@ struct SymbolicLUFactorization {
 
 //! Compute symbolic LU fill patterns for left-looking column LU without
 //! pivoting.
+//!
+//! The nonzero pattern of each column is determined by graph reachability
+//! through previously computed columns of L, following the approach of
+//! Gilbert and Peierls. See Sections 3.2 and 6.2 of:
+//!
+//! T. A. Davis, S. Rajamanickam, and W. M. Sid-Lakhdar, "A survey of
+//! direct methods for sparse linear systems," Acta Numerica, 25,
+//! 383–566 (2016).
 SymbolicLUFactorization symbolic_factorize(CSCPattern pattern);
 
 } // namespace openmc

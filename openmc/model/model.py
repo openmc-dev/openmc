@@ -1,5 +1,5 @@
 from __future__ import annotations
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field
 from functools import cache
@@ -522,6 +522,7 @@ class Model:
         # the user-provided intracomm which will either be None or an mpi4py
         # communicator
         openmc.lib.init(args=args, intracomm=intracomm, output=output)
+        openmc.lib.active_model = self
 
     def sync_dagmc_universes(self):
         """Synchronize all DAGMC universes in the current geometry.
@@ -1148,6 +1149,229 @@ class Model:
             pixels = (int(pixels / pixels_y), int(pixels_y))
 
         return origin, width, pixels
+
+    def _voxel_id_map(
+        self,
+        origin: Sequence[float] | None = None,
+        width: Sequence[float] | None = None,
+        pixels: int | Sequence[int] = 1000000,
+        show_overlaps: bool = False,
+        level: int | None = None,
+        **init_kwargs,
+    ) -> np.ndarray:
+        """Generate a three-dimensional ID map of the geometry.
+
+        Parameters
+        ----------
+        origin : Sequence[float], optional
+            Center of the voxel region.
+        width : Sequence[float], optional
+            Width of the voxel region in each coordinate direction.
+        pixels : int or Sequence[int], optional
+            Number of voxels in each direction. An integer specifies the
+            approximate total number of voxels.
+        show_overlaps : bool, optional
+            Whether to mark overlapping cells in the ID data.
+        level : int, optional
+            Universe level to plot. The deepest level is used by default.
+        **init_kwargs
+            Keyword arguments passed to :func:`openmc.lib.init` through
+            :class:`openmc.lib.TemporarySession`.
+
+        Returns
+        -------
+        numpy.ndarray
+            Array with shape (nz, ny, nx, 3). The last dimension contains
+            cell ID, cell instance, and material ID.
+        """
+        import openmc.lib
+        from openmc.lib.plot import _voxel_data
+
+        if openmc.lib.is_initialized:
+            active_model = openmc.lib.active_model
+            if active_model is not None and active_model is not self:
+                raise RuntimeError(
+                    "The OpenMC library is initialized with a different Model "
+                    "than the one used for voxel sampling."
+                )
+            if active_model is None:
+                raise RuntimeError(
+                    "Cannot determine whether the initialized OpenMC library "
+                    "uses this Model. Initialize this Model with Model.init_lib "
+                    "or use a TemporarySession."
+                )
+
+        if isinstance(pixels, Integral):
+            check_greater_than('pixels', pixels, 0)
+            side = round(pixels ** (1.0 / 3.0))
+            pixels = (side, side, side)
+        else:
+            check_type('pixels', pixels, Iterable, Integral)
+            check_length('pixels', pixels, 3)
+            for pixel_count in pixels:
+                check_greater_than('pixels', pixel_count, 0)
+            pixels = tuple(pixels)
+
+        bb = self.bounding_box
+        if (np.isinf(bb.lower_left).any()
+                or np.isinf(bb.upper_right).any()):
+            if origin is None:
+                origin = (0.0, 0.0, 0.0)
+            if width is None:
+                width = (10.0, 10.0, 10.0)
+        else:
+            if origin is None:
+                origin = np.nan_to_num(bb.center)
+            if width is None:
+                width = tuple(bb.width)
+
+        check_type('origin', origin, Iterable, Real)
+        check_length('origin', origin, 3)
+        check_type('width', width, Iterable, Real)
+        check_length('width', width, 3)
+        for extent in width:
+            check_greater_than('width', extent, 0.0)
+        origin = tuple(origin)
+        width = tuple(width)
+        check_type('show_overlaps', show_overlaps, bool)
+        if level is not None:
+            check_type('level', level, Integral)
+            check_greater_than('level', level, 0, equality=True)
+
+        init_kwargs.setdefault('output', False)
+        init_kwargs.setdefault('args', ['-c'])
+
+        with openmc.lib.TemporarySession(self, **init_kwargs):
+            id_map = _voxel_data(
+                origin, width, pixels, show_overlaps,
+                -1 if level is None else level)
+
+        return id_map
+
+    def voxel_plot(
+        self,
+        origin: Sequence[float] | None = None,
+        width: Sequence[float] | None = None,
+        pixels: int | Sequence[int] = 1000000,
+        color_by: str = 'cell',
+        background: Iterable[int] | str | None = None,
+        mask_components: Iterable | None = None,
+        mask_background: Iterable[int] | str | None = None,
+        show_overlaps: bool = False,
+        overlap_color: Iterable[int] | str | None = None,
+        colors: Mapping | None = None,
+        level: int | None = None,
+        output: PathLike | None = 'voxel_plot.vti',
+        **init_kwargs,
+    ) -> Path:
+        """Create a 3D voxel plot and write it directly to a VTK file.
+
+        Parameters
+        ----------
+        origin : Sequence[float], optional
+            Center of the voxel plot.
+        width : Sequence[float], optional
+            Width of the voxel plot in each coordinate direction.
+        pixels : int or Sequence[int], optional
+            Number of voxels in each direction.
+        color_by : {'cell', 'material'}, optional
+            Property used to identify voxels.
+        background : iterable of int or str, optional
+            Color for voxels outside the geometry or filled with void.
+        mask_components : iterable of Cell, Material, or int, optional
+            Domains to display with ``mask_background``.
+        mask_background : iterable of int or str, optional
+            Color for masked voxels.
+        show_overlaps : bool, optional
+            Whether to mark overlapping cells with ``overlap_color``.
+        overlap_color : iterable of int or str, optional
+            Color used for overlapping voxels.
+        colors : dict, optional
+            Mapping from cells, materials, or IDs to RGB colors.
+        level : int, optional
+            Universe level to plot. The deepest level is used by default.
+        output : PathLike, optional
+            Path for the output ``.vti`` file.
+        **init_kwargs
+            Keyword arguments passed to :func:`openmc.lib.init` through
+            :class:`openmc.lib.TemporarySession`.
+
+        Returns
+        -------
+        pathlib.Path
+            Path of the output VTK file.
+        """
+        check_value('color_by', color_by, ('cell', 'material'))
+
+        for color_name, color in (
+            ('background', background),
+            ('mask_background', mask_background),
+            ('overlap_color', overlap_color),
+        ):
+            if color is not None:
+                openmc.VoxelPlot._check_color(color_name, color)
+        check_type('show_overlaps', show_overlaps, bool)
+        if level is not None:
+            check_type('level', level, Integral)
+            check_greater_than('level', level, 0, equality=True)
+        if mask_components is not None:
+            if isinstance(mask_components, Iterable):
+                mask_components = tuple(mask_components)
+            check_type(
+                'mask_components', mask_components, Iterable,
+                (openmc.Cell, openmc.Material, Integral))
+        if colors is not None:
+            check_type('colors', colors, Mapping)
+            for domain, color in colors.items():
+                check_type(
+                    'plot color key', domain,
+                    (openmc.Cell, openmc.Material, Integral))
+                openmc.VoxelPlot._check_color('plot color value', color)
+
+        id_map = self._voxel_id_map(
+            origin=origin,
+            width=width,
+            pixels=pixels,
+            show_overlaps=show_overlaps,
+            level=level,
+            **init_kwargs,
+        )
+        if color_by == 'cell':
+            data = id_map[..., 0]
+        else:
+            data = id_map[..., 2]
+
+        if origin is None:
+            bb = self.bounding_box
+            if (np.isinf(bb.lower_left).any()
+                    or np.isinf(bb.upper_right).any()):
+                origin = (0.0, 0.0, 0.0)
+            else:
+                origin = np.nan_to_num(bb.center)
+        if width is None:
+            bb = self.bounding_box
+            if (np.isinf(bb.lower_left).any()
+                    or np.isinf(bb.upper_right).any()):
+                width = (10.0, 10.0, 10.0)
+            else:
+                width = tuple(bb.width)
+
+        if isinstance(pixels, Integral):
+            pixels = (round(pixels ** (1.0 / 3.0)),) * 3
+        if output is None:
+            output = 'voxel_plot.vti'
+
+        from openmc.plots import _voxel_data_to_vtk, _voxel_id_map_to_rgb
+        return _voxel_data_to_vtk(
+            data,
+            origin=origin,
+            width=width,
+            pixels=pixels,
+            output=output,
+            colors=_voxel_id_map_to_rgb(
+                id_map, color_by, colors, background, mask_components,
+                mask_background, show_overlaps, overlap_color),
+        )
 
     def id_map(
         self,

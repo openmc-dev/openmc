@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import openmc
 import openmc.examples
 import pytest
@@ -99,6 +100,108 @@ def test_voxel_plot(run_in_tmpdir):
     slice_plot = openmc.SlicePlot()
     with pytest.raises(AttributeError):
         slice_plot.to_vtk('shimmy.vti')
+
+
+def test_model_voxel_plot_writes_vti_directly(run_in_tmpdir):
+    vtk = pytest.importorskip('vtk')
+    sphere = openmc.Sphere(r=1.0, boundary_type='vacuum')
+    cell = openmc.Cell(region=-sphere)
+    model = openmc.Model(geometry=openmc.Geometry([cell]))
+
+    output = model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(1, 1, 1),
+        pixels=(2, 3, 4),
+        output='direct_voxel.vti',
+    )
+
+    reader = vtk.vtkXMLImageDataReader()
+    reader.SetFileName(str(output))
+    reader.Update()
+    assert reader.GetOutput().GetDimensions() == (3, 4, 5)
+    cell_ids = reader.GetOutput().GetCellData().GetArray('id')
+    assert cell_ids.GetNumberOfTuples() == 24
+    assert all(cell_ids.GetValue(i) == cell.id for i in range(24))
+    assert not Path('direct_voxel.h5').exists()
+
+
+def test_voxel_plot_rejects_different_initialized_model(monkeypatch):
+    active_model = openmc.Model()
+    receiver = openmc.Model()
+    monkeypatch.setattr(openmc.lib, 'is_initialized', True)
+    monkeypatch.setattr(openmc.lib, 'active_model', active_model)
+
+    with pytest.raises(RuntimeError, match='different Model'):
+        receiver._voxel_id_map(pixels=(1, 1, 1))
+
+
+def test_voxel_plot_reuses_mask_component_tuple(monkeypatch):
+    model = openmc.Model()
+    cell = openmc.Cell()
+    id_map = np.empty((1, 1, 1, 3), dtype=np.int32)
+    id_map[...] = cell.id
+    monkeypatch.setattr(model, '_voxel_id_map', lambda **kwargs: id_map)
+
+    from openmc import plots
+    captured = {}
+
+    def capture_rgb(id_map, color_by, colors, background, mask_components,
+                    mask_background, show_overlaps, overlap_color):
+        captured['mask_components'] = mask_components
+        return np.zeros((*id_map.shape[:3], 3), dtype=np.uint8)
+
+    monkeypatch.setattr(plots, '_voxel_id_map_to_rgb', capture_rgb)
+    monkeypatch.setattr(
+        plots, '_voxel_data_to_vtk',
+        lambda data, origin, width, pixels, output, colors: Path(output))
+
+    model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(1, 1, 1),
+        pixels=(1, 1, 1),
+        mask_components=(component for component in (cell,)),
+        output='masked.vti',
+    )
+
+    assert captured['mask_components'] == (cell,)
+
+
+def test_model_voxel_plot_supports_style_options(run_in_tmpdir):
+    vtk = pytest.importorskip('vtk')
+    sphere = openmc.Sphere(r=1.0, boundary_type='vacuum')
+    cell = openmc.Cell(region=-sphere)
+    model = openmc.Model(geometry=openmc.Geometry([cell]))
+
+    output = model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(4, 4, 4),
+        pixels=(3, 3, 3),
+        background='blue',
+        show_overlaps=True,
+        overlap_color='yellow',
+        colors={cell: 'red'},
+        level=0,
+        output='colored_voxel.vti',
+    )
+    reader = vtk.vtkXMLImageDataReader()
+    reader.SetFileName(str(output))
+    reader.Update()
+    colors = reader.GetOutput().GetCellData().GetArray('color')
+    assert colors.GetTuple(13) == (255.0, 0.0, 0.0)
+    assert colors.GetTuple(0) == (0.0, 0.0, 255.0)
+
+    masked_output = model.voxel_plot(
+        origin=(0, 0, 0),
+        width=(4, 4, 4),
+        pixels=(3, 3, 3),
+        mask_components=[cell],
+        mask_background='green',
+        output='masked_voxel.vti',
+    )
+    reader.SetFileName(str(masked_output))
+    reader.Update()
+    colors = reader.GetOutput().GetCellData().GetArray('color')
+    assert colors.GetTuple(13) == (0.0, 128.0, 0.0)
 
 
 def test_attributes(myplot):

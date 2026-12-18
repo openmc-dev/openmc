@@ -284,6 +284,108 @@ def _get_plot_image(plot, cwd):
     return Image(str(png_file))
 
 
+def _voxel_data_to_vtk(
+    data: np.ndarray,
+    origin: Iterable[float],
+    width: Iterable[float],
+    pixels: Iterable[int],
+    output: PathLike | None = 'voxel_plot.vti',
+    colors: np.ndarray | None = None,
+) -> Path:
+    """Write a voxel ID array directly to a VTK image data file."""
+    import vtk
+
+    if output is None:
+        output = 'voxel_plot.vti'
+    output = Path(output)
+    if output.suffix != '.vti':
+        output = output.with_suffix('.vti')
+
+    nx, ny, nz = pixels
+    lower_left = np.asarray(origin) - 0.5*np.asarray(width)
+    spacing = np.asarray(width) / np.asarray(pixels)
+
+    grid = vtk.vtkImageData()
+    grid.SetDimensions(nx + 1, ny + 1, nz + 1)
+    grid.SetOrigin(*lower_left)
+    grid.SetSpacing(*spacing)
+
+    vtk_data = np.ascontiguousarray(data).ravel()
+    array = vtk.vtkIntArray()
+    array.SetName('id')
+    array.SetArray(vtk_data, vtk_data.size, True)
+    grid.GetCellData().AddArray(array)
+
+    if colors is not None:
+        vtk_colors = np.ascontiguousarray(colors).reshape(-1, 3)
+        color_array = vtk.vtkUnsignedCharArray()
+        color_array.SetName('color')
+        color_array.SetNumberOfComponents(3)
+        color_array.SetArray(vtk_colors, vtk_colors.size, True)
+        grid.GetCellData().SetScalars(color_array)
+
+    writer = vtk.vtkXMLImageDataWriter()
+    if vtk.vtkVersion.GetVTKMajorVersion() > 5:
+        writer.SetInputData(grid)
+    else:
+        writer.SetInput(grid)
+    writer.SetFileName(str(output))
+    if not writer.Write():
+        raise OSError(f"Unable to write voxel plot to {output}")
+    return output
+
+
+def _voxel_id_map_to_rgb(
+    id_map: np.ndarray,
+    color_by: str,
+    colors: Mapping | None,
+    background: Iterable[int] | str | None,
+    mask_components: Iterable | None,
+    mask_background: Iterable[int] | str | None,
+    show_overlaps: bool,
+    overlap_color: Iterable[int] | str | None,
+) -> np.ndarray:
+    """Convert voxel IDs and plot color options to RGB data."""
+    id_index = 0 if color_by == 'cell' else 2
+    ids = id_map[..., id_index]
+
+    def as_rgb(color, default):
+        if color is None:
+            color = default
+        if isinstance(color, str):
+            color = _SVG_COLORS[color.lower()]
+        return np.rint(color).astype(np.uint8)
+
+    background_rgb = as_rgb(background, (255, 255, 255))
+    rgb = np.empty((*ids.shape, 3), dtype=np.uint8)
+    rgb[...] = background_rgb
+
+    color_map = {}
+    if colors is not None:
+        for domain, color in colors.items():
+            uid = PlotBase._get_id(domain)
+            color_map[uid] = as_rgb(color, background_rgb)
+
+    rng = np.random.RandomState(1)
+    for uid in np.unique(ids):
+        voxel_mask = ids == uid
+        if uid == -3 and show_overlaps:
+            rgb[voxel_mask] = as_rgb(overlap_color, (255, 0, 0))
+        elif uid in color_map:
+            rgb[voxel_mask] = color_map[uid]
+        elif uid > 0:
+            rgb[voxel_mask] = rng.randint(0, 256, 3)
+
+    if mask_components is not None:
+        mask_ids = [
+            PlotBase._get_id(component) for component in mask_components
+        ]
+        masked = np.isin(ids, mask_ids)
+        rgb[masked] = as_rgb(mask_background, background_rgb)
+
+    return rgb
+
+
 def voxel_to_vtk(voxel_file: PathLike, output: PathLike = 'plot.vti'):
     """Converts a voxel HDF5 file to a VTK file
 

@@ -115,6 +115,27 @@ formats. Once processed into a standard 3D file format, colors and masks can be
 defined using the stored ID numbers to better explore the geometry. The process
 for doing this will depend on the 3D viewer, but should be straightforward.
 
+For a Python-built model, :meth:`Model.voxel_plot` writes a VTK ImageData file
+directly without creating an intermediate HDF5 voxel file::
+
+  model = openmc.Model(geometry=geometry, materials=materials)
+  model.voxel_plot(
+      width=(100., 100., 50.),
+      pixels=(400, 400, 200),
+      color_by='material',
+      output='geometry.vti'
+  )
+
+The convenience methods are also available on :class:`Geometry`,
+:class:`Universe`, :class:`Cell`, and :class:`Region`. Direct output requires
+the optional ``vtk`` Python package. Geometry sampling runs in OpenMC's native
+library, but the ID data is held in memory while the VTK file is written, so
+large voxel counts can still require substantial memory. The methods also
+accept voxel plot options such as ``color_by``, ``colors``, ``background``,
+``mask_components``, ``mask_background``, ``show_overlaps``,
+``overlap_color``, and ``level``. The VTI file contains both the domain IDs and
+an RGB color array for ParaView.
+
 .. note:: 3D voxel plotting can be very computer intensive for the viewing
           program (Visit, ParaView, etc.) if the number of voxels is large (>10
           million or so).  Thus if you want an accurate picture that renders

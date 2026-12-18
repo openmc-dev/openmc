@@ -41,9 +41,53 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <numeric>
 #include <string>
+
+namespace openmc {
+namespace {
+using WallClock = std::chrono::steady_clock;
+WallClock::time_point walltime_start;
+bool walltime_reached {false};
+
+void initialize_walltime()
+{
+  walltime_reached = false;
+  if (settings::max_walltime == 0.0)
+    return;
+
+  if (settings::run_mode != RunMode::FIXED_SOURCE ||
+      settings::solver_type != SolverType::MONTE_CARLO ||
+      !settings::reduce_tallies || settings::cmfd_run ||
+      settings::surf_source_write || settings::restart_run) {
+    fatal_error(
+      "max_walltime currently supports fresh fixed-source Monte Carlo "
+      "simulations with batch tally reduction, without CMFD or "
+      "surface-source writing.");
+  }
+  walltime_start = WallClock::now();
+}
+
+void check_walltime()
+{
+  if (settings::max_walltime == 0.0)
+    return;
+
+  if (mpi::master) {
+    const double elapsed =
+      std::chrono::duration<double>(WallClock::now() - walltime_start).count();
+    walltime_reached = elapsed >= settings::max_walltime;
+    if (walltime_reached)
+      write_message("Walltime limit reached.", 5);
+  }
+#ifdef OPENMC_MPI
+  MPI_Bcast(&walltime_reached, 1, MPI_C_BOOL, 0, mpi::intracomm);
+#endif
+}
+} // namespace
+} // namespace openmc
 
 //==============================================================================
 // C API functions
@@ -82,6 +126,8 @@ int openmc_simulation_init()
   // Skip if simulation has already been initialized
   if (simulation::initialized)
     return 0;
+
+  initialize_walltime();
 
   // Initialize nuclear data (energy limits, log grid)
   if (settings::run_CE) {
@@ -301,6 +347,8 @@ int openmc_next_batch(int* status)
       *status = STATUS_EXIT_MAX_BATCH;
     } else if (simulation::satisfy_triggers) {
       *status = STATUS_EXIT_ON_TRIGGER;
+    } else if (walltime_reached) {
+      *status = STATUS_EXIT_WALLTIME;
     } else {
       *status = STATUS_EXIT_NORMAL;
     }
@@ -316,7 +364,8 @@ bool openmc_is_statepoint_batch()
   if (!simulation::initialized)
     return false;
   else
-    return contains(settings::statepoint_batch, simulation::current_batch);
+    return walltime_reached ||
+           contains(settings::statepoint_batch, simulation::current_batch);
 }
 
 namespace openmc {
@@ -550,9 +599,12 @@ void finalize_batch()
     settings::statepoint_batch.insert(simulation::current_batch);
   }
 
+  check_walltime();
+
   // Write out state point if it's been specified for this batch and is not
   // a CMFD run instance
-  if (contains(settings::statepoint_batch, simulation::current_batch) &&
+  if ((contains(settings::statepoint_batch, simulation::current_batch) ||
+        walltime_reached) &&
       !settings::cmfd_run) {
     if (contains(settings::sourcepoint_batch, simulation::current_batch) &&
         settings::source_write && !settings::source_separate) {

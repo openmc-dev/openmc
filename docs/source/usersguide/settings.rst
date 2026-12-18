@@ -101,6 +101,21 @@ central limit theorem is satisfied (about 30). Otherwise, reducing the overall
 uncertainty in your simulation by a factor of 2 will require using 4 times as
 many batches (since the standard deviation decreases as :math:`1/\sqrt{N}`).
 
+Walltime Limit
+--------------
+
+For fresh fixed-source Monte Carlo simulations with batch tally reduction,
+:attr:`Settings.max_walltime` sets an optional elapsed time limit in seconds::
+
+   settings.max_walltime = 23 * 3600
+
+The clock starts at simulation initialization, and the limit is checked at
+completed batch boundaries. The stopping batch is included in the tallies and
+a statepoint is written using the usual filename convention. A walltime limit
+is not a hard deadline: the current batch, output and finalization may extend
+beyond it. The limit is disabled by default or when set to zero. It is not
+supported with restart, CMFD or surface-source writing.
+
 Number of Inactive Batches
 --------------------------
 

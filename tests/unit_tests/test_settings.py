@@ -248,3 +248,24 @@ def test_properties_file_load(tmp_path, mpi_intracomm):
             assert mat.get_density('atom/b-cm') == pytest.approx(
                 orig_density * density_factor, rel=1e-5
             )
+
+
+@pytest.mark.parametrize('value', [None, 0, 0.25, 3600])
+def test_max_walltime_xml(value):
+    settings = openmc.Settings(max_walltime=value)
+    elem = settings.to_xml_element()
+    assert (elem.find('max_walltime') is None) == (value is None)
+    restored = openmc.Settings.from_xml_element(elem)
+    assert restored.max_walltime == value
+
+
+@pytest.mark.parametrize('value', [-1, float('nan'), float('inf'), -float('inf')])
+def test_invalid_max_walltime(value):
+    with pytest.raises(ValueError):
+        openmc.Settings(max_walltime=value)
+
+
+@pytest.mark.parametrize('value', ['1', True])
+def test_max_walltime_type(value):
+    with pytest.raises(TypeError):
+        openmc.Settings(max_walltime=value)

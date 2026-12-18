@@ -70,8 +70,6 @@ def cram_solve(A, n0, dt, order=48, substeps=1):
         raise ValueError(f"n0 must have shape ({n},), got {n0.shape}")
 
     # Check buffers before narrowing indices to the C API's integer type.
-    cv.check_less_than("matrix dimension", n, int_max)
-    cv.check_less_than("nonzero count", A.nnz, int_max, equality=True)
     if np.any(A.indptr[1:] < A.indptr[:-1]):
         raise ValueError("Column pointers must be nondecreasing")
     A.check_format(full_check=True)

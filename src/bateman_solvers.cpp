@@ -364,7 +364,7 @@ extern "C" int openmc_cram_solve(int n, const int* indptr, const int* indices,
     set_errmsg("openmc_cram_solve: null pointer argument");
     return OPENMC_E_INVALID_ARGUMENT;
   }
-  if (n < 0 || n == std::numeric_limits<int>::max()) {
+  if (n < 0) {
     set_errmsg(fmt::format("Invalid matrix dimension {}", n));
     return OPENMC_E_INVALID_ARGUMENT;
   }

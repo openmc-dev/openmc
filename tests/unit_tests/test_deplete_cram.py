@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 from pytest import approx
+from scipy.linalg import expm
 
 from openmc.deplete.cram import CRAM16, CRAM48
 from openmc.lib.deplete import cram_solve
@@ -164,3 +165,13 @@ def test_cram_large_decay_rate(solve):
     # The rate fits in double precision but its square overflows.
     A = sp.csc_array([[-1.e160, 0.], [1.e160, 0.]])
     assert solve(A, np.array([1., 0.]), 1.) == approx([0., 1.])
+
+
+@pytest.mark.parametrize("solve", [CRAM16, CRAM48])
+@pytest.mark.parametrize("substeps", [1, 3])
+def test_cram_cyclic_chain(solve, substeps):
+    # Eliminating the first state introduces a coupling from state 3 to 2.
+    A = np.array([[-1., 0., 3.], [1., -2., 0.], [0., 2., -3.]])
+    n0 = np.array([1., 0., 0.])
+    result = solve(sp.csc_array(A), n0, 1., substeps=substeps)
+    np.testing.assert_allclose(result, expm(A) @ n0, rtol=1.e-12)

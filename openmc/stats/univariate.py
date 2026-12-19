@@ -2001,7 +2001,9 @@ class Mixture(Univariate):
         out_wgt = np.empty_like(idx, dtype=float)
         for i in np.unique(idx):
             n_dist_samples = np.count_nonzero(idx == i)
-            samples, weights = self.distribution[i].sample(n_dist_samples)
+            child_seed = int(rng.randint(2**32, dtype=np.uint32))
+            samples, weights = self.distribution[i].sample(
+                n_dist_samples, seed=child_seed)
             out[idx == i] = samples
             out_wgt[idx == i] = weights
         return out, out_wgt
@@ -2033,7 +2035,9 @@ class Mixture(Univariate):
         out_wgt = np.empty_like(idx, dtype=float)
         for i in np.unique(idx):
             n_dist_samples = np.count_nonzero(idx == i)
-            samples, weights = self.distribution[i].sample(n_dist_samples)
+            child_seed = int(rng.randint(2**32, dtype=np.uint32))
+            samples, weights = self.distribution[i].sample(
+                n_dist_samples, seed=child_seed)
             out[idx == i] = samples
             out_wgt[idx == i] = weights * idx_wgt[idx == i]
         return out, out_wgt

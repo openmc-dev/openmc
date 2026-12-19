@@ -160,9 +160,12 @@ original description of the algorithm presented by `Pusa
 
 3. :math:`\mathbf{n} \gets \alpha_0 \mathbf{n}`
 
-The :math:`k`\ th order approximation for CRAM requires solving :math:`k/2`
-sparse linear systems. OpenMC relies on functionality from
-:mod:`scipy.sparse.linalg` for solving the linear systems.
+For an order-:math:`k` approximation, :func:`openmc.lib.cram_solve` solves
+:math:`k/2` sparse linear systems in C++. The systems differ only in their
+diagonal shifts, so the solver computes the sparsity patterns of the LU
+factors once and uses them for every pole. When a time interval is split
+into equal substeps, the solver also reuses the numerical factors for each
+pole across substeps.
 
 -------------------
 Data Considerations

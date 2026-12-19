@@ -86,6 +86,7 @@ from .math import *
 from .plot import *
 from .weight_windows import *
 from .dagmc import *
+from .deplete import cram_solve
 
 # Flag to denote whether or not openmc.lib.init has been called
 # TODO: Establish and use a flag in the C++ code to represent the status of the

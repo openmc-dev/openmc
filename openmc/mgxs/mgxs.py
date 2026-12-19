@@ -56,8 +56,8 @@ for rxn in ARBITRARY_VECTOR_TYPES:
     # Preclude the fission channels from being treated as a matrix
     if rxn not in [REACTION_NAME[mt] for mt in FISSION_MTS]:
         split_rxn = rxn.strip("()").split(",")
-        if len(split_rxn) > 1 and "n" in split_rxn[1]:
-            # Then there is a neutron product, so it can also be a matrix
+        # If there is a neutron product, it can be a matrix
+        if len(split_rxn) > 1 and ("n" in split_rxn[1] or "elastic" in split_rxn[1]):
             ARBITRARY_MATRIX_TYPES.append(rxn + " matrix")
 ARBITRARY_MATRIX_TYPES = tuple(ARBITRARY_MATRIX_TYPES)
 

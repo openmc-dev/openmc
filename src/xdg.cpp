@@ -142,10 +142,9 @@ void XDGMesh::prepare_for_point_location()
   // A mesh can be used by several mesh filters, weight windows and random ray
   // subdivision, which each prepare it; preparing XDG again would register
   // its volumes and build its trees again
-  if (prepared_)
+  if (xdg_->ray_tracing_interface()->num_registered_element_trees() > 0)
     return;
   xdg_->prepare_raytracer();
-  prepared_ = true;
 }
 
 Position XDGMesh::sample_element(int32_t bin, uint64_t* seed) const
@@ -356,9 +355,8 @@ std::vector<int> XDGMesh::connectivity(int id) const
 
 double XDGMesh::volume(int bin) const
 {
-  // Positive whatever the element's node order
   double vol =
-    std::abs(xdg_->mesh_manager()->element_volume(bin_to_mesh_id(bin)));
+    positive_volume(xdg_->mesh_manager()->element_volume(bin_to_mesh_id(bin)));
   if (length_multiplier_ > 0.0) {
     vol *= length_multiplier_ * length_multiplier_ * length_multiplier_;
   }

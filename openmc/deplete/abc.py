@@ -1,7 +1,7 @@
 """abc module.
 
 This module contains Abstract Base Classes for implementing operator,
-integrator, depletion system solver, and operator helper classes
+integrator, and operator helper classes
 """
 
 from __future__ import annotations
@@ -9,7 +9,8 @@ from abc import ABC, abstractmethod
 from collections import namedtuple, defaultdict
 from collections.abc import Iterable, Callable
 from copy import deepcopy
-from inspect import signature
+from functools import partial
+from inspect import Parameter, signature
 from numbers import Real, Integral
 from pathlib import Path
 from textwrap import dedent
@@ -21,6 +22,7 @@ import numpy as np
 from uncertainties import ufloat
 
 from openmc.checkvalue import check_type, check_greater_than, PathLike
+from openmc.lib import cram_solve
 from openmc.mpi import comm
 from openmc.utility_funcs import change_directory
 from openmc import Material
@@ -37,7 +39,7 @@ from .keff_search_control import _KeffSearchControl
 __all__ = [
     "OperatorResult", "TransportOperator",
     "ReactionRateHelper", "NormalizationHelper", "FissionYieldHelper",
-    "Integrator", "SIIntegrator", "DepSystemSolver", "add_params"]
+    "Integrator", "SIIntegrator", "add_params"]
 
 
 def _normalize_timesteps(
@@ -617,8 +619,9 @@ class Integrator(ABC):
             * ``n1`` is a :class:`numpy.ndarray` of compositions at the next
               time step. Expected to be of the same shape as ``n0``
 
-        Solvers that do not support multiple substeps should raise an exception
-        when ``substeps > 1``.
+        Additional keyword-only parameters must have defaults. Solvers that
+        do not support multiple substeps should raise an exception when
+        ``substeps > 1``.
 
     transfer_rates : openmc.deplete.TransferRates
         Transfer rates for the depletion system used to model continuous
@@ -640,7 +643,7 @@ class Integrator(ABC):
             power_density: Optional[Union[float, Sequence[float]]] = None,
             source_rates: Optional[Union[float, Sequence[float]]] = None,
             timestep_units: str = 's',
-            solver: str = "cram48",
+            solver: str | Callable = "cram48",
             substeps: int = 1,
             continue_timesteps: bool = False,
         ):
@@ -703,13 +706,10 @@ class Integrator(ABC):
         self._keff_search_control = None
 
         if isinstance(solver, str):
-            # Delay importing of cram module, which requires this file
             if solver == "cram48":
-                from .cram import CRAM48
-                self._solver = CRAM48
+                self._solver = cram_solve
             elif solver == "cram16":
-                from .cram import CRAM16
-                self._solver = CRAM16
+                self._solver = partial(cram_solve, order=16)
             else:
                 raise ValueError(
                     f"Solver {solver} not understood. Expected 'cram48' or 'cram16'")
@@ -734,22 +734,18 @@ class Integrator(ABC):
             self._solver = func
             return
 
-        params = list(sig.parameters.values())
-
-        # Inspect arguments
-        if len(params) != 4:
+        # The pool passes four positional arguments and no keywords.
+        params = [
+            p for p in sig.parameters.values()
+            if p.kind != Parameter.KEYWORD_ONLY or p.default is Parameter.empty
+        ]
+        positional = (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+        if len(params) != 4 or any(p.kind not in positional for p in params):
             raise ValueError(
-                "Function {} must support four arguments "
-                "(A, n0, t, substeps=1): {!s}"
-                .format(func, sig))
+                f"Solver {func} must accept four arguments (A, n0, t, substeps=1) "
+                "and only optional keyword-only parameters after them.")
 
-        for ix, param in enumerate(params):
-            if param.kind in {param.KEYWORD_ONLY, param.VAR_KEYWORD,
-                              param.VAR_POSITIONAL}:
-                raise ValueError(
-                    f"Keyword arguments like {ix} at position {param} are not allowed")
-
-        if len(params) == 4 and params[3].default != 1:
+        if params[3].default != 1:
             raise ValueError(
                 f"Fourth solver argument must default to 1, not {params[3].default}")
 
@@ -1298,8 +1294,9 @@ class SIIntegrator(Integrator):
             * ``n1`` is a :class:`numpy.ndarray` of compositions at the next
               time step. Expected to be of the same shape as ``n0``
 
-        Solvers that do not support multiple substeps should raise an exception
-        when ``substeps > 1``.
+        Additional keyword-only parameters must have defaults. Solvers that
+        do not support multiple substeps should raise an exception when
+        ``substeps > 1``.
 
         .. versionadded:: 0.12
 
@@ -1314,7 +1311,7 @@ class SIIntegrator(Integrator):
             source_rates: Optional[Sequence[float]] = None,
             timestep_units: str = 's',
             n_steps: int = 10,
-            solver: str = "cram48",
+            solver: str | Callable = "cram48",
             substeps: int = 1,
             continue_timesteps: bool = False,
         ):
@@ -1438,42 +1435,3 @@ class SIIntegrator(Integrator):
             self.operator.write_bos_data(self._i_res + len(self))
 
         self.operator.finalize()
-
-
-class DepSystemSolver(ABC):
-    r"""Abstract class for solving depletion equations
-
-    Responsible for solving
-
-    .. math::
-
-        \frac{\partial \vec{N}}{\partial t} = \bar{A}\vec{N}(t),
-
-    for :math:`0< t\leq t +\Delta t`, given :math:`\vec{N}(0) = \vec{N}_0`
-
-    """
-
-    @abstractmethod
-    def __call__(self, A, n0, dt, substeps=1):
-        """Solve the linear system of equations for depletion
-
-        Parameters
-        ----------
-        A : scipy.sparse.csc_array
-            Sparse transmutation matrix ``A[j, i]`` describing rates at
-            which isotope ``i`` transmutes to isotope ``j``
-        n0 : numpy.ndarray
-            Initial compositions, typically given in number of atoms in some
-            material or an atom density
-        dt : float
-            Time [s] of the specific interval to be solved
-        substeps : int, optional
-            Number of substeps to use when the solver supports substepping.
-
-        Returns
-        -------
-        numpy.ndarray
-            Final compositions after ``dt``. Should be of identical shape
-            to ``n0``.
-
-        """

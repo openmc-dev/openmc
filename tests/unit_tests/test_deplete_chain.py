@@ -9,7 +9,8 @@ import warnings
 
 import numpy as np
 from openmc.mpi import comm
-from openmc.deplete import Chain, reaction_rates, nuclide, cram, pool
+from openmc.deplete import Chain, reaction_rates, nuclide, pool
+from openmc.lib import cram_solve
 from openmc.stats import Discrete
 import pytest
 
@@ -464,7 +465,7 @@ def test_fission_yield_attribute(simple_chain):
     dummy_conc = [[1, 2]] * (len(empty_chain.fission_yields) + 1)
     with pytest.raises(
             ValueError, match="fission yield.*not equal.*compositions"):
-        pool.deplete(cram.CRAM48, empty_chain, dummy_conc, None, 0.5)
+        pool.deplete(cram_solve, empty_chain, dummy_conc, None, 0.5)
 
 
 def test_validate(simple_chain):

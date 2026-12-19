@@ -94,6 +94,13 @@ void reset_timers()
   simulation::time_event_collision.reset();
   simulation::time_event_death.reset();
   simulation::time_update_src.reset();
+  simulation::time_ray_comms.reset();
+  simulation::time_ray_buffering.reset();
+  simulation::time_decomposition_handling.reset();
+  simulation::time_load_balance.reset();
+  simulation::time_generate_voronoi_centers.reset();
+  simulation::time_source_region_exchange.reset();
+  simulation::time_mpi_imbalance.reset();
 }
 
 } // namespace openmc

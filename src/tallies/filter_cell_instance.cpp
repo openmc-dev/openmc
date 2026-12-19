@@ -112,7 +112,7 @@ void CellInstanceFilter::to_statepoint(hid_t filter_group) const
   tensor::Tensor<size_t> data({n, 2});
   for (int64_t i = 0; i < n; ++i) {
     const auto& x = cell_instances_[i];
-    data(i, 0) = model::cells[x.index_cell]->id_;
+    data(i, 0) = model::cells[x.index_cell]->id();
     data(i, 1) = x.instance;
   }
   write_dataset(filter_group, "bins", data);
@@ -121,7 +121,7 @@ void CellInstanceFilter::to_statepoint(hid_t filter_group) const
 std::string CellInstanceFilter::text_label(int bin) const
 {
   const auto& x = cell_instances_[bin];
-  auto cell_id = model::cells[x.index_cell]->id_;
+  auto cell_id = model::cells[x.index_cell]->id();
   return "Cell " + std::to_string(cell_id) + ", Instance " +
          std::to_string(x.instance);
 }

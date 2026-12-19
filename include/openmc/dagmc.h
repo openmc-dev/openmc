@@ -188,7 +188,6 @@ public:
   bool has_graveyard() const { return has_graveyard_; }
 
 private:
-  void set_id();        //!< Deduce the universe id from model::universes
   void init_dagmc();    //!< Create and initialise DAGMC pointer
   void init_metadata(); //!< Create and initialise dagmcMetaData pointer
   void init_geometry(const MaterialOverrides& material_overrides,

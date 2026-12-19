@@ -18,7 +18,7 @@ void CellFromFilter::get_all_bins(
 
 std::string CellFromFilter::text_label(int bin) const
 {
-  return "Cell from " + std::to_string(model::cells[cells_[bin]]->id_);
+  return "Cell from " + std::to_string(model::cells[cells_[bin]]->id());
 }
 
 } // namespace openmc

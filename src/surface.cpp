@@ -28,7 +28,7 @@ namespace openmc {
 //==============================================================================
 
 namespace model {
-std::unordered_map<int, int> surface_map;
+std::unordered_map<int32_t, int32_t> surface_map;
 vector<unique_ptr<Surface>> surfaces;
 } // namespace model
 
@@ -62,14 +62,10 @@ Surface::Surface() {} // empty constructor
 
 Surface::Surface(pugi::xml_node surf_node)
 {
-  if (check_for_node(surf_node, "id")) {
-    id_ = std::stoi(get_node_value(surf_node, "id"));
-    if (contains(settings::source_write_surf_id, id_) ||
-        settings::source_write_surf_id.empty()) {
-      surf_source_ = true;
-    }
-  } else {
-    fatal_error("Must specify id of surface in geometry XML file.");
+  read_id(surf_node);
+  if (contains(settings::source_write_surf_id, id()) ||
+      settings::source_write_surf_id.empty()) {
+    surf_source_ = true;
   }
 
   if (check_for_node(surf_node, "name")) {
@@ -93,7 +89,7 @@ Surface::Surface(pugi::xml_node surf_node)
     } else {
       fatal_error(fmt::format("Unknown boundary condition \"{}\" specified "
                               "on surface {}",
-        surf_bc, id_));
+        surf_bc, id()));
     }
 
     if (check_for_node(surf_node, "albedo") && bc_) {
@@ -102,13 +98,13 @@ Surface::Surface(pugi::xml_node surf_node)
       if (surf_alb < 0.0)
         fatal_error(fmt::format("Surface {} has an albedo of {}. "
                                 "Albedo values must be positive.",
-          id_, surf_alb));
+          id(), surf_alb));
 
       if (surf_alb > 1.0)
         warning(fmt::format("Surface {} has an albedo of {}. "
                             "Albedos greater than 1 may cause "
                             "unphysical behaviour.",
-          id_, surf_alb));
+          id(), surf_alb));
 
       bc_->set_albedo(surf_alb);
     }
@@ -164,7 +160,7 @@ Direction Surface::diffuse_reflect(
 
 void Surface::to_hdf5(hid_t group_id) const
 {
-  hid_t surf_group = create_group(group_id, fmt::format("surface {}", id_));
+  hid_t surf_group = create_id_group(group_id);
 
   if (geom_type() == GeometryType::DAG) {
     write_string(surf_group, "geom_type", "dagmc", false);
@@ -181,10 +177,10 @@ void Surface::to_hdf5(hid_t group_id) const
         Surface& surf1 {*model::surfaces[pbc->i_surf()]};
         Surface& surf2 {*model::surfaces[pbc->j_surf()]};
 
-        if (id_ == surf1.id_) {
-          write_dataset(surf_group, "periodic_surface_id", surf2.id_);
+        if (id() == surf1.id()) {
+          write_dataset(surf_group, "periodic_surface_id", surf2.id());
         } else {
-          write_dataset(surf_group, "periodic_surface_id", surf1.id_);
+          write_dataset(surf_group, "periodic_surface_id", surf1.id());
         }
       }
     } else {
@@ -225,7 +221,7 @@ double axis_aligned_plane_distance(
 
 SurfaceXPlane::SurfaceXPlane(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_});
+  read_coeffs(surf_node, id(), {&x0_});
 }
 
 double SurfaceXPlane::evaluate(Position r) const
@@ -265,7 +261,7 @@ BoundingBox SurfaceXPlane::bounding_box(bool pos_side) const
 
 SurfaceYPlane::SurfaceYPlane(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&y0_});
+  read_coeffs(surf_node, id(), {&y0_});
 }
 
 double SurfaceYPlane::evaluate(Position r) const
@@ -305,7 +301,7 @@ BoundingBox SurfaceYPlane::bounding_box(bool pos_side) const
 
 SurfaceZPlane::SurfaceZPlane(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&z0_});
+  read_coeffs(surf_node, id(), {&z0_});
 }
 
 double SurfaceZPlane::evaluate(Position r) const
@@ -345,7 +341,7 @@ BoundingBox SurfaceZPlane::bounding_box(bool pos_side) const
 
 SurfacePlane::SurfacePlane(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&A_, &B_, &C_, &D_});
+  read_coeffs(surf_node, id(), {&A_, &B_, &C_, &D_});
 }
 
 double SurfacePlane::evaluate(Position r) const
@@ -508,7 +504,7 @@ Direction axis_aligned_cylinder_normal(
 SurfaceXCylinder::SurfaceXCylinder(pugi::xml_node surf_node)
   : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&y0_, &z0_, &radius_});
+  read_coeffs(surf_node, id(), {&y0_, &z0_, &radius_});
 }
 
 double SurfaceXCylinder::evaluate(Position r) const
@@ -551,7 +547,7 @@ BoundingBox SurfaceXCylinder::bounding_box(bool pos_side) const
 SurfaceYCylinder::SurfaceYCylinder(pugi::xml_node surf_node)
   : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &z0_, &radius_});
+  read_coeffs(surf_node, id(), {&x0_, &z0_, &radius_});
 }
 
 double SurfaceYCylinder::evaluate(Position r) const
@@ -595,7 +591,7 @@ BoundingBox SurfaceYCylinder::bounding_box(bool pos_side) const
 SurfaceZCylinder::SurfaceZCylinder(pugi::xml_node surf_node)
   : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &radius_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &radius_});
 }
 
 double SurfaceZCylinder::evaluate(Position r) const
@@ -638,7 +634,7 @@ BoundingBox SurfaceZCylinder::bounding_box(bool pos_side) const
 
 SurfaceSphere::SurfaceSphere(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &radius_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &radius_});
 }
 
 double SurfaceSphere::evaluate(Position r) const
@@ -804,7 +800,7 @@ Direction axis_aligned_cone_normal(
 
 SurfaceXCone::SurfaceXCone(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &radius_sq_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &radius_sq_});
 }
 
 double SurfaceXCone::evaluate(Position r) const
@@ -836,7 +832,7 @@ void SurfaceXCone::to_hdf5_inner(hid_t group_id) const
 
 SurfaceYCone::SurfaceYCone(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &radius_sq_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &radius_sq_});
 }
 
 double SurfaceYCone::evaluate(Position r) const
@@ -868,7 +864,7 @@ void SurfaceYCone::to_hdf5_inner(hid_t group_id) const
 
 SurfaceZCone::SurfaceZCone(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &radius_sq_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &radius_sq_});
 }
 
 double SurfaceZCone::evaluate(Position r) const
@@ -901,7 +897,7 @@ void SurfaceZCone::to_hdf5_inner(hid_t group_id) const
 SurfaceQuadric::SurfaceQuadric(pugi::xml_node surf_node) : Surface(surf_node)
 {
   read_coeffs(
-    surf_node, id_, {&A_, &B_, &C_, &D_, &E_, &F_, &G_, &H_, &J_, &K_});
+    surf_node, id(), {&A_, &B_, &C_, &D_, &E_, &F_, &G_, &H_, &J_, &K_});
 }
 
 double SurfaceQuadric::evaluate(Position r) const
@@ -1060,7 +1056,7 @@ double torus_distance(double x1, double x2, double x3, double u1, double u2,
 
 SurfaceXTorus::SurfaceXTorus(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &A_, &B_, &C_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &A_, &B_, &C_});
 }
 
 void SurfaceXTorus::to_hdf5_inner(hid_t group_id) const
@@ -1124,7 +1120,7 @@ Direction SurfaceXTorus::normal(Position r) const
 
 SurfaceYTorus::SurfaceYTorus(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &A_, &B_, &C_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &A_, &B_, &C_});
 }
 
 void SurfaceYTorus::to_hdf5_inner(hid_t group_id) const
@@ -1185,7 +1181,7 @@ Direction SurfaceYTorus::normal(Position r) const
 
 SurfaceZTorus::SurfaceZTorus(pugi::xml_node surf_node) : Surface(surf_node)
 {
-  read_coeffs(surf_node, id_, {&x0_, &y0_, &z0_, &A_, &B_, &C_});
+  read_coeffs(surf_node, id(), {&x0_, &y0_, &z0_, &A_, &B_, &C_});
 }
 
 void SurfaceZTorus::to_hdf5_inner(hid_t group_id) const
@@ -1316,36 +1312,24 @@ void read_surfaces(pugi::xml_node node,
       if (check_for_node(surf_node, "boundary")) {
         std::string surf_bc = get_node_value(surf_node, "boundary", true, true);
         if (surf_bc == "periodic") {
-          periodic_sense_map[model::surfaces.back()->id_] = 0;
+          periodic_sense_map[model::surfaces.back()->id()] = 0;
           // Check for surface albedo. Skip sanity check as it is already done
           // in the Surface class's constructor.
           if (check_for_node(surf_node, "albedo")) {
-            albedo_map[model::surfaces.back()->id_] =
+            albedo_map[model::surfaces.back()->id()] =
               std::stod(get_node_value(surf_node, "albedo"));
           }
           if (check_for_node(surf_node, "periodic_surface_id")) {
             int i_periodic =
               std::stoi(get_node_value(surf_node, "periodic_surface_id"));
-            int lo_id = std::min(model::surfaces.back()->id_, i_periodic);
-            int hi_id = std::max(model::surfaces.back()->id_, i_periodic);
+            int lo_id = std::min(model::surfaces.back()->id(), i_periodic);
+            int hi_id = std::max(model::surfaces.back()->id(), i_periodic);
             periodic_pairs.insert({lo_id, hi_id});
           } else {
-            periodic_pairs.insert({model::surfaces.back()->id_, -1});
+            periodic_pairs.insert({model::surfaces.back()->id(), -1});
           }
         }
       }
-    }
-  }
-
-  // Fill the surface map
-  for (int i_surf = 0; i_surf < model::surfaces.size(); i_surf++) {
-    int id = model::surfaces[i_surf]->id_;
-    auto in_map = model::surface_map.find(id);
-    if (in_map == model::surface_map.end()) {
-      model::surface_map[id] = i_surf;
-    } else {
-      fatal_error(
-        fmt::format("Two or more surfaces use the same unique ID: {}", id));
     }
   }
 }
@@ -1362,7 +1346,7 @@ void prepare_boundary_conditions(std::set<std::pair<int, int>>& periodic_pairs,
 
     for (auto s : cell->surfaces()) {
       auto surf_idx = std::abs(s) - 1;
-      auto id = model::surfaces[surf_idx]->id_;
+      auto id = model::surfaces[surf_idx]->id();
 
       if (periodic_sense_map.count(id)) {
         periodic_sense_map[id] = std::copysign(1, s);
@@ -1474,11 +1458,11 @@ void prepare_boundary_conditions(std::set<std::pair<int, int>>& periodic_pairs,
     }
 
     // If albedo data is present in albedo map, set the boundary albedo.
-    if (albedo_map.count(surf1.id_)) {
-      surf1.bc_->set_albedo(albedo_map[surf1.id_]);
+    if (albedo_map.count(surf1.id())) {
+      surf1.bc_->set_albedo(albedo_map[surf1.id()]);
     }
-    if (albedo_map.count(surf2.id_)) {
-      surf2.bc_->set_albedo(albedo_map[surf2.id_]);
+    if (albedo_map.count(surf2.id())) {
+      surf2.bc_->set_albedo(albedo_map[surf2.id()]);
     }
   }
 }

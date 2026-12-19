@@ -53,7 +53,7 @@ namespace openmc {
 
 namespace model {
 //! a mapping of tally ID to index in the tallies vector
-std::unordered_map<int, int> tally_map;
+std::unordered_map<int32_t, int32_t> tally_map;
 vector<unique_ptr<Tally>> tallies;
 vector<int> active_tallies;
 vector<int> active_analog_tallies;
@@ -83,21 +83,13 @@ double global_tally_leakage;
 
 Tally::Tally(int32_t id)
 {
-  index_ = model::tallies.size(); // Avoids warning about narrowing
   this->set_id(id);
   this->set_filters({});
 }
 
 Tally::Tally(pugi::xml_node node)
 {
-  index_ = model::tallies.size(); // Avoids warning about narrowing
-
-  // Copy and set tally id
-  if (!check_for_node(node, "id")) {
-    throw std::runtime_error {"Must specify id for tally in tally XML file."};
-  }
-  int32_t id = std::stoi(get_node_value(node, "id"));
-  this->set_id(id);
+  read_id(node);
 
   if (check_for_node(node, "name"))
     name_ = get_node_value(node, "name");
@@ -134,8 +126,9 @@ Tally::Tally(pugi::xml_node node)
     // Determine if filter ID is valid
     auto it = model::filter_map.find(filter_id);
     if (it == model::filter_map.end()) {
-      throw std::runtime_error {fmt::format(
-        "Could not find filter {} specified on tally {}", filter_id, id_)};
+      throw std::runtime_error {
+        fmt::format("Could not find filter {} specified on tally {}", filter_id,
+          this->id())};
     }
 
     // Store the index of the filter
@@ -190,7 +183,7 @@ Tally::Tally(pugi::xml_node node)
   this->set_scores(node);
 
   if (!check_for_node(node, "scores")) {
-    fatal_error(fmt::format("No scores specified on tally {}.", id_));
+    fatal_error(fmt::format("No scores specified on tally {}.", this->id()));
   }
 
   // Determine which kinds of IFP data this tally requires. The two flags are
@@ -300,8 +293,9 @@ Tally::Tally(pugi::xml_node node)
     // Find the derivative with the given id, and store it's index.
     auto it = model::tally_deriv_map.find(deriv_id);
     if (it == model::tally_deriv_map.end()) {
-      fatal_error(fmt::format(
-        "Could not find derivative {} specified on tally {}", deriv_id, id_));
+      fatal_error(
+        fmt::format("Could not find derivative {} specified on tally {}",
+          deriv_id, this->id()));
     }
 
     deriv_ = it->second;
@@ -323,7 +317,7 @@ Tally::Tally(pugi::xml_node node)
             "an "
             "outgoing energy filter and 'total' nuclide rate. Instead, tally "
             "each nuclide in the material individually.",
-            id_));
+            this->id()));
           // Note that diff tallies with these characteristics would work
           // correctly if no tally events occur in the perturbed material
           // (e.g. pertrubing moderator but only tallying fuel), but this
@@ -354,7 +348,7 @@ Tally::Tally(pugi::xml_node node)
           estimator_ == TallyEstimator::COLLISION) {
         throw std::runtime_error {fmt::format("Cannot use track-length "
                                               "estimator for tally {}",
-          id_)};
+          this->id())};
       }
 
       // Set estimator to track-length estimator
@@ -366,7 +360,7 @@ Tally::Tally(pugi::xml_node node)
       if (estimator_ == TallyEstimator::ANALOG) {
         throw std::runtime_error {fmt::format("Cannot use collision estimator "
                                               "for tally ",
-          id_)};
+          this->id())};
       }
 
       // Set estimator to collision estimator
@@ -374,7 +368,7 @@ Tally::Tally(pugi::xml_node node)
 
     } else {
       throw std::runtime_error {
-        fmt::format("Invalid estimator '{}' on tally {}", est, id_)};
+        fmt::format("Invalid estimator '{}' on tally {}", est, this->id())};
     }
   }
 
@@ -393,45 +387,10 @@ Tally::Tally(pugi::xml_node node)
 #endif
 }
 
-Tally::~Tally()
-{
-  model::tally_map.erase(id_);
-}
-
 Tally* Tally::create(int32_t id)
 {
   model::tallies.push_back(make_unique<Tally>(id));
   return model::tallies.back().get();
-}
-
-void Tally::set_id(int32_t id)
-{
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in tally map if an ID was already assigned before
-  if (id_ != C_NONE) {
-    model::tally_map.erase(id_);
-    id_ = C_NONE;
-  }
-
-  // Make sure no other tally has the same ID
-  if (model::tally_map.find(id) != model::tally_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two tallies have the same ID: {}", id)};
-  }
-
-  // If no ID specified, auto-assign next ID in sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& t : model::tallies) {
-      id = std::max(id, t->id_);
-    }
-    ++id;
-  }
-
-  // Update ID and entry in tally map
-  id_ = id;
-  model::tally_map[id] = index_;
 }
 
 std::vector<FilterType> Tally::filter_types() const
@@ -511,7 +470,7 @@ void Tally::set_strides()
 void Tally::set_scores(pugi::xml_node node)
 {
   if (!check_for_node(node, "scores"))
-    fatal_error(fmt::format("No scores specified on tally {}", id_));
+    fatal_error(fmt::format("No scores specified on tally {}", id()));
 
   auto scores = get_node_array<std::string>(node, "scores");
   set_scores(scores);
@@ -687,7 +646,7 @@ void Tally::set_scores(const vector<std::string>& scores)
       if (*it1 == *it2)
         fatal_error(
           fmt::format("Duplicate score of type \"{}\" found in tally {}",
-            reaction_name(*it1), id_));
+            reaction_name(*it1), id()));
     }
   }
 
@@ -772,11 +731,11 @@ void Tally::init_triggers(pugi::xml_node node)
         metric = TriggerMetric::relative_error;
       } else {
         fatal_error(fmt::format(
-          "Unknown trigger type \"{}\" in tally {}", type_str, id_));
+          "Unknown trigger type \"{}\" in tally {}", type_str, id()));
       }
     } else {
       fatal_error(fmt::format(
-        "Must specify trigger type for tally {} in tally XML file", id_));
+        "Must specify trigger type for tally {} in tally XML file", id()));
     }
 
     // Read the trigger threshold.
@@ -788,7 +747,7 @@ void Tally::init_triggers(pugi::xml_node node)
       }
     } else {
       fatal_error(fmt::format(
-        "Must specify trigger threshold for tally {} in tally XML file", id_));
+        "Must specify trigger threshold for tally {} in tally XML file", id()));
     }
 
     // Read whether to allow zero-tally bins to be ignored.
@@ -822,7 +781,7 @@ void Tally::init_triggers(pugi::xml_node node)
           fatal_error(
             fmt::format("Could not find the score \"{}\" in tally "
                         "{} but it was listed in a trigger on that tally",
-              score_str, id_));
+              score_str, id()));
         }
         triggers_.push_back({metric, threshold, ignore_zeros, i_score});
       }
@@ -1279,7 +1238,7 @@ extern "C" void openmc_get_tally_next_id(int32_t* id)
 {
   int32_t largest_tally_id = 0;
   for (const auto& t : model::tallies) {
-    largest_tally_id = std::max(largest_tally_id, t->id_);
+    largest_tally_id = std::max(largest_tally_id, t->id());
   }
   *id = largest_tally_id + 1;
 }
@@ -1325,7 +1284,7 @@ extern "C" int openmc_tally_get_id(int32_t index, int32_t* id)
     return OPENMC_E_OUT_OF_BOUNDS;
   }
 
-  *id = model::tallies[index]->id_;
+  *id = model::tallies[index]->id();
   return 0;
 }
 

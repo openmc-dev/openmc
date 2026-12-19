@@ -65,7 +65,7 @@ void DistribcellFilter::get_all_bins(
 void DistribcellFilter::to_statepoint(hid_t filter_group) const
 {
   Filter::to_statepoint(filter_group);
-  write_dataset(filter_group, "bins", model::cells[cell_]->id_);
+  write_dataset(filter_group, "bins", model::cells[cell_]->id());
 }
 
 std::string DistribcellFilter::text_label(int bin) const

@@ -200,9 +200,11 @@ def apply_time_correction(
         mean = tally_mean * tcf
         std_dev = tally_std_dev * tcf
 
-        # Create shallow copy of tally
+        # Create shallow copy of tally. The results below are dense arrays, so
+        # make the copy dense too (this leaves the input tally unchanged)
         new_tally = copy(tally)
         new_tally._filters = copy(tally._filters)
+        new_tally.sparse = False
 
         if sum_nuclides:
             # Sum over parent nuclides (note that when combining different bins

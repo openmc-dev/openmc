@@ -274,6 +274,21 @@ def test_apply_time_correction_multi_index(run_in_tmpdir):
             np.testing.assert_array_equal(derived.mean, ref.mean)
             np.testing.assert_array_equal(derived.std_dev, ref.std_dev)
 
+        # A sparse tally gives the same dense results as a dense tally, and is
+        # left sparse
+        for sum_nuc in (True, False):
+            dense = d1s.apply_time_correction(
+                tally, factors, index=range(n_times), sum_nuclides=sum_nuc)
+            tally.sparse = True
+            sparse = d1s.apply_time_correction(
+                tally, factors, index=range(n_times), sum_nuclides=sum_nuc)
+            assert tally.sparse
+            tally.sparse = False
+            for a, b in zip(dense, sparse):
+                assert not b.sparse
+                np.testing.assert_array_equal(a.mean, b.mean)
+                np.testing.assert_array_equal(a.std_dev, b.std_dev)
+
         # Original tally is unchanged
         assert tally.filters == orig_filters
         assert np.all(tally.sum == orig_sum)

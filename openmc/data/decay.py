@@ -47,8 +47,13 @@ _RADIATION_TYPES = {
     11: 'neutrino'
 }
 
-# used to cache values, populated when decay data is loaded
-_DECAY_PARTICLE_ENERGY = {"photon": {}, "neutron": {}}
+# Particles whose decay energy distributions can be looked up
+_DECAY_PARTICLES = ('photon', 'neutron')
+
+# Caches populated when decay data is loaded. _DECAY_PARTICLE_ENERGY maps each
+# particle that has been loaded to its distributions by nuclide, so a chain
+# without sources of a particle is not read again for it.
+_DECAY_PARTICLE_ENERGY = {}
 _DECAY_ENERGY = {}
 
 
@@ -556,7 +561,7 @@ class Decay(EqualityMixin):
         return merged_sources
 
 def decay_particle_energy(nuclide: str, particle: str) -> Univariate | None:
-    """Get photon energy distribution resulting from the decay of a nuclide
+    """Get the energy distribution of particles emitted by a decaying nuclide
 
     This function relies on data stored in a depletion chain. Before calling it
     for the first time, you need to ensure that a depletion chain has been
@@ -574,12 +579,14 @@ def decay_particle_energy(nuclide: str, particle: str) -> Univariate | None:
     Returns
     -------
     openmc.stats.Univariate or None
-        Distribution of energies in [eV] of particle emitted from decay, or None
-        if no particle source exists. Note that the probabilities represent
-        intensities, given as [Bq].
+        Distribution of energies in [eV] of the particle emitted from decay,
+        or None if no source of the particle exists. Note that the
+        probabilities represent intensities, given as [Bq/atom] (in other
+        words, decay constants).
     """
+    cv.check_value('particle', particle, _DECAY_PARTICLES)
 
-    if not _DECAY_PARTICLE_ENERGY[particle]:
+    if particle not in _DECAY_PARTICLE_ENERGY:
         chain_file = openmc.config.get('chain_file')
         if chain_file is None:
             raise DataError(
@@ -589,14 +596,14 @@ def decay_particle_energy(nuclide: str, particle: str) -> Univariate | None:
 
         from openmc.deplete import Chain
         chain = Chain.from_xml(chain_file)
-        for nuc in chain.nuclides:
-            if particle in nuc.sources:
-                _DECAY_PARTICLE_ENERGY[particle][nuc.name] = nuc.sources[particle]
+        energies = {nuc.name: nuc.sources[particle] for nuc in chain.nuclides
+                    if particle in nuc.sources}
 
         # If the chain file contained no sources at all, warn the user
-        if not _DECAY_PARTICLE_ENERGY[particle]:
+        if not energies:
             warn(f"Chain file '{chain_file}' does not have any decay {particle} "
                  "sources listed.")
+        _DECAY_PARTICLE_ENERGY[particle] = energies
 
     return _DECAY_PARTICLE_ENERGY[particle].get(nuclide)
 
@@ -644,7 +651,7 @@ def decay_neutron_energy(nuclide: str) -> Univariate | None:
     openmc.stats.Univariate or None
         Distribution of energies in [eV] of neutrons emitted from decay, or None
         if no neutron source exists. Note that the probabilities represent
-        intensities, given as [Bq].
+        intensities, given as [Bq/atom] (in other words, decay constants).
     """
     return decay_particle_energy(nuclide=nuclide, particle="neutron")
 

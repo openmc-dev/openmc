@@ -99,8 +99,7 @@ def test_config_chain_side_effect(tmp_path):
     """Test that modifying chain_file clears decay data caches."""
     chain_file = tmp_path / "chain.xml"; chain_file.touch()
     decay._DECAY_ENERGY['U235'] = (1.0, 2.0)
-    decay._DECAY_PARTICLE_ENERGY['photon']['PU239'] = {}
-    decay._DECAY_PARTICLE_ENERGY['neutron']['N17'] = {}
+    decay._DECAY_PARTICLE_ENERGY['photon'] = {'PU239': {}}
+    decay._DECAY_PARTICLE_ENERGY['neutron'] = {}
     openmc.config['chain_file'] = chain_file
-    assert not decay._DECAY_ENERGY
-    assert not any(decay._DECAY_PARTICLE_ENERGY.values())
+    assert not decay._DECAY_ENERGY and not decay._DECAY_PARTICLE_ENERGY

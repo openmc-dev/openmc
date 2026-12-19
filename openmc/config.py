@@ -77,8 +77,7 @@ class _Config(MutableMapping):
             if env_var in os.environ:
                 del os.environ[env_var]
         if key == 'chain_file':
-            for cache in _DECAY_PARTICLE_ENERGY.values():
-                cache.clear()
+            _DECAY_PARTICLE_ENERGY.clear()
             _DECAY_ENERGY.clear()
 
     def __setitem__(self, key: str, value: Any):
@@ -104,8 +103,7 @@ class _Config(MutableMapping):
             os.environ[self._PATH_KEYS[key]] = str(stored_path)
 
             if key == 'chain_file':
-                for cache in _DECAY_PARTICLE_ENERGY.values():
-                    cache.clear()
+                _DECAY_PARTICLE_ENERGY.clear()
                 _DECAY_ENERGY.clear()
 
             if not stored_path.exists():

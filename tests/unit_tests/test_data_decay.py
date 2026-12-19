@@ -148,6 +148,45 @@ def test_sources(ba137m, nb90):
     assert len(set(sources.keys()) ^ {'positron', 'electron', 'photon'}) == 0
 
 
+def test_decay_neutron_energy(tmp_path, monkeypatch):
+    chain_path = tmp_path / 'chain.xml'
+    chain_path.write_text("""\
+<depletion_chain>
+  <nuclide name="N17" half_life="4.173" decay_modes="0" decay_energy="0.0"
+    reactions="0">
+    <source type="discrete" particle="neutron">
+      <parameters>383000.0 1171000.0 0.06 0.03</parameters>
+    </source>
+  </nuclide>
+</depletion_chain>
+""")
+    with openmc.config.patch('chain_file', chain_path):
+        src = openmc.data.decay_neutron_energy('N17')
+        assert isinstance(src, openmc.stats.Discrete)
+        assert list(src.x) == [383000.0, 1171000.0]
+        assert openmc.data.decay_neutron_energy('O16') is None
+
+        with pytest.raises(ValueError):
+            openmc.data.decay_particle_energy('N17', 'alpha')
+
+    # A chain without neutron sources warns once and is not read again
+    from openmc.deplete import Chain
+    reads = []
+    from_xml = Chain.from_xml
+
+    def counting_from_xml(*args, **kwargs):
+        reads.append(args)
+        return from_xml(*args, **kwargs)
+
+    monkeypatch.setattr(Chain, 'from_xml', counting_from_xml)
+    simple_chain = Path(__file__).parents[1] / 'chain_simple.xml'
+    with openmc.config.patch('chain_file', simple_chain):
+        with pytest.warns(UserWarning, match='decay neutron sources'):
+            assert openmc.data.decay_neutron_energy('I135') is None
+        assert openmc.data.decay_neutron_energy('Xe135') is None
+    assert len(reads) == 1
+
+
 def test_decay_photon_energy():
     # If chain file is not set, we should get a data error
     if 'chain_file' in openmc.config:

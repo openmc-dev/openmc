@@ -132,6 +132,11 @@ void XDGMesh::initialize()
 
 void XDGMesh::prepare_for_point_location()
 {
+  // A mesh can be used by several mesh filters and weight windows, which each
+  // prepare it; preparing XDG again would register its volumes and build its
+  // trees again
+  if (xdg_->ray_tracing_interface()->num_registered_element_trees() > 0)
+    return;
   xdg_->prepare_raytracer();
 }
 
@@ -259,7 +264,8 @@ std::vector<int> XDGMesh::connectivity(int id) const
 
 double XDGMesh::volume(int bin) const
 {
-  double vol = xdg_->mesh_manager()->element_volume(bin_to_mesh_id(bin));
+  double vol =
+    positive_volume(xdg_->mesh_manager()->element_volume(bin_to_mesh_id(bin)));
   if (length_multiplier_ > 0.0) {
     vol *= length_multiplier_ * length_multiplier_ * length_multiplier_;
   }

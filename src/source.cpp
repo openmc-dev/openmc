@@ -940,21 +940,17 @@ void TokamakSource::precompute_sampling_distributions()
   //   - I_hat_k are the "static" normalized integrals (precomputed constants)
   //   - p_k(alpha) are the normalized basis distributions (precomputed CDFs)
   //
-  // The static weights I_hat_k = I_k / (2*pi*c0) are:
+  // For I_k integrated over [0, pi], the weights I_hat_k = I_k / (pi*c0) are:
   //   I_hat_0 = 1 + eps*Dt
-  //   I_hat_1 = 1 + eps*Dt - (3/16)*c1*eps
-  //   I_hat_2 = 1 - (3/8)*c1*eps
-  //   I_hat_3 = 1 + eps*Dt
-  //   I_hat_4 = 1 + (1/2)*eps*Dt - (3/16)*c1*eps
-  //   I_hat_5 = 1 - eps*Dt - (3/8)*c1*eps
+  //   I_hat_1 = 1 + eps*Dt - (1/8)*c1*eps
+  //   I_hat_2 = 1 + (1/3)*eps*Dt - (1/4)*c1*eps
+  //   I_hat_3 = 1 - eps*Dt - (3/8)*c1*eps
 
   // Compute static weights analytically
   poloidal_integrals_[0] = 1.0 + eps * Dt;
-  poloidal_integrals_[1] = 1.0 + eps * Dt - 0.1875 * c1 * eps; // 3/16 = 0.1875
-  poloidal_integrals_[2] = 1.0 - 0.375 * c1 * eps;             // 3/8 = 0.375
-  poloidal_integrals_[3] = 1.0 + eps * Dt;
-  poloidal_integrals_[4] = 1.0 + 0.5 * eps * Dt - 0.1875 * c1 * eps;
-  poloidal_integrals_[5] = 1.0 - eps * Dt - 0.375 * c1 * eps;
+  poloidal_integrals_[1] = 1.0 + eps * Dt - 0.125 * c1 * eps;
+  poloidal_integrals_[2] = 1.0 + eps * Dt / 3.0 - 0.25 * c1 * eps;
+  poloidal_integrals_[3] = 1.0 - eps * Dt - 0.375 * c1 * eps;
 
   // Build the alpha grid on [0, pi] (half domain due to up-down symmetry)
   int n_alpha = n_alpha_;
@@ -976,6 +972,8 @@ void TokamakSource::precompute_sampling_distributions()
   //               + (delta/4)*(cos(alpha - delta*sin(alpha))
   //                          - cos(3*alpha + delta*sin(alpha)))
   //   b4(alpha) = b3(alpha) - 2*Dt*cos(alpha)
+  // The product R_tilde * J_tilde is a cubic in r, which is collected by
+  // cubic Bernstein polynomial w_k(r) to give the basis functions g_k(alpha).
 
   array<vector<double>, N_POLOIDAL_BASIS> basis;
   for (int k = 0; k < N_POLOIDAL_BASIS; ++k) {
@@ -1000,13 +998,11 @@ void TokamakSource::precompute_sampling_distributions()
                                       std::cos(3.0 * alpha + delta_sin_alpha));
     double b4 = b3 - 2.0 * Dt * cos_alpha;
 
-    // 6 basis functions g_k(alpha) = b_i * b_j
-    basis[0][i] = b0 * b3; // w0 = (1-r)^3
-    basis[1][i] = b1 * b3; // w1 = 2*r*(1-r)^2
-    basis[2][i] = b2 * b3; // w2 = r^2*(1-r)
-    basis[3][i] = b0 * b4; // w3 = r*(1-r)^2
-    basis[4][i] = b1 * b4; // w4 = 2*r^2*(1-r)
-    basis[5][i] = b2 * b4; // w5 = r^3
+    // 4 basis functions g_k(alpha)
+    basis[0][i] = b0 * b3;                         // w0 = (1-r)^3
+    basis[1][i] = (2.0 * b1 * b3 + b0 * b4) / 3.0; // w1 = 3*r*(1-r)^2
+    basis[2][i] = (2.0 * b1 * b4 + b2 * b3) / 3.0; // w2 = 3*r^2*(1-r)
+    basis[3][i] = b2 * b4;                         // w3 = r^3
   }
 
   // Build a linear-linear distribution for each basis function p_k(alpha)
@@ -1028,15 +1024,11 @@ double TokamakSource::mixture_weight(int k, double r) const
   case 0:
     return s * s * s * poloidal_integrals_[0];
   case 1:
-    return 2.0 * r * s * s * poloidal_integrals_[1];
+    return 3.0 * r * s * s * poloidal_integrals_[1];
   case 2:
-    return r * r * s * poloidal_integrals_[2];
+    return 3.0 * r * r * s * poloidal_integrals_[2];
   case 3:
-    return r * s * s * poloidal_integrals_[3];
-  case 4:
-    return 2.0 * r * r * s * poloidal_integrals_[4];
-  case 5:
-    return r * r * r * poloidal_integrals_[5];
+    return r * r * r * poloidal_integrals_[3];
   default:
     UNREACHABLE();
   }
@@ -1045,7 +1037,7 @@ double TokamakSource::mixture_weight(int k, double r) const
 double TokamakSource::sample_poloidal_angle(double r_norm, uint64_t* seed) const
 {
   // Sample from the conditional distribution P(alpha | r_tilde) using
-  // mixture sampling with 6 precomputed basis distributions.
+  // mixture sampling with 4 precomputed basis distributions.
   //
   // The conditional is: P(alpha | r) ~ sum_k w_k(r) * I_hat_k * p_k(alpha)
   // where:
@@ -1068,8 +1060,8 @@ double TokamakSource::sample_poloidal_angle(double r_norm, uint64_t* seed) const
   double xi = prn(seed) * total;
 
   // Sample component via lazy evaluation with early exit
-  // Order optimized for peaked emission profiles: 0, 1, 4, 5, 3, 2
-  constexpr int order[] = {0, 1, 4, 5, 3, 2};
+  // Order optimized for peaked emission profiles: 1, 2, 0, 3
+  constexpr int order[] = {1, 2, 0, 3};
   double cumsum = 0.0;
   int component = order[N_POLOIDAL_BASIS - 1];
   for (int i = 0; i < N_POLOIDAL_BASIS; ++i) {

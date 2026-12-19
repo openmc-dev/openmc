@@ -4,6 +4,7 @@
 #ifndef OPENMC_MESH_H
 #define OPENMC_MESH_H
 
+#include <atomic>
 #include <set>
 #include <unordered_map>
 
@@ -855,6 +856,13 @@ protected:
   //! Set the length multiplier to apply to each point in the mesh
   void set_length_multiplier(const double length_multiplier);
 
+  //! Turn the signed volume of an element into its volume, warning once per
+  //! mesh if any is negative
+  //
+  //! \param[in] signed_volume Volume as the mesh library computes it
+  //! \return Absolute value of the volume
+  double positive_volume(double signed_volume) const;
+
   //! Sample barycentric coordinates given a seed and the vertex positions and
   //! return the sampled position
   //
@@ -898,6 +906,9 @@ protected:
   std::string options_; //!< Options for search data structures
   std::string interface_ {
     "native"}; //!< Name of the interface used for the mesh
+  mutable std::atomic<bool> warned_negative_volume_ {
+    false}; //!< Whether a negative element volume has been reported since
+            //!< the last statepoint
 
   //! Determine lower-left and upper-right bounds of mesh
   void determine_bounds();

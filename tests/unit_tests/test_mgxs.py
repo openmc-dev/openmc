@@ -90,3 +90,17 @@ def test_condensation_with_shared_energy_filter():
     # A second condensation must still use the original fine-group data.
     single_group = openmc.mgxs.EnergyGroups([1.0, 1000.0])
     assert np.allclose(total.get_condensed_xs(single_group).get_xs(), 28.0 / 6.0)
+
+
+@pytest.mark.parametrize('rxn, supports_matrix', [
+    ('(n,elastic)', True),
+    ('(n,2n)', True),
+    ('(n,n1)', True),
+    ('(n,gamma)', False),
+    ('(n,p)', False),
+    ('(n,a)', False),
+    ('(n,Xp)', False),
+])
+def test_arbitrary_matrix_types_have_neutron_products(rxn, supports_matrix):
+    assert rxn in openmc.mgxs.ARBITRARY_VECTOR_TYPES
+    assert (f'{rxn} matrix' in openmc.mgxs.ARBITRARY_MATRIX_TYPES) == supports_matrix

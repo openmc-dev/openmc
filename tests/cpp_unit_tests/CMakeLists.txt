@@ -4,6 +4,7 @@ set(TEST_NAMES
   test_field
   test_file_utils
   test_id_manager
+  test_sparse_matrix
   test_tally
   test_interpolate
   test_math

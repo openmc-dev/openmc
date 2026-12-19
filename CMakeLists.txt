@@ -332,6 +332,7 @@ list(APPEND libopenmc_SOURCES
   src/bateman_solvers.cpp
   src/boundary_condition.cpp
   src/bremsstrahlung.cpp
+  src/box_tree.cpp
   src/cell.cpp
   src/chain.cpp
   src/cmfd_solver.cpp

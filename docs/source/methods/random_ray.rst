@@ -10,7 +10,7 @@ Random Ray
 What is Random Ray?
 -------------------
 
-`Random ray <Tramm-2017a>`_ is a stochastic transport method, closely related to
+`Random ray <Tramm-2017a_>`_ is a stochastic transport method, closely related to
 the deterministic Method of Characteristics (MOC) [Askew-1972]_. Rather than
 each ray representing a single neutron as in Monte Carlo, it represents a
 characteristic line through the simulation geometry upon which the transport
@@ -82,7 +82,7 @@ Random Ray Numerical Derivation
 
 In this section, we will derive the numerical basis for the random ray solver
 mode in OpenMC. The derivation of random ray is also discussed in several papers
-(`1 <Tramm-2017a>`_, `2 <Tramm-2017b>`_, `3 <Tramm-2018>`_), and some of those
+(`1 <Tramm-2017a_>`_, `2 <Tramm-2017b_>`_, `3 <Tramm-2018_>`_), and some of those
 derivations are reproduced here verbatim. Several extensions are also made to
 add clarity, particularly on the topic of OpenMC's treatment of cell volumes in
 the random ray solver.
@@ -109,9 +109,7 @@ terms on the right hand side.
 In Equation :eq:`transport`, :math:`\psi` is the angular neutron flux. This
 parameter represents the total distance traveled by all neutrons in a particular
 direction inside of a control volume per second, and is often given in units of
-:math:`1/(\text{cm}^{2} \text{s})`. As OpenMC does not support time dependence
-in the random ray solver mode, we consider the steady state equation, where the
-units of flux become :math:`1/\text{cm}^{2}`. The angular direction unit vector,
+:math:`1/(\text{cm}^{2} \text{s})`. The angular direction unit vector,
 :math:`\mathbf{\Omega}`, represents the direction of travel for the neutron. The
 spatial position vector, :math:`\mathbf{r}`,  represents the location within the
 simulation. The neutron energy, :math:`E`, or speed in continuous space, is
@@ -218,9 +216,9 @@ Following the multigroup discretization, another assumption made is that a large
 and complex problem can be broken up into small constant cross section regions,
 and that these regions have group dependent, flat, isotropic sources (fission
 and scattering), :math:`Q_g`. Anisotropic as well as higher order sources are
-also possible with MOC-based methods but are not used yet in OpenMC for
-simplicity. With these key assumptions, the multigroup MOC form of the neutron
-transport equation can be written as in Equation :eq:`moc_final`.
+also possible with MOC-based methods. With these key assumptions, the multigroup
+MOC form of the neutron transport equation can be written as in Equation
+:eq:`moc_final`.
 
 .. math::
     :label: moc_final
@@ -287,7 +285,7 @@ final expression for the average angular flux for a ray crossing a region as:
 .. math::
     :label: average_psi_final
 
-    \overline{\psi}_{r,i,g} = \frac{Q_{i,g}}{\Sigma_{t,i,g}} + \frac{\Delta \psi_{r,g}}{\ell_r \Sigma_{t,i,g}}
+    \overline{\psi}_{r,i,g} = \frac{Q_{i,g}}{\Sigma_{t,i,g}} + \frac{\Delta \psi_{r,g}}{\ell_r \Sigma_{t,i,g}}.
 
 ~~~~~~~~~~~
 Random Rays
@@ -411,7 +409,7 @@ which when partially simplified becomes:
 
 Note that there are now four (seemingly identical) volume terms in this equation.
 
-.. _methods-volume-dilemma:
+.. _methods_random_ray_vol:
 
 ~~~~~~~~~~~~~~
 Volume Dilemma
@@ -428,7 +426,7 @@ of terms. Mathematically, such cancellation allows us to arrive at the following
 
 This derivation appears mathematically sound at first glance but unfortunately
 raises a serious issue as discussed in more depth by `Tramm et al.
-<Tramm-2020>`_ and `Cosgrove and Tramm <Cosgrove-2023>`_. Namely, the second
+<Tramm-2020_>`_ and `Cosgrove and Tramm <Cosgrove-2023_>`_. Namely, the second
 term:
 
 .. math::
@@ -440,9 +438,11 @@ features stochastic variables (the sums over random ray lengths and angular
 fluxes) in both the numerator and denominator, making it a stochastic ratio
 estimator, which is inherently biased. In practice, usage of the naive estimator
 does result in a biased, but "consistent"  estimator (i.e., it is biased, but
-the bias tends towards zero as the sample size increases). Experimentally, the
-right answer can be obtained with this estimator, though a very fine ray density
-is required to eliminate the bias.
+the bias tends towards zero as the sample size increases). Empirically, this
+bias tends to effect eigenvalue calculations much more significantly than in
+fixed source simulations. Experimentally, the right answer can be obtained with
+this estimator, though for eigenvalue simulations a very fine ray density is
+required to eliminate the bias.
 
 How might we solve the biased ratio estimator problem? While there is no obvious
 way to alter the numerator term (which arises from the characteristic
@@ -463,17 +463,17 @@ replace the actual tracklength that was accumulated inside that FSR each
 iteration with the expected value.
 
 If we know the analytical volumes, then those can be used to directly compute
-the expected value of the tracklength in each cell. However, as the analytical
-volumes are not typically known in OpenMC due to the usage of user-defined
-constructive solid geometry, we need to source this quantity from elsewhere. An
-obvious choice is to simply accumulate the total tracklength through each FSR
-across all iterations (batches) and to use that sum to compute the expected
-average length per iteration, as:
+the expected value of the tracklength in each cell, :math:`L_{avg}`. However, as
+the analytical volumes are not typically known in OpenMC due to the usage of
+user-defined constructive solid geometry, we need to source this quantity from
+elsewhere. An obvious choice is to simply accumulate the total tracklength
+through each FSR across all iterations (batches) and to use that sum to compute
+the expected average length per iteration, as:
 
 .. math::
-    :label: sim_estimator
+    :label: L_avg
 
-       \sum\limits^{}_{i} \ell_i \approx \frac{\sum\limits^{B}_{b}\sum\limits^{N_i}_{r} \ell_{b,r} }{B}
+    \sum\limits^{}_{i} \ell_i \approx L_{avg} = \frac{\sum\limits^{B}_{b}\sum\limits^{N_i}_{r=1} \ell_{b,r} }{B}
 
 where :math:`b` is a single batch in :math:`B` total batches simulated so far.
 
@@ -486,7 +486,7 @@ averaged" estimator is therefore:
 .. math::
     :label: phi_sim
 
-    \phi_{i,g}^{simulation} = \frac{Q_{i,g} }{\Sigma_{t,i,g}} + \frac{\sum\limits_{r=1}^{N_i} \Delta \psi_{r,g}}{\Sigma_{t,i,g} \frac{\sum\limits^{B}_{b}\sum\limits^{N_i}_{r} \ell_{b,r} }{B}}
+    \phi_{i,g}^{simulation} = \frac{Q_{i,g} }{\Sigma_{t,i,g}} + \frac{\sum\limits_{r=1}^{N_i} \Delta \psi_{r,g}}{\Sigma_{t,i,g} L_{avg}}
 
 In practical terms, the "simulation averaged" estimator is virtually
 indistinguishable numerically from use of the true analytical volume to estimate
@@ -500,17 +500,116 @@ in which case the denominator served as a normalization term for the numerator
 integral in Equation :eq:`integral`. Essentially, we have now used a different
 term for the volume in the numerator as compared to the normalizing volume in
 the denominator. The inevitable mismatch (due to noise) between these two
-quantities results in a significant increase in variance. Notably, the same
-problem occurs if using a tracklength estimate based on the analytical volume,
-as again the numerator integral and the normalizing denominator integral no
-longer match on a per-iteration basis.
+quantities results in a significant increase in variance, and can even result in
+the generation of negative fluxes. Notably, the same problem occurs if using a
+tracklength estimate based on the analytical volume, as again the numerator
+integral and the normalizing denominator integral no longer match on a
+per-iteration basis.
 
-In practice, the simulation averaged method does completely remove the bias,
-though at the cost of a notable increase in variance. Empirical testing reveals
-that on most problems, the simulation averaged estimator does win out overall in
-numerical performance, as a much coarser quadrature can be used resulting in
-faster runtimes overall. Thus, OpenMC uses the simulation averaged estimator in
-its random ray mode.
+In practice, the simulation averaged method does completely remove the bias seen
+when using the naive estimator, though at the cost of a notable increase in
+variance. Empirical testing reveals that on most eigenvalue problems, the
+simulation averaged estimator does win out overall in numerical performance, as
+a much coarser quadrature can be used resulting in faster runtimes overall.
+Thus, the simulation averaged estimator is generally preferred over the naive
+estimator for eigenvalue solves.
+
+OpenMC also features a "hybrid" volume estimator that uses the naive estimator
+for all regions containing an external (fixed) source term. For all other
+source regions, the "simulation averaged" estimator is used. This typically achieves
+a best of both worlds result, with the benefits of the unbiased simulation averaged
+estimator in most regions, while preventing instability and/or large biases in regions
+with external source terms via use of the naive estimator. If instability is
+encountered despite high ray densities, then the naive estimator may be
+preferable.
+
+OpenMC also features an "adaptive" volume estimator that generalizes the
+hybrid estimator. It uses the simulation averaged estimator by default and
+automatically demotes individual cells to the naive treatment (the naive
+volume and the previous-flux miss treatment) when they show signs of
+instability. The most important case this adds over the hybrid estimator is
+a cell fed almost entirely by in-scatter from other groups, as in the
+optically thin air regions common to shielding problems, where the reduced
+source dwarfs the flux even though no external source is present.
+
+A cell is demoted when it is hit-starved or when its reduced source is
+negative. During the inactive batches, a cell whose reduced source is much
+larger than its scalar flux is also demoted. Finally, beginning at the end
+of the inactive batches and re-evaluated throughout the active phase, a
+cell is demoted permanently if its flux accumulated over the simulation is
+negative or is dominated by sources that do not derive from its own flux.
+Because these last decisions are made from accumulated statistics and are
+never reversed, the estimator choice does not churn with iteration noise
+during the tallied batches. When a linear source shape is in use, demoted
+cells also revert to a flat source representation.
+
+A "strict adaptive" variant is provided for solves whose results feed
+variance reduction, where even a small number of slightly negative flux
+estimates can degrade the adjoint solve and the quality of generated weight
+windows. It runs the same machinery and additionally repairs any negative
+flux estimate each batch, first by recomputing it with the batch's own
+volume and then, if it is still negative, by falling back on the previous
+iterate. A cell that needs the repair repeatedly is demoted outright, which
+keeps the one-sided repair from biasing its flux upward. The repair
+introduces a small conservative bias overall (several hundred pcm on
+typical eigenvalue problems), so the strict variant is not used for
+standard solves.
+
+By default, OpenMC selects the volume estimator automatically ("auto").
+Weight window generation and adjoint solves receive the strict adaptive
+estimator, and all other solves receive the adaptive estimator.
+
+A table that summarizes the pros and cons, as well as recommendations for
+different use cases, is given in the :ref:`volume
+estimators<usersguide_vol_estimators>` section of the user guide.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+What Happens When a Source Region is Missed?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Given the stochastic nature of random ray, when low ray densities are used it is
+common for small source regions to occasionally not be hit by any rays in a
+particular power iteration :math:`n`. This naturally collapses the flux estimate
+in that cell for the iteration from Equation :eq:`phi_naive` to:
+
+.. math::
+    :label: phi_missed_one
+
+    \phi_{i,g,n}^{missed} = \frac{Q_{i,g,n} }{\Sigma_{t,i,g}}
+
+as the streaming operator has gone to zero. While this is obviously innacurate
+as it ignores transport, for most problems where the region is only occasionally
+missed this estimator does not tend to introduce any significant bias.
+
+However, in cases where the total cross section in the region is very small
+(e.g., a void-like material) and where a strong external fixed source has been
+placed, then this treatment causes major issues. In this pathological case, the
+lack of transport forces the entirety of the fixed source to effectively be
+contained and collided within the cell, which for a low cross section region is
+highly unphysical. The net effect is that a very high estimate of the flux
+(often orders of magnitude higher than is expected) is generated that iteration,
+which cannot be washed out even with hundreds or thousands of iterations. Thus,
+huge biases are often seen in spatial tallies containing void-like regions with
+external sources unless a high enough ray density is used such that all source
+regions are always hit each iteration. This is particularly problematic as
+external sources placed in void-like regions are very common in many types of
+fixed source analysis.
+
+For regions where external sources are present, to eliminate this bias it is
+therefore preferable to simply use the previous iteration's estimate of the flux
+in that cell, as:
+
+.. math::
+    :label: phi_missed_two
+
+    \phi_{i,g,n}^{missed} = \phi_{i,g,n-1} .
+
+When linear sources are present, the flux moments from the previous iteration
+are used in the same manner. While this introduces some small degree of
+correlation to the simulation, for miss rates on the order of a few percent the
+correlations are trivial and the bias is eliminated. Thus, in OpenMC the
+previous iteration's scalar flux estimate is applied to cells that are missed
+where there is an external source term present within the cell.
 
 ~~~~~~~~~~~~~~~
 Power Iteration
@@ -563,15 +662,15 @@ total spatial- and energy-integrated fission rate :math:`F^{n-1}` in iteration
 
 Notably, the volume term :math:`V_i` appears in the eigenvalue update equation.
 The same logic applies to the treatment of this term as was discussed earlier.
-In OpenMC, we use the "simulation averaged" volume derived from summing over all
-ray tracklength contributions to a FSR over all iterations and dividing by the
-total integration tracklength to date. Thus, Equation :eq:`fission_source`
-becomes:
+In OpenMC, we use the "simulation averaged" volume (Equation :eq:`L_avg`)
+derived from summing over all ray tracklength contributions to a FSR over all
+iterations and dividing by the total integration tracklength to date. Thus,
+Equation :eq:`fission_source` becomes:
 
 .. math::
     :label: fission_source_volumed
 
-    F^n = \sum\limits^{M}_{i} \left( \frac{\sum\limits^{B}_{b}\sum\limits^{N_i}_{r} \ell_{b,r} }{B} \sum\limits^{G}_{g} \nu \Sigma_f(i, g) \phi^{n}(g) \right)
+    F^n = \sum\limits^{M}_{i} \left( L_{avg} \sum\limits^{G}_{g} \nu \Sigma_f(i, g) \phi^{n}(g) \right)
 
 and a similar substitution can be made to update Equation
 :eq:`fission_source_prev` . In OpenMC, the most up-to-date version of the volume
@@ -607,7 +706,7 @@ guess can be made by taking the isotropic source from the FSR the ray was
 sampled in, direct usage of this quantity would result in significant bias and
 error being imparted on the simulation.
 
-Thus, an `on-the-fly approximation method <Tramm-2017a>`_ was developed (known
+Thus, an `on-the-fly approximation method <Tramm-2017a_>`_ was developed (known
 as the "dead zone"), where the first several mean free paths of a ray are
 considered to be "inactive" or "read only". In this sense, the angular flux is
 solved for using the MOC equation, but the ray does not "tally" any scalar flux
@@ -740,6 +839,8 @@ scalar flux value for the FSR).
         global::volume[fsr] += s;
     }
 
+.. _methods_random_tallies:
+
 ------------------------
 How are Tallies Handled?
 ------------------------
@@ -756,6 +857,273 @@ assembly-level tallies should work), but it is currently left as undefined
 behavior if a single simulation cell is able to score to multiple filter mesh
 cells. In the future, the capability to fully support mesh tallies may be added
 to OpenMC, but for now this restriction needs to be respected.
+
+Flux tallies are handled slightly differently than in Monte Carlo. By default,
+in MC, flux tallies are reported in units of tracklength (cm), so must be
+manually normalized by volume by the user to produce an estimate of flux in
+units of cm\ :sup:`-2`\. Alternatively, MC flux tallies can be normalized via a
+separated volume calculation process as discussed in the :ref:`Volume
+Calculation Section<usersguide_volume>`. In random ray, as the volumes are
+computed on-the-fly as part of the transport process, the flux tallies can
+easily be reported either in units of flux (cm\ :sup:`-2`\) or tracklength (cm).
+By default, the unnormalized flux values (units of cm) will be reported. If the
+user wishes to received volume normalized flux tallies, then an option for this
+is available, as described in the :ref:`User Guide<usersguide_flux_norm>`.
+
+--------------
+Linear Sources
+--------------
+
+Instead of making a flat source approximation, as in the previous section, a
+Linear Source (LS) approximation can be used. Different LS approximations have
+been developed; the OpenMC implementation follows the MOC LS scheme described by
+`Ferrer <Ferrer-2016_>`_. The LS source along a characteristic is given by:
+
+.. math::
+    :label: linear_source
+
+    Q_{i,g}(s) = \bar{Q}_{r,i,g} + \hat{Q}_{r,i,g}(s-\ell_{r}/2),
+
+where the source, :math:`Q_{i,g}(s)`, varies linearly along the track and
+:math:`\bar{Q}_{r,i,g}` and :math:`\hat{Q}_{r,i,g}` are track specific source
+terms to define shortly. Integrating the source, as done in Equation
+:eq:`moc_final`, leads to
+
+.. math::
+    :label: lsr_attenuation
+
+    \psi^{out}_{r,g}=\psi^{in}_{r,g} + \left(\frac{\bar{Q}_{r, i, g}}{\Sigma_{\mathrm{t}, i, g}}-\psi^{in}_{r,g}\right)
+    F_{1}\left(\tau_{i,g}\right)+\frac{\hat{Q}_{r, i, g}^{g}}{2\left(\Sigma_{\mathrm{t}, i,g}\right)^{2}} F_{2}\left(\tau_{i,g}\right),
+
+where for simplicity the term :math:`\tau_{i,g}` and the expoentials :math:`F_1`
+and :math:`F_2` are introduced, given by:
+
+.. math::
+    :label: tau
+
+    \tau_{i,g} = \Sigma_{\mathrm{t,i,g}} \ell_{r}
+
+.. math::
+    :label: f1
+
+    F_1(\tau) = 1 - e^{-\tau},
+
+and
+
+.. math::
+    :label: f2
+
+    F_{2}\left(\tau\right) = 2\left[\tau-F_{1}\left(\tau\right)\right]-\tau F_{1}\left(\tau\right).
+
+
+To solve for the track specific source terms in Equation :eq:`linear_source` we
+first define a local reference frame. If we now refer to :math:`\mathbf{r}` as
+the global coordinate and introduce the source region specific coordinate
+:math:`\mathbf{u}` such that,
+
+.. math::
+    :label: local_coord
+
+    \mathbf{u}_{r} = \mathbf{r}-\mathbf{r}_{\mathrm{c}},
+
+where :math:`\mathbf{r}_{\mathrm{c}}` is the centroid of the source region of
+interest. In turn :math:`\mathbf{u}_{r,\mathrm{c}}` and :math:`\mathbf{u}_{r,0}`
+are the local centroid and entry positions of a ray. The computation of the
+local and global centroids are described further by `Gunow <Gunow-2018_>`_.
+
+Using the local position, the source in a source region is given by:
+
+.. math::
+    :label: region_source
+
+    \tilde{Q}(\boldsymbol{x}) ={Q}_{i,g}+ \boldsymbol{\vec{Q}}_{i,g} \cdot \mathbf{u}_{r}\;\mathrm{,}
+
+This definition allows us to solve for our characteric source terms resulting in:
+
+.. math::
+    :label: source_term_1
+
+    \bar{Q}_{r, i, g} = Q_{i,g} + \left[\mathbf{u}_{r,\mathrm{c}} \cdot \boldsymbol{\vec{Q}}_{i,g}\right],
+
+.. math::
+    :label: source_term_2
+
+    \hat{Q}_{r, i, g} = \left[\boldsymbol{\Omega} \cdot \boldsymbol{\vec{Q}}_{i,g}\right]\;\mathrm{,}
+
+:math:`\boldsymbol{\Omega}` being the direction vector of the ray. The next step
+is to solve for the LS source vector :math:`\boldsymbol{\vec{Q}}_{i,g}`. A
+relationship between the LS source vector and the source moments,
+:math:`\boldsymbol{\vec{q}}_{i,g}` can be derived, as in `Ferrer
+<Ferrer-2016_>`_ and `Gunow <Gunow-2018_>`_:
+
+.. math::
+    :label: m_equation
+
+     \mathbf{M}_{i} \boldsymbol{\vec{Q}}_{i,g} = \boldsymbol{\vec{q}}_{i,g} \;\mathrm{.}
+
+The spatial moments matrix :math:`M_i` in region :math:`i` represents the
+spatial distribution of the 3D object composing the `source region
+<Gunow-2018_>`_. This matrix is independent of the material of the source
+region, fluxes, and any transport effects -- it is a purely geometric quantity.
+It is a symmetric :math:`3\times3` matrix. While :math:`M_i` is not known
+apriori to the simulation, similar to the source region volume, it can be
+computed "on-the-fly" as a byproduct of the random ray integration process. Each
+time a ray randomly crosses the region within its active length, an estimate of
+the spatial moments matrix can be computed by using the midpoint of the ray as
+an estimate of the centroid, and the distance and direction of the ray can be
+used to inform the other spatial moments within the matrix. As this information
+is purely geometric, the stochastic estimate of the centroid and spatial moments
+matrix can be accumulated and improved over the entire duration of the
+simulation, converging towards their true quantities.
+
+With an estimate of the spatial moments matrix :math:`M_i` resulting from the
+ray tracing process naturally, the LS source vector
+:math:`\boldsymbol{\vec{Q}}_{i,g}` can be obtained via a linear solve of
+:eq:`m_equation`, or by the direct inversion of :math:`M_i`. However, to
+accomplish this, we must first know the source moments
+:math:`\boldsymbol{\vec{q}}_{i,g}`. Fortunately, the source moments are also
+defined by the definition of the source:
+
+.. math::
+    :label: source_moments
+
+    q_{v, i, g}= \frac{\chi_{i,g}}{k_{eff}} \sum_{g^{\prime}=1}^{G} \nu
+    \Sigma_{\mathrm{f},i, g^{\prime}} \hat{\phi}_{v, i, g^{\prime}} + \sum_{g^{\prime}=1}^{G}
+    \Sigma_{\mathrm{s}, i, g^{\prime}\rightarrow g} \hat{\phi}_{v, i, g^{\prime}}\quad \forall v \in(x, y, z)\;\mathrm{,}
+
+where :math:`v` indicates the direction vector component, and we have introduced
+the scalar flux moments :math:`\hat{\phi}`. The scalar flux moments can be
+solved for by taking the `integral definition <Gunow-2018_>`_ of a spatial
+moment, allowing us to derive a "simulation averaged" estimator for the scalar
+moment, as in Equation :eq:`phi_sim`,
+
+.. math::
+    :label: scalar_moments_sim
+
+    \hat{\phi}_{v,i,g}^{simulation} = \frac{\sum\limits_{r=1}^{N_i}
+    \ell_{r} \left[\Omega_{v} \hat{\psi}_{r,i,g} + u_{r,v,0} \bar{\psi}_{r,i,g}\right]}
+    {\Sigma_{t,i,g} \frac{\sum\limits^{B}_{b}\sum\limits^{N_i}_{r} \ell_{b,r} }{B}}
+    \quad \forall v \in(x, y, z)\;\mathrm{,}
+
+
+where the average angular flux is given by Equation :eq:`average_psi_final`, and
+the angular flux spatial moments :math:`\hat{\psi}_{r,i,g}` by:
+
+.. math::
+    :label: angular_moments
+
+    \hat{\psi}_{r, i, g} = \frac{\ell_{r}\psi^{in}_{r,g}}{2} +
+    \left(\frac{\bar{Q}_{r,i, g}}{\Sigma_{\mathrm{t}, i, g}}-\psi^{in}_{r,g}\right)
+    \frac{G_{1}\left(\tau_{i,g}\right)}{\Sigma_{\mathrm{t}, i, g}} + \frac{\ell_{r}\hat{Q}_{r,i,g}}
+    {2\left(\Sigma_{\mathrm{t}, i, g}\right)^{2}}G_{2}\left(\tau_{i,g}\right)\;\mathrm{.}
+
+
+The new exponentials introduced, again for simplicity, are simply:
+
+.. math::
+    :label: G1
+
+    G_{1}(\tau) = 1+\frac{\tau}{2}-\left(1+\frac{1}{\tau}\right) F_{1}(\tau),
+
+.. math::
+    :label: G2
+
+    G_{2}(\tau) = \frac{2}{3} \tau-\left(1+\frac{2}{\tau}\right) G_{1}(\tau)
+
+The contents of this section, alongside the equations for the flat source and
+scalar flux, Equations :eq:`source_update` and :eq:`phi_sim` respectively,
+completes the set of equations for LS.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Consistency of the Scalar Flux Estimate
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+One subtlety of the linear source scheme deserves note. Intuitively, the
+issue is a mismatch of statistics: the naive volume treatment of Equation
+:eq:`phi_naive` updates the flux from a single batch's rays, while the
+linear source is anchored to the simulation-averaged centroid, so the two
+halves of the update describe different sets of tracks and the exactness
+the naive treatment promises is quietly broken. Concretely, the transport
+sweep evaluates each region's linear source of Equation :eq:`region_source`
+against the accumulated centroid :math:`\mathbf{r}_{\mathrm{c}}`, but a
+batch's tracks average that source at their own track-length-weighted
+centroid :math:`\mathbf{r}_{\mathrm{c},b}`, so the mean source the batch
+actually integrates is
+
+.. math::
+    :label: batch_sampled_source
+
+    Q_{i,g} + \boldsymbol{\vec{Q}}_{i,g} \cdot \left(\mathbf{r}_{\mathrm{c},b}
+    - \mathbf{r}_{\mathrm{c}}\right)\;.
+
+A flux update that adds back only :math:`Q_{i,g} / \Sigma_{t,i,g}` absorbs
+the difference as gradient-scale noise, which in optically thin scatter-fed
+regions can ignite self-sustaining negative fluxes. OpenMC therefore adds
+back the full batch-sampled source (divided by :math:`\Sigma_{t,i,g}`)
+whenever a region updates with its own batch volume, making that update
+exact for the batch's tracks. Regions updating with the simulation-averaged
+volume keep the original form: each batch's centroid scatters about the
+accumulated centroid it feeds, so the omitted term has no persistent sign
+and its contribution to the accumulated flux shrinks with the number of
+batches, while the original form carries less variance there.
+
+.. _methods_random_ray_gradient_limiter:
+
+~~~~~~~~~~~~~~~~~~~~~~~~
+Source Gradient Limiting
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The fitted source gradient :math:`\boldsymbol{\vec{Q}}_{i,g} =
+\mathbf{M}_i^{-1} \boldsymbol{\vec{q}}_{i,g}` amplifies noise in the fitted
+moments along any thin extent of a region, so a poorly sampled region can
+carry a spuriously steep gradient and emit a negative source over part of
+its extent. Rays crossing that part can carry negative angular flux
+downstream, which optically thin media with scattering ratios near one can
+amplify.
+
+When the source gradient limiter is enabled, each group's gradient is
+rescaled so that the modeled source stays non-negative over the region's
+axis-aligned bounding box. The box is accumulated from the endpoints of
+every ray segment that has crossed the region past the ray's inactive
+length. These lie on the region's boundary except where a ray starts or
+ends inside it. The linear term is lowest at a corner of the box, where it
+reaches
+
+.. math::
+    :label: gradient-limiter-bound
+
+    \sum_{d \in \{x, y, z\}} \; \min_{x_d \in \{x^{\min}_{i,d},\,
+    x^{\max}_{i,d}\}} \left(\boldsymbol{\vec{Q}}_{i,g}\right)_d \left(x_d -
+    r_{\mathrm{c},i,d}\right),
+
+where :math:`x^{\min}_{i}` and :math:`x^{\max}_{i}` are the box bounds,
+:math:`\mathbf{r}_{\mathrm{c},i}` is the centroid, and :math:`d` indexes
+their components. Whenever the flat source :math:`Q_{i,g}` plus this
+minimum is negative, the gradient is scaled by the ratio of the flat source
+to the magnitude of the minimum, so that the modeled source reaches zero at
+that corner. Because the linear term integrates to zero over the region,
+the rescaling preserves the region's mean emission, and gradients that pass
+the test are left untouched. A group whose flat source is not positive has
+its gradient zeroed. Once the region's extreme points along each axis have
+been sampled, the box contains the region and the modeled source is
+non-negative throughout it. The bound is exact for axis-aligned box regions
+and conservative for others: a sphere is limited by up to a factor of
+:math:`\sqrt{3}` more than necessary, and a thin region lying diagonally to
+the axes by much more, as its bounding box is far larger than the region.
+
+This is the treatment `MPACT <Choi-2024_>`_ applies in its limited linear
+source approximation, with the same mean-preserving factor. MPACT finds
+the minimum source exactly, over the entrance and exit points of every
+segment crossing the region, which requires the fixed set of tracks that
+deterministic MOC lays down once. Random ray samples new rays every batch,
+so no such segment set exists when the source is built, and the sampled
+bounding box takes its place.
+
+The limiter is off by default because a steep fit can also be physical, as
+in the optically thick regions of deep-penetration problems, where
+limiting discards real shape information and alters the solution at
+depth. It is best reserved for simulations that negative sources
+destabilize.
 
 .. _methods-shannon-entropy-random-ray:
 
@@ -775,7 +1143,7 @@ sources is adjusted such that:
     :label: fraction-source-random-ray
 
     S_i = \frac{\text{Fission source in FSR $i \times$ Volume of FSR
-    $i$}}{\text{Total fission source}} = \frac{Q_{i} V_{i}}{\sum_{i=1}^{i=N} 
+    $i$}}{\text{Total fission source}} = \frac{Q_{i} V_{i}}{\sum_{i=1}^{i=N}
     Q_{i} V_{i}}
 
 The Shannon entropy is then computed normally as
@@ -787,7 +1155,7 @@ The Shannon entropy is then computed normally as
 
 where :math:`N` is the number of FSRs. FSRs with no fission source (or,
 occassionally, negative fission source, :ref:`due to the volume estimator
-problem <methods-volume-dilemma>`) are skipped to avoid taking an undefined
+problem <methods_random_ray_vol>`) are skipped to avoid taking an undefined
 logarithm in :eq:`shannon-entropy-random-ray`.
 
 .. _usersguide_fixed_source_methods:
@@ -808,13 +1176,234 @@ random ray and Monte Carlo, however.
   regions. Thus, in the OpenMC implementation of random ray, particle sources
   are restricted to being volumetric and isotropic, although different energy
   spectrums are supported. Fixed sources can be applied to specific materials,
-  cells, or universes.
+  cells, or universes. Point sources are "smeared" to fill the volume of the
+  source region that contains the point source coordinate.
 
 - **Inactive batches:** In Monte Carlo, use of a fixed source implies that all
   batches are active batches, as there is no longer a need to develop a fission
   source distribution. However, in random ray mode, there is still a need to
   develop the scattering source by way of inactive batches before beginning
   active batches.
+
+.. _methods_random_ray_photon:
+
+~~~~~~~~~~~~~~~~~~~~~
+Photon Cross Sections
+~~~~~~~~~~~~~~~~~~~~~
+
+For multigroup photon cross section libraries, the ``nu-scatter matrix`` gives
+the expected production of outgoing photons in each energy group. It includes
+the surviving primary photon from coherent or incoherent scattering and
+secondary photons from atomic relaxation, thick-target bremsstrahlung, and
+positron annihilation. By default, multigroup cross-section generation uses the
+continuous-energy model's atomic relaxation and electron treatment settings.
+
+Random ray uses the angle-integrated production matrix (the zeroth angular
+moment, P0) and treats outgoing photons as isotropic. This approximation can
+affect spatial flux profiles when Compton scattering is strongly forward-peaked.
+In adjoint mode, the solver transposes the production matrix, including the
+contributions from secondary photons.
+
+The photon ``absorption`` cross section describes removal of the incident
+photon. Absorption is tallied independently of production because an interaction
+can remove the incident photon and produce secondary photons.
+
+.. _adjoint:
+
+------------------------
+Adjoint Flux Solver Mode
+------------------------
+
+The random ray solver in OpenMC can also be used to solve for the adjoint flux,
+:math:`\psi^{\dagger}`. In combination with the regular (forward) flux solution,
+the adjoint flux is useful for perturbation methods as well as for computing
+weight windows for subsequent Monte Carlo simulations. The adjoint flux can be
+thought of as the "backwards" flux, representing the flux where a particle is
+born at an absoprtion point (and typical absorption energy), and then undergoes
+transport with a transposed scattering matrix. That is, instead of sampling a
+particle and seeing where it might go as in a standard forward solve, we will
+sample an absorption location and see where the particle that was absorbed there
+might have come from. Notably, for typical neutron absorption at low energy
+levels, this means that adjoint flux particles are typically sampled at a low
+energy and then upscatter (via a transposed scattering matrix) over their
+lifetimes.
+
+In OpenMC, the random ray adjoint solver is implemented simply by transposing
+the scattering matrix, swapping :math:`\nu\Sigma_f` and :math:`\chi`, and then
+running a normal transport solve. When no external fixed forward source is
+present, or if an adjoint fixed source is specifically provided, no additional
+changes are needed in the transport process. This adjoint source can
+correspond, for example, to a detector response function in a particular
+region. However, if an external fixed forward source is present in the
+simulation problem without an adjoint fixed source, an additional step is taken
+to compute the accompanying forward-weighted adjoint source. In this case, the
+adjoint flux does *not* represent the importance of locations in phase space to
+detector response; rather, the "response" in question is a uniform distribution
+of Monte Carlo particle density, making the importance provided by the adjoint
+flux appropriate for use with weight window generation schemes for global
+variance reduction. Thus, if using a fixed source, the forward-weighted
+external source for adjoint mode is simply computed as being :math:`1 / \phi`,
+where :math:`\phi` is the forward scalar flux that results from a normal
+forward solve (which OpenMC will run first automatically when in adjoint mode).
+The adjoint external source will be computed for each source region in the
+simulation mesh, independent of any tallies. The adjoint external source is
+always flat, even when a linear scattering and fission source shape is used.
+
+When in adjoint mode, all reported results (e.g., tallies, eigenvalues, etc.)
+are derived from the adjoint flux, even when the physical meaning is not
+necessarily obvious. These values are still reported, though we emphasize that
+the primary use case for adjoint mode is for producing adjoint flux tallies to
+support subsequent perturbation studies and weight window generation. Note
+however that the adjoint :math:`k_{eff}` is statistically the same as the
+forward :math:`k_{eff}`, despite the flux distributions taking different shapes.
+
+--------------------
+Domain Decomposition
+--------------------
+
+To enable parallelisation and scalability beyond the resources of a single
+computational node, a domain decomposition capability is available for the
+random ray solver.
+
+~~~~~~~~~~~~~~~~~~~~
+Voronoi Tessellation
+~~~~~~~~~~~~~~~~~~~~
+
+The domain decomposition scheme distributes the source regions across multiple
+MPI processes (ranks) according to a `capacity-constrained Voronoi tessellation
+<Balzer-2009_>`_. Each MPI rank is responsible for the transport sweeps and
+result tallying in one Voronoi region of the problem. Source regions are
+assigned to MPI ranks (and thus Voronoi regions) using a formula that evaluates
+the distance between the first intersection point :math:`\mathbf{x}` of a ray
+with that source region and the Voronoi region centroid
+:math:`\mathbf{c}_{\mathrm{rank}}`, combined with an additive weight
+:math:`\omega_{\mathrm{rank}}`:
+
+.. math::
+    :label: mpi_ownership
+
+    \mathrm{rank}(\mathbf{x}) = \arg\min_{\text{rank}}
+    \left(\|\mathbf{c}_{\mathrm{rank}} - \mathbf{x}\|^2 -
+    \omega_{\mathrm{rank}} \right)\;\mathrm{.}
+
+The initial weight is zero and subsequently changed for load balancing. This
+approach yields compact MPI rank subdomains.
+
+In the OpenMC random ray implementation, the algorithm is not aware of the
+source regions in the geometry a priori. Instead, source regions are discovered
+dynamically as rays travel through the geometry and, once discovered, they get
+added to a list of known source regions. Whenever a ray enters a previously
+unknown source region, the responsible MPI rank is determined using the formula
+given above. Ideally, the source region centroid would be used to assign
+ownership unambiguously. However, centroid positions are not precalculated, and
+ownership is instead decided based on the ray entry point. If a source region
+happens to sit on a boundary between two Voronoi regions, it may be hit by rays
+from both MPI ranks at different locations, and both MPI ranks may therefore
+claim the same source region during the transport sweep. To resolve these
+conflicts, after each transport sweep, ownership of contested source regions is
+decided based on the estimated load of the ranks involved.
+
+Once each newly discovered source region has a unique owner rank, the ownership
+information is shared across all MPI ranks and saved in a decomposition map.
+This decomposition map is used to look up the responsible MPI rank every time a
+ray enters a source region that has already been recorded, thereby avoiding the
+need to evaluate Equation :eq:`mpi_ownership` again, which can be time-intensive
+if many MPI ranks are present.
+
+~~~~~~~~~~~~~~~~~
+Ray Communication
+~~~~~~~~~~~~~~~~~
+
+When rays exit an MPI rank subdomain, they must be transmitted to their new
+owner rank so that the transport can continue until the rays reach their
+termination distance. Every time an MPI rank detects that a ray is leaving its
+subdomain, the transport of that ray stops, and the ray attributes (angular flux
+values, position, direction, distance traveled, etc.) are stored in a buffer.
+Once each MPI rank has processed all rays in its subdomain, i.e. the rays have
+either terminated or been moved into the buffer, all MPI ranks send their
+buffered ray data in a bulk synchronous communication pattern to the new MPI
+owner ranks. After communicating the ray data, each MPI rank reinitializes the
+received rays with the transmitted data, and the rays continue traveling. This
+communication pattern continues until all rays of a given batch have terminated.
+
+~~~~~~~~~~~~~~
+Load Balancing
+~~~~~~~~~~~~~~
+
+To ensure high parallel efficiency, it is crucial to assign each MPI rank
+approximately the same amount of computational workload, such that the
+individual MPI processes do not spend excessive time waiting at synchronization
+steps (like the synchronous communication phase described above), while others
+are still performing their calculations. In many computational fields, the
+amount of work that is performed is fixed per source region. In such cases, the
+overall load is simply a function of how many source regions are contained
+within a given subdomain, with each source region requiring the same set of
+operations to be performed.
+
+However, in random ray, the load for a given source region is much
+more complex to determine. When a ray crosses a cell, the angular flux increment
+:math:`\Delta \psi_{r,g}` for each energy group is calculated according to
+Equation :eq:`delta_psi`. Additionally, to determine the length of the ray
+through the cell (and which cell comes next), ray tracing operations are
+performed. The frequency of these calculations and the cost of the ray trace
+operations depend on the size, aspect ratio and definition of a given cell,
+which can vary strongly across the simulation problem. To estimate the workload
+associated with a given source region, an empirical formula has been set up that
+accounts for 1) the number of ray crossings :math:`n_{\mathrm{hits}, i}`
+in a source region :math:`i`, and 2) the number of surface ray trace operations
+:math:`n_{\mathrm{RT}, i}` associated with the definition of that source
+region:
+
+.. math::
+    \mathrm{load}_{\mathrm{estimate}, i} = F_{r} \cdot \left(C_1 \cdot
+    n_{\mathrm{hits}, i} \cdot N_{G} + C_2 \cdot n_{\mathrm{RT}, i} \right)\;
+    \mathrm{.}
+
+The quantities :math:`n_{\mathrm{hits}, i}` and  :math:`n_{\mathrm{RT}, i}` are
+recorded throughout the simulation. Both contributions are weighted with factors
+:math:`C_1` and  :math:`C_2`, which represent the relative computational cost
+of these operations. The values of these factors are set to :math:`C_1=1.0` and
+:math:`C_2=0.1`, according to empirical tests. These estimates per source
+region are then scaled by the additional prefactor :math:`F_{\mathrm{rank}}`
+for the respective MPI rank, which is calculated from the ratio between measured
+and estimated MPI rank load in the current batch. The measured load is
+determined based on the transport sweep times, which are recorded by default for
+diagnostics.
+
+Based on these load estimates, a load balancing routine tries to equalize the
+work per MPI rank. To do so, the weights
+:math:`\omega_{\mathrm{rank}}` in Equation :eq:`mpi_ownership` are
+adjusted according to the deviation of the estimated rank load
+
+.. math::
+    \mathrm{load}_{\mathrm{estimate}, \mathrm{rank}} = \frac{\sum\limits_{i \,
+    \in \, \mathrm{rank}} \mathrm{load}_{\mathrm{estimate},i}}{\sum\limits_{i=1}
+    ^{M} \mathrm{load}_{\mathrm{estimate}, i}}
+
+from the target load
+
+.. math::
+    \mathrm{load}_{\mathrm{target}} = \frac{1}{N_{\mathrm{rank}}}\;\mathrm{,}
+
+where :math:`N_{\mathrm{rank}}` is the total number of MPI ranks.
+
+Changes to the weights :math:`\mathbf{\omega_{\mathrm{rank}}}` increase or
+decrease the reach of a specific MPI rank, and thus the number of source regions
+that belong to it. After each weight change, the rank load estimates are updated
+according to the anticipated changes in the ownership of source regions, and the
+new load estimates are then used again to calculate new weights. These load
+optimization iterations continue until the estimated load imbalance is smaller
+than 1% or until a maximum of 200 iterations is reached.
+
+After the load balancing, numerous source regions will belong to new MPI ranks.
+The corresponding cell data is transferred to the new owner ranks and erased
+from the previous owner ranks. Since both the iterative load optimization and
+source region exchange can be computationally expensive, load balancing is
+restricted to the first 5 simulation batches. Because random ray simulations
+should use an appropriately large ray population, it is expected that sufficient
+load estimate data has been recorded for the vast majority of cells after 5
+batches, and the load per MPI rank will not change significantly beyond
+stochastic fluctuations associated with the changing quadrature.
 
 ---------------------------
 Fundamental Sources of Bias
@@ -838,13 +1427,13 @@ in random ray particle transport are:
       areas typically have solutions that are highly effective at mitigating
       bias, error stemming from multigroup energy discretization is much harder
       to remedy.
-    - **Flat Source Approximation:**. In OpenMC, a "flat" (0th order) source
-      approximation is made, wherein the scattering and fission sources within a
+    - **Source Approximation:**. In OpenMC, a "flat" (0th order) source
+      approximation is often made, wherein the scattering and fission sources within a
       cell are assumed to be spatially uniform. As the source in reality is a
       continuous function, this leads to bias, although the bias can be reduced
       to acceptable levels if the flat source regions are sufficiently small.
-      The bias can also be mitigated by assuming a higher-order source (e.g.,
-      linear or quadratic), although OpenMC does not yet have this capability.
+      The bias can also be mitigated by assuming a higher-order source such as the
+      linear source approximation currently implemented into OpenMC.
       In practical terms, this source of bias can become very large if cells are
       large (with dimensions beyond that of a typical particle mean free path),
       but the subdivision of cells can often reduce this bias to trivial levels.
@@ -868,6 +1457,10 @@ in random ray particle transport are:
 .. _Tramm-2018: https://dspace.mit.edu/handle/1721.1/119038
 .. _Tramm-2020: https://doi.org/10.1051/EPJCONF/202124703021
 .. _Cosgrove-2023: https://doi.org/10.1080/00295639.2023.2270618
+.. _Ferrer-2016: https://doi.org/10.13182/NSE15-6
+.. _Choi-2024: https://doi.org/10.1080/00295639.2023.2224234
+.. _Gunow-2018: https://dspace.mit.edu/handle/1721.1/119030
+.. _Balzer-2009: https://doi.org/10.1109/ISVD.2009.28
 
 .. only:: html
 

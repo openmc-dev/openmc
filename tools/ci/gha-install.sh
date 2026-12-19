@@ -9,28 +9,32 @@ pip install --upgrade numpy
 # Install NJOY 2016
 ./tools/ci/gha-install-njoy.sh
 
+# Build MOAB if needed
+if [[ $DAGMC = 'y' || $XDG = 'y' ]]; then
+    ./tools/ci/gha-build-moab.sh
+fi
+
+# Install NCrystal and verify installation
+pip install 'ncrystal>=4.1.0'
+nctool --test
+
 # Install DAGMC if needed
 if [[ $DAGMC = 'y' ]]; then
     ./tools/ci/gha-install-dagmc.sh
 fi
 
-# Install NCrystal if needed
-if [[ $NCRYSTAL = 'y' ]]; then
-    ./tools/ci/gha-install-ncrystal.sh
-fi
-
-# Install vectfit for WMP generation if needed
-if [[ $VECTFIT = 'y' ]]; then
-    ./tools/ci/gha-install-vectfit.sh
-fi
-
 # Install libMesh if needed
-if [[ $LIBMESH = 'y' ]]; then
+if [[ $LIBMESH = 'y' || $XDG = 'y' ]]; then
     ./tools/ci/gha-install-libmesh.sh
 fi
 
+# Install XDG if needed
+if [[ $XDG = 'y' ]]; then
+    ./tools/ci/gha-install-xdg.sh
+fi
+
 # Install MCPL
-./tools/ci/gha-install-mcpl.sh
+pip install mcpl
 
 # For MPI configurations, make sure mpi4py and h5py are built against the
 # correct version of MPI
@@ -40,18 +44,13 @@ if [[ $MPI == 'y' ]]; then
     export CC=mpicc
     export HDF5_MPI=ON
     export HDF5_DIR=/usr/lib/x86_64-linux-gnu/hdf5/mpich
-    pip install wheel "cython<3.0"
-    pip install --no-binary=h5py --no-build-isolation h5py
+    # Install h5py without build isolation to pick up already installed mpi4py
+    pip install setuptools Cython pkgconfig
+    pip install --no-build-isolation --no-binary=h5py h5py
 fi
 
 # Build and install OpenMC executable
 python tools/ci/gha-install.py
 
 # Install Python API in editable mode
-pip install -e .[test,vtk]
-
-# For coverage testing of the C++ source files
-pip install cpp-coveralls
-
-# For coverage testing of the Python source files
-pip install coveralls
+pip install -e '.[test,vtk,ci,desc]'

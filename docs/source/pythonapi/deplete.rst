@@ -26,7 +26,7 @@ provided to obtain reaction rates from cross-section data. Several classes are
 provided that implement different time-integration algorithms for depletion
 calculations, which are described in detail in Colin Josey's thesis,
 `Development and analysis of high order neutron transport-depletion coupling
-algorithms <http://hdl.handle.net/1721.1/113721>`_.
+algorithms <https://dspace.mit.edu/handle/1721.1/113721>`_.
 
 .. autosummary::
     :toctree: generated
@@ -78,20 +78,18 @@ A minimal example for performing depletion would be:
     >>> import openmc.deplete
     >>> geometry = openmc.Geometry.from_xml()
     >>> settings = openmc.Settings.from_xml()
-    >>> model = openmc.model.Model(geometry, settings)
+    >>> model = openmc.Model(geometry, settings)
 
     # Representation of a depletion chain
     >>> chain_file = "chain_casl.xml"
-    >>> operator = openmc.deplete.CoupledOperator(
-    ...     model, chain_file)
+    >>> operator = openmc.deplete.CoupledOperator(model, chain_file)
 
     # Set up 5 time steps of one day each
     >>> dt = [24 * 60 * 60] * 5
     >>> power = 1e6  # constant power of 1 MW
 
     # Deplete using mid-point predictor-corrector
-    >>> cecm = openmc.deplete.CECMIntegrator(
-    ...     operator, dt, power)
+    >>> cecm = openmc.deplete.CECMIntegrator(operator, dt, power)
     >>> cecm.integrate()
 
 Internal Classes and Functions
@@ -152,23 +150,17 @@ data, such as number densities and reaction rates for each material.
    Results
    StepResult
 
-The following class and functions are used to solve the depletion equations,
-with :func:`cram.CRAM48` being the default.
-
-.. autosummary::
-   :toctree: generated
-   :nosignatures:
-   :template: myintegrator.rst
-
-   cram.IPFCramSolver
+Integrators use :func:`openmc.lib.cram_solve` with order 48 by default.
+To select order 16, pass ``solver="cram16"`` to an integrator or ``order=16`` to
+:func:`~openmc.lib.cram_solve` when calling it directly. A custom solver
+must accept four positional arguments, ``solver(A, n0, dt, substeps=1)``.
+Additional keyword-only parameters must have defaults.
 
 .. autosummary::
    :toctree: generated
    :nosignatures:
    :template: myfunction.rst
 
-   cram.CRAM16
-   cram.CRAM48
    pool.deplete
 
 .. data:: pool.USE_MULTIPROCESSING
@@ -208,14 +200,15 @@ total system energy.
 The :class:`openmc.deplete.IndependentOperator` uses inner classes subclassed
 from those listed above to perform similar calculations.
 
-The following classes are used to define transfer rates to model continuous
-removal or feed of nuclides during depletion.
+The following classes are used to define external source rates or transfer rates
+to model continuous removal or feed of nuclides during depletion.
 
 .. autosummary::
    :toctree: generated
    :nosignatures:
    :template: myclass.rst
 
+   transfer_rates.ExternalSourceRates
    transfer_rates.TransferRates
 
 Intermediate Classes
@@ -276,8 +269,8 @@ transport-independent depletion) back on to the :class:`abc.TransportOperator`
    abc.FissionYieldHelper
    abc.ReactionRateHelper
 
-Custom integrators or depletion solvers can be developed by subclassing from
-the following abstract base classes:
+Custom integrators can be developed by subclassing from the following abstract
+base classes:
 
 .. autosummary::
    :toctree: generated
@@ -286,4 +279,25 @@ the following abstract base classes:
 
    abc.Integrator
    abc.SIIntegrator
-   abc.DepSystemSolver
+
+R2S Automation
+--------------
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+   :template: myclass.rst
+
+   R2SManager
+
+D1S Functions
+-------------
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+   :template: myfunction.rst
+
+   d1s.prepare_tallies
+   d1s.time_correction_factors
+   d1s.apply_time_correction

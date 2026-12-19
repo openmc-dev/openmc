@@ -1,6 +1,6 @@
 # Version of HDF5 nuclear data format
 HDF5_VERSION_MAJOR = 3
-HDF5_VERSION_MINOR = 0
+HDF5_VERSION_MINOR = 1
 HDF5_VERSION = (HDF5_VERSION_MAJOR, HDF5_VERSION_MINOR)
 
 # Version of WMP nuclear data format
@@ -33,5 +33,8 @@ from .resonance_covariance import *
 from .multipole import *
 from .grid import *
 from .function import *
+from .vectfit import *
 
-from .effective_dose.dose import dose_coefficients
+from .dose.dose import dose_coefficients
+from .dose.mass_attenuation import \
+    mass_energy_absorption_coefficient, mass_attenuation_coefficient

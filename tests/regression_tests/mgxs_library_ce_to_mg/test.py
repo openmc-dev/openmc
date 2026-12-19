@@ -9,7 +9,7 @@ from tests.regression_tests import config
 
 
 class MGXSTestHarness(PyAPITestHarness):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, scatter_mgxs_type=None, **kwargs):
         # Generate inputs using parent class routine
         super().__init__(*args, **kwargs)
 
@@ -19,8 +19,8 @@ class MGXSTestHarness(PyAPITestHarness):
         # Initialize MGXS Library for a few cross section types
         self.mgxs_lib = openmc.mgxs.Library(self._model.geometry)
         self.mgxs_lib.by_nuclide = False
-        self.mgxs_lib.mgxs_types = ['total', 'absorption', 'nu-fission matrix',
-                                    'nu-scatter matrix', 'multiplicity matrix']
+        self.mgxs_lib.mgxs_types = ['total', 'absorption', 'nu-fission matrix']
+        self.mgxs_lib.mgxs_types += scatter_mgxs_type
         self.mgxs_lib.energy_groups = energy_groups
         self.mgxs_lib.correction = None
         self.mgxs_lib.legendre_order = 3
@@ -28,7 +28,7 @@ class MGXSTestHarness(PyAPITestHarness):
         self.mgxs_lib.build_library()
 
         # Initialize a tallies file
-        self.mgxs_lib.add_to_tallies_file(self._model.tallies, merge=False)
+        self.mgxs_lib.add_to_tallies(self._model.tallies, merge=False)
 
     def _run_openmc(self):
         # Initial run
@@ -40,8 +40,8 @@ class MGXSTestHarness(PyAPITestHarness):
 
         # Build MG Inputs
         # Get data needed to execute Library calculations.
-        sp = openmc.StatePoint(self._sp_name)
-        self.mgxs_lib.load_from_statepoint(sp)
+        with openmc.StatePoint(self._sp_name) as sp:
+            self.mgxs_lib.load_from_statepoint(sp)
         self._model.mgxs_file, self._model.materials, \
             self._model.geometry = self.mgxs_lib.create_mg_mode()
 
@@ -54,11 +54,6 @@ class MGXSTestHarness(PyAPITestHarness):
         # Write modified input files
         self._model.export_to_model_xml()
         self._model.mgxs_file.export_to_hdf5()
-
-        # Enforce closing statepoint and summary files so HDF5
-        # does not throw an error during the next OpenMC execution
-        sp._f.close()
-        sp._summary._f.close()
 
         # Re-run MG mode.
         if config['mpi']:
@@ -74,9 +69,23 @@ class MGXSTestHarness(PyAPITestHarness):
             os.remove(f)
 
 
-def test_mgxs_library_ce_to_mg():
+def test_mgxs_library_ce_to_mg_multiplicity_matrix():
     # Set the input set to use the pincell model
     model = pwr_pin_cell()
 
-    harness = MGXSTestHarness('statepoint.10.h5', model)
+    harness = MGXSTestHarness(
+        'statepoint.10.h5', model,
+        inputs_true='inputs_true_multiplicity_matrix.dat',
+        scatter_mgxs_type=['nu-scatter matrix', 'multiplicity matrix']
+    )
+    harness.main()
+
+
+def test_mgxs_library_ce_to_mg_scatter_matrix():
+    # Set the input set to use the pincell model
+    model = pwr_pin_cell()
+
+    harness = MGXSTestHarness('statepoint.10.h5', model,
+                              inputs_true='inputs_true_scatter_matrix.dat',
+                              scatter_mgxs_type=['scatter matrix'])
     harness.main()

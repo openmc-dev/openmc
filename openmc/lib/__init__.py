@@ -12,11 +12,10 @@ functions or objects in :mod:`openmc.lib`, for example:
 
 """
 
-from ctypes import CDLL, c_bool, c_int
+from ctypes import CDLL, byref, c_bool, c_char_p, c_int, POINTER
+import importlib.resources
 import os
 import sys
-
-import pkg_resources
 
 
 # Determine shared-library suffix
@@ -27,9 +26,8 @@ else:
 
 if os.environ.get('READTHEDOCS', None) != 'True':
     # Open shared library
-    _filename = pkg_resources.resource_filename(
-        __name__, f'libopenmc.{_suffix}')
-    _dll = CDLL(_filename)
+    _filename = importlib.resources.files(__name__) / f'libopenmc.{_suffix}'
+    _dll = CDLL(str(_filename))  # TODO: Remove str() when Python 3.12+
 else:
     # For documentation builds, we don't actually have the shared library
     # available. Instead, we create a mock object so that when the modules
@@ -38,24 +36,40 @@ else:
     from unittest.mock import Mock
     _dll = Mock()
 
+from .error import _error_handler
 
-def _dagmc_enabled():
-    return c_bool.in_dll(_dll, "DAGMC_ENABLED").value
+_dll.openmc_get_feature_enabled.argtypes = [c_char_p, POINTER(c_bool)]
+_dll.openmc_get_feature_enabled.restype = c_int
+_dll.openmc_get_feature_enabled.errcheck = _error_handler
 
-def _ncrystal_enabled():
-    return c_bool.in_dll(_dll, "NCRYSTAL_ENABLED").value
+_dll.openmc_get_n_coord_levels.restype = c_int
+
+def feature_enabled(feature: str) -> bool:
+    """Return whether OpenMC was built with an optional feature.
+
+    Parameters
+    ----------
+    feature : {'dagmc', 'libmesh', 'strict_fp', 'uwuw', 'xdg'}
+        Feature to query.
+
+    Returns
+    -------
+    bool
+        Whether the feature is enabled.
+
+    Raises
+    ------
+    InvalidArgumentError
+        If *feature* is not recognized.
+
+    """
+    enabled = c_bool()
+    _dll.openmc_get_feature_enabled(feature.encode(), byref(enabled))
+    return enabled.value
+
 
 def _coord_levels():
-    return c_int.in_dll(_dll, "n_coord_levels").value
-
-def _libmesh_enabled():
-    return c_bool.in_dll(_dll, "LIBMESH_ENABLED").value
-
-def _mcpl_enabled():
-    return c_bool.in_dll(_dll, "MCPL_ENABLED").value
-
-def _uwuw_enabled():
-    return c_bool.in_dll(_dll, "UWUW_ENABLED").value
+    return _dll.openmc_get_n_coord_levels()
 
 
 from .error import *
@@ -67,9 +81,12 @@ from .mesh import *
 from .filter import *
 from .tally import *
 from .settings import settings
+from .field import *
 from .math import *
 from .plot import *
 from .weight_windows import *
+from .dagmc import *
+from .deplete import cram_solve
 
 # Flag to denote whether or not openmc.lib.init has been called
 # TODO: Establish and use a flag in the C++ code to represent the status of the

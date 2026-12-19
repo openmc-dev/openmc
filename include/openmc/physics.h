@@ -11,13 +11,6 @@
 namespace openmc {
 
 //==============================================================================
-// Constants
-//==============================================================================
-
-// Monoatomic ideal-gas scattering treatment threshold
-constexpr double FREE_GAS_THRESHOLD {400.0};
-
-//==============================================================================
 // Non-member functions
 //==============================================================================
 
@@ -45,6 +38,10 @@ void sample_electron_reaction(Particle& p);
 //! energy MASS_ELECTRON_EV (0.511 MeV) are created and travel in opposite
 //! directions.
 void sample_positron_reaction(Particle& p);
+
+//! Process a secondary charged particle at its birth site
+void process_charged_secondary(
+  Particle& p, Direction u, double E, ParticleType type);
 
 //! Sample a nuclide based on their total cross sections and densities within
 //! the current material

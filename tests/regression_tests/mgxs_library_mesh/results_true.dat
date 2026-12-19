@@ -1,362 +1,362 @@
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.102539  0.004894
-2      1  2  1        1   total  0.106476  0.007513
-1      2  1  1        1   total  0.101207  0.004814
-3      2  2  1        1   total  0.101733  0.004445
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.073423  0.005232
-2      1  2  1        1   total  0.077906  0.007749
-1      2  1  1        1   total  0.071315  0.005181
-3      2  2  1        1   total  0.071983  0.004856
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.073443  0.005235
-2      1  2  1        1   total  0.077909  0.007749
-1      2  1  1        1   total  0.071315  0.005181
-3      2  2  1        1   total  0.071928  0.004865
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.013089  0.000762
-2      1  2  1        1   total  0.013802  0.000950
-1      2  1  1        1   total  0.012818  0.000708
-3      2  2  1        1   total  0.012954  0.000699
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.013016  0.000761
-2      1  2  1        1   total  0.013715  0.000947
-1      2  1  1        1   total  0.012740  0.000707
-3      2  2  1        1   total  0.012886  0.000698
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.001244  0.000926
-2      1  2  1        1   total  0.001345  0.000851
-1      2  1  1        1   total  0.001196  0.000768
-3      2  2  1        1   total  0.001234  0.000843
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.011844  0.000690
-2      1  2  1        1   total  0.012457  0.000852
-1      2  1  1        1   total  0.011622  0.000636
-3      2  2  1        1   total  0.011719  0.000633
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.030919  0.001784
-2      1  2  1        1   total  0.032495  0.002202
-1      2  1  1        1   total  0.030363  0.001664
-3      2  2  1        1   total  0.030565  0.001671
-  mesh 1       group in nuclide          mean      std. dev.
-       x  y  z                                              
-0      1  1  1        1   total  2.290786e+06  133521.277651
-2      1  2  1        1   total  2.409292e+06  164752.430241
-1      2  1  1        1   total  2.247742e+06  123005.689035
-3      2  2  1        1   total  2.266603e+06  122428.448367
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.089450  0.004147
-2      1  2  1        1   total  0.092674  0.006571
-1      2  1  1        1   total  0.088389  0.004152
-3      2  2  1        1   total  0.088779  0.003763
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.089555  0.004061
-2      1  2  1        1   total  0.092658  0.006216
-1      2  1  1        1   total  0.088293  0.004423
-3      2  2  1        1   total  0.088717  0.004937
-   mesh 1       group in group out legendre nuclide      mean std. dev.
-        x  y  z                                                        
-0       1  1  1        1         1       P0   total  0.089523  0.004070
-1       1  1  1        1         1       P1   total  0.029116  0.001851
-2       1  1  1        1         1       P2   total  0.016529  0.000827
-3       1  1  1        1         1       P3   total  0.009975  0.000731
-8       1  2  1        1         1       P0   total  0.092626  0.006233
-9       1  2  1        1         1       P1   total  0.028570  0.001899
-10      1  2  1        1         1       P2   total  0.015737  0.001986
-11      1  2  1        1         1       P3   total  0.008492  0.000859
-4       2  1  1        1         1       P0   total  0.088293  0.004423
-5       2  1  1        1         1       P1   total  0.029892  0.001916
-6       2  1  1        1         1       P2   total  0.016736  0.000714
-7       2  1  1        1         1       P3   total  0.009129  0.000509
-12      2  2  1        1         1       P0   total  0.088617  0.004889
-13      2  2  1        1         1       P1   total  0.029750  0.001954
-14      2  2  1        1         1       P2   total  0.016440  0.001320
-15      2  2  1        1         1       P3   total  0.009758  0.000538
-   mesh 1       group in group out legendre nuclide      mean std. dev.
-        x  y  z                                                        
-0       1  1  1        1         1       P0   total  0.089555  0.004061
-1       1  1  1        1         1       P1   total  0.029096  0.001859
-2       1  1  1        1         1       P2   total  0.016532  0.000828
-3       1  1  1        1         1       P3   total  0.009986  0.000734
-8       1  2  1        1         1       P0   total  0.092658  0.006216
-9       1  2  1        1         1       P1   total  0.028567  0.001899
-10      1  2  1        1         1       P2   total  0.015721  0.001995
-11      1  2  1        1         1       P3   total  0.008496  0.000857
-4       2  1  1        1         1       P0   total  0.088293  0.004423
-5       2  1  1        1         1       P1   total  0.029892  0.001916
-6       2  1  1        1         1       P2   total  0.016736  0.000714
-7       2  1  1        1         1       P3   total  0.009129  0.000509
-12      2  2  1        1         1       P0   total  0.088717  0.004937
-13      2  2  1        1         1       P1   total  0.029805  0.001977
-14      2  2  1        1         1       P2   total  0.016448  0.001327
-15      2  2  1        1         1       P3   total  0.009752  0.000534
-  mesh 1       group in group out nuclide      mean std. dev.
-       x  y  z                                               
-0      1  1  1        1         1   total  1.000362  0.044694
-2      1  2  1        1         1   total  1.000346  0.059372
-1      2  1  1        1         1   total  1.000000  0.055277
-3      2  2  1        1         1   total  1.001132  0.057130
-  mesh 1       group in group out nuclide      mean std. dev.
-       x  y  z                                               
-0      1  1  1        1         1   total  0.031634  0.002236
-2      1  2  1        1         1   total  0.032561  0.002344
-1      2  1  1        1         1   total  0.030820  0.002579
-3      2  2  1        1         1   total  0.029308  0.002507
-  mesh 1       group in group out nuclide mean std. dev.
-       x  y  z                                          
-0      1  1  1        1         1   total  1.0  0.044796
-2      1  2  1        1         1   total  1.0  0.059579
-1      2  1  1        1         1   total  1.0  0.055277
-3      2  2  1        1         1   total  1.0  0.056598
-   mesh 1       group in group out legendre nuclide      mean std. dev.
-        x  y  z                                                        
-0       1  1  1        1         1       P0   total  0.089450  0.005766
-1       1  1  1        1         1       P1   total  0.029092  0.002277
-2       1  1  1        1         1       P2   total  0.016516  0.001119
-3       1  1  1        1         1       P3   total  0.009967  0.000861
-8       1  2  1        1         1       P0   total  0.092674  0.008583
-9       1  2  1        1         1       P1   total  0.028585  0.002630
-10      1  2  1        1         1       P2   total  0.015745  0.002226
-11      1  2  1        1         1       P3   total  0.008496  0.001015
-4       2  1  1        1         1       P0   total  0.088389  0.006412
-5       2  1  1        1         1       P1   total  0.029924  0.002479
-6       2  1  1        1         1       P2   total  0.016754  0.001133
-7       2  1  1        1         1       P3   total  0.009139  0.000699
-12      2  2  1        1         1       P0   total  0.088779  0.006278
-13      2  2  1        1         1       P1   total  0.029804  0.002360
-14      2  2  1        1         1       P2   total  0.016470  0.001510
-15      2  2  1        1         1       P3   total  0.009776  0.000691
-   mesh 1       group in group out legendre nuclide      mean std. dev.
-        x  y  z                                                        
-0       1  1  1        1         1       P0   total  0.089483  0.007018
-1       1  1  1        1         1       P1   total  0.029103  0.002623
-2       1  1  1        1         1       P2   total  0.016522  0.001341
-3       1  1  1        1         1       P3   total  0.009971  0.000970
-8       1  2  1        1         1       P0   total  0.092706  0.010197
-9       1  2  1        1         1       P1   total  0.028595  0.003131
-10      1  2  1        1         1       P2   total  0.015750  0.002415
-11      1  2  1        1         1       P3   total  0.008499  0.001134
-4       2  1  1        1         1       P0   total  0.088389  0.008061
-5       2  1  1        1         1       P1   total  0.029924  0.002980
-6       2  1  1        1         1       P2   total  0.016754  0.001463
-7       2  1  1        1         1       P3   total  0.009139  0.000863
-12      2  2  1        1         1       P0   total  0.088880  0.008076
-13      2  2  1        1         1       P1   total  0.029838  0.002912
-14      2  2  1        1         1       P2   total  0.016489  0.001781
-15      2  2  1        1         1       P3   total  0.009787  0.000889
-  mesh 1       group out nuclide mean std. dev.
-       x  y  z                                 
-0      1  1  1         1   total  1.0  0.088672
-2      1  2  1         1   total  1.0  0.069731
-1      2  1  1         1   total  1.0  0.109718
-3      2  2  1         1   total  1.0  0.108376
-  mesh 1       group out nuclide mean std. dev.
-       x  y  z                                 
-0      1  1  1         1   total  1.0  0.091154
-2      1  2  1         1   total  1.0  0.069438
-1      2  1  1         1   total  1.0  0.109233
-3      2  2  1         1   total  1.0  0.108119
-  mesh 1       group in nuclide          mean     std. dev.
-       x  y  z                                             
-0      1  1  1        1   total  8.424136e-10  3.612697e-11
-2      1  2  1        1   total  8.884166e-10  6.324091e-11
-1      2  1  1        1   total  8.415613e-10  4.520088e-11
-3      2  2  1        1   total  8.557929e-10  2.898037e-11
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  0.030724  0.001773
-2      1  2  1        1   total  0.032290  0.002188
-1      2  1  1        1   total  0.030172  0.001654
-3      2  2  1        1   total  0.030372  0.001661
-  mesh 1       group in group out nuclide      mean std. dev.
-       x  y  z                                               
-0      1  1  1        1         1   total  0.031468  0.002273
-2      1  2  1        1         1   total  0.032418  0.002330
-1      2  1  1        1         1   total  0.030706  0.002559
-3      2  2  1        1         1   total  0.029134  0.002487
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.103392  0.006724
+2      1  2        1   total  0.104216  0.003920
+1      2  1        1   total  0.102878  0.004544
+3      2  2        1   total  0.104559  0.005436
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.073701  0.006894
+2      1  2        1   total  0.072983  0.004236
+1      2  1        1   total  0.071789  0.004763
+3      2  2        1   total  0.074547  0.005794
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.073688  0.006895
+2      1  2        1   total  0.072983  0.004236
+1      2  1        1   total  0.071778  0.004762
+3      2  2        1   total  0.074483  0.005805
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.013218  0.000943
+2      1  2        1   total  0.013285  0.000674
+1      2  1        1   total  0.013050  0.000695
+3      2  2        1   total  0.013457  0.000810
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.013155  0.000942
+2      1  2        1   total  0.013227  0.000674
+1      2  1        1   total  0.012988  0.000694
+3      2  2        1   total  0.013397  0.000809
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.001277  0.001050
+2      1  2        1   total  0.001274  0.000849
+1      2  1        1   total  0.001252  0.000839
+3      2  2        1   total  0.001301  0.000901
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.011941  0.000847
+2      1  2        1   total  0.012011  0.000598
+1      2  1        1   total  0.011798  0.000634
+3      2  2        1   total  0.012156  0.000736
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.031158  0.002189
+2      1  2        1   total  0.031301  0.001533
+1      2  1        1   total  0.030704  0.001668
+3      2  2        1   total  0.031644  0.001953
+  mesh 1    group in nuclide          mean      std. dev.
+       x  y                                              
+0      1  1        1   total  2.309421e+06  163809.243792
+2      1  2        1   total  2.322988e+06  115559.889881
+1      2  1        1   total  2.281847e+06  122611.604752
+3      2  2        1   total  2.351060e+06  142256.311927
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.090175  0.005785
+2      1  2        1   total  0.090931  0.003266
+1      2  1        1   total  0.089828  0.003877
+3      2  2        1   total  0.091102  0.004654
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.089509  0.005190
+2      1  2        1   total  0.089214  0.003829
+1      2  1        1   total  0.090843  0.004007
+3      2  2        1   total  0.089166  0.004904
+   mesh 1    group in group out legendre nuclide      mean std. dev.
+        x  y                                                        
+0       1  1        1         1       P0   total  0.089477  0.005189
+1       1  1        1         1       P1   total  0.029692  0.001522
+2       1  1        1         1       P2   total  0.016160  0.001232
+3       1  1        1         1       P3   total  0.009278  0.001253
+8       1  2        1         1       P0   total  0.089214  0.003829
+9       1  2        1         1       P1   total  0.031233  0.001604
+10      1  2        1         1       P2   total  0.017305  0.001152
+11      1  2        1         1       P3   total  0.010357  0.000432
+4       2  1        1         1       P0   total  0.090810  0.004019
+5       2  1        1         1       P1   total  0.031089  0.001428
+6       2  1        1         1       P2   total  0.016755  0.000688
+7       2  1        1         1       P3   total  0.008554  0.000830
+12      2  2        1         1       P0   total  0.089068  0.004878
+13      2  2        1         1       P1   total  0.030012  0.002004
+14      2  2        1         1       P2   total  0.016990  0.001267
+15      2  2        1         1       P3   total  0.009947  0.000865
+   mesh 1    group in group out legendre nuclide      mean std. dev.
+        x  y                                                        
+0       1  1        1         1       P0   total  0.089509  0.005190
+1       1  1        1         1       P1   total  0.029704  0.001529
+2       1  1        1         1       P2   total  0.016151  0.001230
+3       1  1        1         1       P3   total  0.009264  0.001253
+8       1  2        1         1       P0   total  0.089214  0.003829
+9       1  2        1         1       P1   total  0.031233  0.001604
+10      1  2        1         1       P2   total  0.017305  0.001152
+11      1  2        1         1       P3   total  0.010357  0.000432
+4       2  1        1         1       P0   total  0.090843  0.004007
+5       2  1        1         1       P1   total  0.031100  0.001425
+6       2  1        1         1       P2   total  0.016745  0.000688
+7       2  1        1         1       P3   total  0.008540  0.000824
+12      2  2        1         1       P0   total  0.089166  0.004904
+13      2  2        1         1       P1   total  0.030076  0.002035
+14      2  2        1         1       P2   total  0.017008  0.001271
+15      2  2        1         1       P3   total  0.009936  0.000860
+  mesh 1    group in group out nuclide      mean std. dev.
+       x  y                                               
+0      1  1        1         1   total  1.000358  0.064142
+2      1  2        1         1   total  1.000000  0.052450
+1      2  1        1         1   total  1.000358  0.045966
+3      2  2        1         1   total  1.001104  0.058382
+  mesh 1    group in group out nuclide      mean std. dev.
+       x  y                                               
+0      1  1        1         1   total  0.031429  0.002151
+2      1  2        1         1   total  0.030726  0.002050
+1      2  1        1         1   total  0.031474  0.002368
+3      2  2        1         1   total  0.030461  0.001891
+  mesh 1    group in group out nuclide mean std. dev.
+       x  y                                          
+0      1  1        1         1   total  1.0  0.064127
+2      1  2        1         1   total  1.0  0.052450
+1      2  1        1         1   total  1.0  0.046096
+3      2  2        1         1   total  1.0  0.058105
+   mesh 1    group in group out legendre nuclide      mean std. dev.
+        x  y                                                        
+0       1  1        1         1       P0   total  0.090175  0.008180
+1       1  1        1         1       P1   total  0.029923  0.002590
+2       1  1        1         1       P2   total  0.016286  0.001683
+3       1  1        1         1       P3   total  0.009351  0.001421
+8       1  2        1         1       P0   total  0.090931  0.005780
+9       1  2        1         1       P1   total  0.031834  0.002214
+10      1  2        1         1       P2   total  0.017639  0.001436
+11      1  2        1         1       P3   total  0.010556  0.000663
+4       2  1        1         1       P0   total  0.089828  0.005672
+5       2  1        1         1       P1   total  0.030753  0.001978
+6       2  1        1         1       P2   total  0.016574  0.001010
+7       2  1        1         1       P3   total  0.008461  0.000905
+12      2  2        1         1       P0   total  0.091102  0.007049
+13      2  2        1         1       P1   total  0.030698  0.002649
+14      2  2        1         1       P2   total  0.017378  0.001607
+15      2  2        1         1       P3   total  0.010174  0.001045
+   mesh 1    group in group out legendre nuclide      mean std. dev.
+        x  y                                                        
+0       1  1        1         1       P0   total  0.090207  0.010021
+1       1  1        1         1       P1   total  0.029934  0.003225
+2       1  1        1         1       P2   total  0.016292  0.001981
+3       1  1        1         1       P3   total  0.009354  0.001543
+8       1  2        1         1       P0   total  0.090931  0.007494
+9       1  2        1         1       P1   total  0.031834  0.002773
+10      1  2        1         1       P2   total  0.017639  0.001709
+11      1  2        1         1       P3   total  0.010556  0.000863
+4       2  1        1         1       P0   total  0.089860  0.007018
+5       2  1        1         1       P1   total  0.030764  0.002432
+6       2  1        1         1       P2   total  0.016580  0.001266
+7       2  1        1         1       P3   total  0.008464  0.000985
+12      2  2        1         1       P0   total  0.091203  0.008836
+13      2  2        1         1       P1   total  0.030732  0.003200
+14      2  2        1         1       P2   total  0.017397  0.001902
+15      2  2        1         1       P3   total  0.010186  0.001203
+  mesh 1    group out nuclide mean std. dev.
+       x  y                                 
+0      1  1         1   total  1.0  0.082200
+2      1  2         1   total  1.0  0.089260
+1      2  1         1   total  1.0  0.097625
+3      2  2         1   total  1.0  0.071328
+  mesh 1    group out nuclide mean std. dev.
+       x  y                                 
+0      1  1         1   total  1.0  0.086574
+2      1  2         1   total  1.0  0.087769
+1      2  1         1   total  1.0  0.101064
+3      2  2         1   total  1.0  0.071547
+  mesh 1    group in nuclide          mean     std. dev.
+       x  y                                             
+0      1  1        1   total  8.656883e-10  5.405903e-11
+2      1  2        1   total  8.635887e-10  2.325887e-11
+1      2  1        1   total  8.656521e-10  3.594341e-11
+3      2  2        1   total  8.517154e-10  4.271120e-11
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  0.030961  0.002175
+2      1  2        1   total  0.031103  0.001523
+1      2  1        1   total  0.030510  0.001657
+3      2  2        1   total  0.031444  0.001941
+  mesh 1    group in group out nuclide      mean std. dev.
+       x  y                                               
+0      1  1        1         1   total  0.031222  0.002220
+2      1  2        1         1   total  0.030464  0.002002
+1      2  1        1         1   total  0.031317  0.002427
+3      2  2        1         1   total  0.030326  0.001887
    mesh 1               group in nuclide    mean std. dev.
         x  y       surf                                   
-3       1  1   x-max in        1   total  0.1884  0.010255
-2       1  1  x-max out        1   total  0.1798  0.009646
+3       1  1   x-max in        1   total  0.1798  0.013283
+2       1  1  x-max out        1   total  0.1912  0.016344
 1       1  1   x-min in        1   total  0.0000  0.000000
 0       1  1  x-min out        1   total  0.0000  0.000000
-7       1  1   y-max in        1   total  0.1822  0.014739
-6       1  1  y-max out        1   total  0.1806  0.019423
+7       1  1   y-max in        1   total  0.1764  0.012444
+6       1  1  y-max out        1   total  0.1820  0.015843
 5       1  1   y-min in        1   total  0.0000  0.000000
 4       1  1  y-min out        1   total  0.0000  0.000000
-19      1  2   x-max in        1   total  0.1780  0.012514
-18      1  2  x-max out        1   total  0.1886  0.014979
+19      1  2   x-max in        1   total  0.1848  0.011608
+18      1  2  x-max out        1   total  0.1772  0.012741
 17      1  2   x-min in        1   total  0.0000  0.000000
 16      1  2  x-min out        1   total  0.0000  0.000000
 23      1  2   y-max in        1   total  0.0000  0.000000
 22      1  2  y-max out        1   total  0.0000  0.000000
-21      1  2   y-min in        1   total  0.1806  0.019423
-20      1  2  y-min out        1   total  0.1822  0.014739
+21      1  2   y-min in        1   total  0.1820  0.015843
+20      1  2  y-min out        1   total  0.1764  0.012444
 11      2  1   x-max in        1   total  0.0000  0.000000
 10      2  1  x-max out        1   total  0.0000  0.000000
-9       2  1   x-min in        1   total  0.1798  0.009646
-8       2  1  x-min out        1   total  0.1884  0.010255
-15      2  1   y-max in        1   total  0.1812  0.009583
-14      2  1  y-max out        1   total  0.1858  0.012018
+9       2  1   x-min in        1   total  0.1912  0.016344
+8       2  1  x-min out        1   total  0.1798  0.013283
+15      2  1   y-max in        1   total  0.1714  0.009020
+14      2  1  y-max out        1   total  0.1866  0.008812
 13      2  1   y-min in        1   total  0.0000  0.000000
 12      2  1  y-min out        1   total  0.0000  0.000000
 27      2  2   x-max in        1   total  0.0000  0.000000
 26      2  2  x-max out        1   total  0.0000  0.000000
-25      2  2   x-min in        1   total  0.1886  0.014979
-24      2  2  x-min out        1   total  0.1780  0.012514
+25      2  2   x-min in        1   total  0.1772  0.012741
+24      2  2  x-min out        1   total  0.1848  0.011608
 31      2  2   y-max in        1   total  0.0000  0.000000
 30      2  2  y-max out        1   total  0.0000  0.000000
-29      2  2   y-min in        1   total  0.1858  0.012018
-28      2  2  y-min out        1   total  0.1812  0.009583
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  4.539911  0.323493
-2      1  2  1        1   total  4.278655  0.425575
-1      2  1  1        1   total  4.674097  0.339600
-3      2  2  1        1   total  4.630700  0.312366
-  mesh 1       group in nuclide      mean std. dev.
-       x  y  z                                     
-0      1  1  1        1   total  4.538654  0.323497
-2      1  2  1        1   total  4.278494  0.425550
-1      2  1  1        1   total  4.674097  0.339600
-3      2  2  1        1   total  4.634259  0.313464
-   mesh 1       delayedgroup group in nuclide      mean     std. dev.
-        x  y  z                                                      
-0       1  1  1            1        1   total  0.000007  3.997262e-07
-1       1  1  1            2        1   total  0.000035  2.063264e-06
-2       1  1  1            3        1   total  0.000034  1.969771e-06
-3       1  1  1            4        1   total  0.000075  4.416388e-06
-4       1  1  1            5        1   total  0.000031  1.810657e-06
-5       1  1  1            6        1   total  0.000013  7.584779e-07
-12      1  2  1            1        1   total  0.000007  4.931656e-07
-13      1  2  1            2        1   total  0.000037  2.545569e-06
-14      1  2  1            3        1   total  0.000035  2.430221e-06
-15      1  2  1            4        1   total  0.000079  5.448757e-06
-16      1  2  1            5        1   total  0.000032  2.233913e-06
-17      1  2  1            6        1   total  0.000014  9.357785e-07
-6       2  1  1            1        1   total  0.000007  3.618632e-07
-7       2  1  1            2        1   total  0.000035  1.867826e-06
-8       2  1  1            3        1   total  0.000033  1.783189e-06
-9       2  1  1            4        1   total  0.000074  3.998058e-06
-10      2  1  1            5        1   total  0.000030  1.639147e-06
-11      2  1  1            6        1   total  0.000013  6.866331e-07
-18      2  2  1            1        1   total  0.000007  3.603080e-07
-19      2  2  1            2        1   total  0.000035  1.859799e-06
-20      2  2  1            3        1   total  0.000033  1.775526e-06
-21      2  2  1            4        1   total  0.000075  3.980875e-06
-22      2  2  1            5        1   total  0.000031  1.632103e-06
-23      2  2  1            6        1   total  0.000013  6.836821e-07
-   mesh 1       delayedgroup group out nuclide mean std. dev.
-        x  y  z                                              
-0       1  1  1            1         1   total  0.0  0.000000
-1       1  1  1            2         1   total  1.0  0.866877
-2       1  1  1            3         1   total  1.0  0.866877
-3       1  1  1            4         1   total  1.0  1.414214
-4       1  1  1            5         1   total  1.0  1.414214
-5       1  1  1            6         1   total  0.0  0.000000
-12      1  2  1            1         1   total  0.0  0.000000
-13      1  2  1            2         1   total  0.0  0.000000
-14      1  2  1            3         1   total  0.0  0.000000
-15      1  2  1            4         1   total  1.0  0.579346
-16      1  2  1            5         1   total  1.0  1.414214
-17      1  2  1            6         1   total  1.0  1.414214
-6       2  1  1            1         1   total  1.0  1.414214
-7       2  1  1            2         1   total  1.0  1.414214
-8       2  1  1            3         1   total  1.0  0.874781
-9       2  1  1            4         1   total  0.0  0.000000
-10      2  1  1            5         1   total  0.0  0.000000
-11      2  1  1            6         1   total  0.0  0.000000
-18      2  2  1            1         1   total  1.0  1.414214
-19      2  2  1            2         1   total  1.0  0.867902
-20      2  2  1            3         1   total  1.0  1.414214
-21      2  2  1            4         1   total  1.0  1.414214
-22      2  2  1            5         1   total  1.0  1.414214
-23      2  2  1            6         1   total  0.0  0.000000
-   mesh 1       delayedgroup group in nuclide      mean std. dev.
-        x  y  z                                                  
-0       1  1  1            1        1   total  0.000221  0.000016
-1       1  1  1            2        1   total  0.001138  0.000084
-2       1  1  1            3        1   total  0.001087  0.000080
-3       1  1  1            4        1   total  0.002437  0.000180
-4       1  1  1            5        1   total  0.000999  0.000074
-5       1  1  1            6        1   total  0.000418  0.000031
-12      1  2  1            1        1   total  0.000221  0.000014
-13      1  2  1            2        1   total  0.001138  0.000073
-14      1  2  1            3        1   total  0.001087  0.000069
-15      1  2  1            4        1   total  0.002436  0.000155
-16      1  2  1            5        1   total  0.000999  0.000064
-17      1  2  1            6        1   total  0.000418  0.000027
-6       2  1  1            1        1   total  0.000220  0.000014
-7       2  1  1            2        1   total  0.001137  0.000070
-8       2  1  1            3        1   total  0.001086  0.000067
-9       2  1  1            4        1   total  0.002435  0.000150
-10      2  1  1            5        1   total  0.000998  0.000062
-11      2  1  1            6        1   total  0.000418  0.000026
-18      2  2  1            1        1   total  0.000221  0.000015
-19      2  2  1            2        1   total  0.001141  0.000078
-20      2  2  1            3        1   total  0.001089  0.000074
-21      2  2  1            4        1   total  0.002442  0.000167
-22      2  2  1            5        1   total  0.001001  0.000068
-23      2  2  1            6        1   total  0.000419  0.000029
-   mesh 1       delayedgroup nuclide      mean std. dev.
-        x  y  z                                         
-0       1  1  1            1   total  0.013336  0.000997
-1       1  1  1            2   total  0.032739  0.002447
-2       1  1  1            3   total  0.120780  0.009028
-3       1  1  1            4   total  0.302780  0.022633
-4       1  1  1            5   total  0.849490  0.063500
-5       1  1  1            6   total  2.853000  0.213262
-12      1  2  1            1   total  0.013336  0.000866
-13      1  2  1            2   total  0.032739  0.002126
-14      1  2  1            3   total  0.120780  0.007843
-15      1  2  1            4   total  0.302780  0.019661
-16      1  2  1            5   total  0.849490  0.055163
-17      1  2  1            6   total  2.853000  0.185263
-6       2  1  1            1   total  0.013336  0.000814
-7       2  1  1            2   total  0.032739  0.001999
-8       2  1  1            3   total  0.120780  0.007373
-9       2  1  1            4   total  0.302780  0.018483
-10      2  1  1            5   total  0.849490  0.051857
-11      2  1  1            6   total  2.853000  0.174163
-18      2  2  1            1   total  0.013336  0.000896
-19      2  2  1            2   total  0.032739  0.002200
-20      2  2  1            3   total  0.120780  0.008117
-21      2  2  1            4   total  0.302780  0.020349
-22      2  2  1            5   total  0.849490  0.057091
-23      2  2  1            6   total  2.853000  0.191738
-   mesh 1       delayedgroup group in group out nuclide      mean std. dev.
-        x  y  z                                                            
-0       1  1  1            1        1         1   total  0.000000  0.000000
-1       1  1  1            2        1         1   total  0.000056  0.000034
-2       1  1  1            3        1         1   total  0.000056  0.000034
-3       1  1  1            4        1         1   total  0.000029  0.000029
-4       1  1  1            5        1         1   total  0.000026  0.000026
-5       1  1  1            6        1         1   total  0.000000  0.000000
-12      1  2  1            1        1         1   total  0.000000  0.000000
-13      1  2  1            2        1         1   total  0.000000  0.000000
-14      1  2  1            3        1         1   total  0.000000  0.000000
-15      1  2  1            4        1         1   total  0.000079  0.000033
-16      1  2  1            5        1         1   total  0.000032  0.000032
-17      1  2  1            6        1         1   total  0.000032  0.000032
-6       2  1  1            1        1         1   total  0.000029  0.000029
-7       2  1  1            2        1         1   total  0.000027  0.000027
-8       2  1  1            3        1         1   total  0.000058  0.000036
-9       2  1  1            4        1         1   total  0.000000  0.000000
-10      2  1  1            5        1         1   total  0.000000  0.000000
-11      2  1  1            6        1         1   total  0.000000  0.000000
-18      2  2  1            1        1         1   total  0.000027  0.000027
-19      2  2  1            2        1         1   total  0.000056  0.000035
-20      2  2  1            3        1         1   total  0.000028  0.000028
-21      2  2  1            4        1         1   total  0.000030  0.000030
-22      2  2  1            5        1         1   total  0.000033  0.000033
-23      2  2  1            6        1         1   total  0.000000  0.000000
+29      2  2   y-min in        1   total  0.1866  0.008812
+28      2  2  y-min out        1   total  0.1714  0.009020
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  4.522798  0.423053
+2      1  2        1   total  4.567288  0.265089
+1      2  1        1   total  4.643242  0.308048
+3      2  2        1   total  4.471436  0.347510
+  mesh 1    group in nuclide      mean std. dev.
+       x  y                                     
+0      1  1        1   total  4.523555  0.423292
+2      1  2        1   total  4.567288  0.265089
+1      2  1        1   total  4.643970  0.308091
+3      2  2        1   total  4.475279  0.348767
+   mesh 1    delayedgroup group in nuclide      mean     std. dev.
+        x  y                                                      
+0       1  1            1        1   total  0.000007  4.871913e-07
+1       1  1            2        1   total  0.000035  2.514731e-06
+2       1  1            3        1   total  0.000034  2.400781e-06
+3       1  1            4        1   total  0.000076  5.382749e-06
+4       1  1            5        1   total  0.000031  2.206851e-06
+5       1  1            6        1   total  0.000013  9.244423e-07
+12      1  2            1        1   total  0.000007  3.452278e-07
+13      1  2            2        1   total  0.000036  1.781960e-06
+14      1  2            3        1   total  0.000034  1.701213e-06
+15      1  2            4        1   total  0.000077  3.814261e-06
+16      1  2            5        1   total  0.000031  1.563793e-06
+17      1  2            6        1   total  0.000013  6.550675e-07
+6       2  1            1        1   total  0.000007  3.621903e-07
+7       2  1            2        1   total  0.000035  1.869515e-06
+8       2  1            3        1   total  0.000034  1.784801e-06
+9       2  1            4        1   total  0.000075  4.001672e-06
+10      2  1            5        1   total  0.000031  1.640629e-06
+11      2  1            6        1   total  0.000013  6.872538e-07
+18      2  2            1        1   total  0.000007  4.170403e-07
+19      2  2            2        1   total  0.000036  2.152634e-06
+20      2  2            3        1   total  0.000035  2.055091e-06
+21      2  2            4        1   total  0.000078  4.607684e-06
+22      2  2            5        1   total  0.000032  1.889085e-06
+23      2  2            6        1   total  0.000013  7.913312e-07
+   mesh 1    delayedgroup group out nuclide mean std. dev.
+        x  y                                              
+0       1  1            1         1   total  1.0  1.414214
+1       1  1            2         1   total  0.0  0.000000
+2       1  1            3         1   total  1.0  1.414214
+3       1  1            4         1   total  1.0  0.677547
+4       1  1            5         1   total  0.0  0.000000
+5       1  1            6         1   total  0.0  0.000000
+12      1  2            1         1   total  0.0  0.000000
+13      1  2            2         1   total  0.0  0.000000
+14      1  2            3         1   total  1.0  0.877657
+15      1  2            4         1   total  1.0  0.806180
+16      1  2            5         1   total  1.0  1.414214
+17      1  2            6         1   total  1.0  1.414214
+6       2  1            1         1   total  1.0  1.414214
+7       2  1            2         1   total  1.0  0.866887
+8       2  1            3         1   total  0.0  0.000000
+9       2  1            4         1   total  1.0  1.414214
+10      2  1            5         1   total  1.0  1.414214
+11      2  1            6         1   total  0.0  0.000000
+18      2  2            1         1   total  0.0  0.000000
+19      2  2            2         1   total  1.0  1.414214
+20      2  2            3         1   total  1.0  1.414214
+21      2  2            4         1   total  1.0  1.414214
+22      2  2            5         1   total  1.0  0.875616
+23      2  2            6         1   total  0.0  0.000000
+   mesh 1    delayedgroup group in nuclide      mean std. dev.
+        x  y                                                  
+0       1  1            1        1   total  0.000221  0.000018
+1       1  1            2        1   total  0.001139  0.000094
+2       1  1            3        1   total  0.001087  0.000089
+3       1  1            4        1   total  0.002438  0.000201
+4       1  1            5        1   total  0.001000  0.000082
+5       1  1            6        1   total  0.000419  0.000034
+12      1  2            1        1   total  0.000221  0.000015
+13      1  2            2        1   total  0.001143  0.000075
+14      1  2            3        1   total  0.001091  0.000072
+15      1  2            4        1   total  0.002447  0.000161
+16      1  2            5        1   total  0.001003  0.000066
+17      1  2            6        1   total  0.000420  0.000028
+6       2  1            1        1   total  0.000222  0.000015
+7       2  1            2        1   total  0.001145  0.000078
+8       2  1            3        1   total  0.001093  0.000074
+9       2  1            4        1   total  0.002451  0.000166
+10      2  1            5        1   total  0.001005  0.000068
+11      2  1            6        1   total  0.000421  0.000029
+18      2  2            1        1   total  0.000222  0.000016
+19      2  2            2        1   total  0.001144  0.000081
+20      2  2            3        1   total  0.001093  0.000077
+21      2  2            4        1   total  0.002450  0.000173
+22      2  2            5        1   total  0.001004  0.000071
+23      2  2            6        1   total  0.000421  0.000030
+   mesh 1    delayedgroup nuclide      mean std. dev.
+        x  y                                         
+0       1  1            1   total  0.013336  0.001104
+1       1  1            2   total  0.032739  0.002710
+2       1  1            3   total  0.120780  0.009996
+3       1  1            4   total  0.302780  0.025059
+4       1  1            5   total  0.849490  0.070306
+5       1  1            6   total  2.853000  0.236122
+12      1  2            1   total  0.013336  0.000884
+13      1  2            2   total  0.032739  0.002170
+14      1  2            3   total  0.120780  0.008006
+15      1  2            4   total  0.302780  0.020070
+16      1  2            5   total  0.849490  0.056310
+17      1  2            6   total  2.853000  0.189116
+6       2  1            1   total  0.013336  0.000893
+7       2  1            2   total  0.032739  0.002193
+8       2  1            3   total  0.120780  0.008091
+9       2  1            4   total  0.302780  0.020283
+10      2  1            5   total  0.849490  0.056907
+11      2  1            6   total  2.853000  0.191120
+18      2  2            1   total  0.013336  0.000915
+19      2  2            2   total  0.032739  0.002246
+20      2  2            3   total  0.120780  0.008286
+21      2  2            4   total  0.302780  0.020773
+22      2  2            5   total  0.849490  0.058281
+23      2  2            6   total  2.853000  0.195737
+   mesh 1    delayedgroup group in group out nuclide      mean std. dev.
+        x  y                                                            
+0       1  1            1        1         1   total  0.000025  0.000025
+1       1  1            2        1         1   total  0.000000  0.000000
+2       1  1            3        1         1   total  0.000025  0.000025
+3       1  1            4        1         1   total  0.000157  0.000075
+4       1  1            5        1         1   total  0.000000  0.000000
+5       1  1            6        1         1   total  0.000000  0.000000
+12      1  2            1        1         1   total  0.000000  0.000000
+13      1  2            2        1         1   total  0.000000  0.000000
+14      1  2            3        1         1   total  0.000058  0.000036
+15      1  2            4        1         1   total  0.000139  0.000079
+16      1  2            5        1         1   total  0.000033  0.000033
+17      1  2            6        1         1   total  0.000033  0.000033
+6       2  1            1        1         1   total  0.000025  0.000025
+7       2  1            2        1         1   total  0.000056  0.000034
+8       2  1            3        1         1   total  0.000000  0.000000
+9       2  1            4        1         1   total  0.000050  0.000050
+10      2  1            5        1         1   total  0.000025  0.000025
+11      2  1            6        1         1   total  0.000000  0.000000
+18      2  2            1        1         1   total  0.000000  0.000000
+19      2  2            2        1         1   total  0.000025  0.000025
+20      2  2            3        1         1   total  0.000025  0.000025
+21      2  2            4        1         1   total  0.000026  0.000026
+22      2  2            5        1         1   total  0.000059  0.000036
+23      2  2            6        1         1   total  0.000000  0.000000

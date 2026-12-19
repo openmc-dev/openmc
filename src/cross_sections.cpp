@@ -14,7 +14,6 @@
 #include "openmc/photon.h"
 #include "openmc/settings.h"
 #include "openmc/simulation.h"
-#include "openmc/string_utils.h"
 #include "openmc/thermal.h"
 #include "openmc/timer.h"
 #include "openmc/wmp.h"
@@ -23,6 +22,7 @@
 #include "pugixml.hpp"
 
 #include <cstdlib> // for getenv
+#include <filesystem>
 #include <unordered_set>
 
 namespace openmc {
@@ -70,16 +70,12 @@ Library::Library(pugi::xml_node node, const std::string& directory)
   if (!check_for_node(node, "path")) {
     fatal_error("Missing library path");
   }
-  std::string path = get_node_value(node, "path");
+  std::filesystem::path path(get_node_value(node, "path"));
 
-  if (starts_with(path, "/")) {
-    path_ = path;
-  } else if (ends_with(directory, "/")) {
-    path_ = directory + path;
-  } else if (!directory.empty()) {
-    path_ = directory + "/" + path;
+  if (path.is_absolute() || directory.empty()) {
+    path_ = path.string();
   } else {
-    path_ = path;
+    path_ = (std::filesystem::path(directory) / path).string();
   }
 
   if (!file_exists(path_)) {
@@ -143,11 +139,15 @@ void read_cross_sections_xml(pugi::xml_node root)
   } else {
     settings::path_cross_sections = get_node_value(root, "cross_sections");
 
-    // If no '/' found, the file is probably in the input directory
-    auto pos = settings::path_cross_sections.rfind("/");
-    if (pos == std::string::npos && !settings::path_input.empty()) {
+    // If no directory component is given, the file is probably in the input
+    // directory. Note that this has to be determined with std::filesystem
+    // rather than by searching for a '/' so that Windows paths (which use a
+    // different separator and may be prefixed by a drive letter) work too.
+    std::filesystem::path p(settings::path_cross_sections);
+    if (p.is_relative() && !p.has_parent_path() &&
+        !settings::path_input.empty()) {
       settings::path_cross_sections =
-        settings::path_input + "/" + settings::path_cross_sections;
+        (std::filesystem::path(settings::path_input) / p).string();
     }
   }
 
@@ -210,7 +210,7 @@ void read_ce_cross_sections(const vector<vector<double>>& nuc_temps,
       const auto& temps = nuc_temps[i_nuc];
       int err = openmc_load_nuclide(name.c_str(), temps.data(), temps.size());
       if (err < 0)
-        throw std::runtime_error {openmc_err_msg};
+        throw std::runtime_error {get_errmsg()};
 
       already_read.insert(name);
     }
@@ -253,7 +253,7 @@ void read_ce_cross_sections(const vector<vector<double>>& nuc_temps,
   if (settings::photon_transport &&
       settings::electron_treatment == ElectronTreatment::TTB) {
     // Take logarithm of energies since they are log-log interpolated
-    data::ttb_e_grid = xt::log(data::ttb_e_grid);
+    data::ttb_e_grid = tensor::log(data::ttb_e_grid);
   }
 
   // Show minimum/maximum temperature
@@ -282,10 +282,15 @@ void read_ce_cross_sections(const vector<vector<double>>& nuc_temps,
 void read_ce_cross_sections_xml()
 {
   // Check if cross_sections.xml exists
-  const auto& filename = settings::path_cross_sections;
-  if (!file_exists(filename)) {
-    // Could not find cross_sections.xml file
-    fatal_error("Cross sections XML file '" + filename + "' does not exist.");
+  std::filesystem::path filename(settings::path_cross_sections);
+  if (!std::filesystem::exists(filename)) {
+    fatal_error(
+      "Cross sections XML file '" + filename.string() + "' does not exist.");
+  }
+
+  if (std::filesystem::is_directory(filename)) {
+    fatal_error("OPENMC_CROSS_SECTIONS is set to a directory. "
+                "It should be set to an XML file.");
   }
 
   write_message("Reading cross sections XML file...", 5);
@@ -305,15 +310,10 @@ void read_ce_cross_sections_xml()
   } else {
     // If no directory is listed in cross_sections.xml, by default select the
     // directory in which the cross_sections.xml file resides
-
-    // TODO: Use std::filesystem functionality when C++17 is adopted
-    auto pos = filename.rfind("/");
-    if (pos == std::string::npos) {
-      // No '\\' found, so the file must be in the same directory as
-      // materials.xml
-      directory = settings::path_input;
+    if (filename.has_parent_path()) {
+      directory = filename.parent_path().string();
     } else {
-      directory = filename.substr(0, pos);
+      directory = settings::path_input;
     }
   }
 

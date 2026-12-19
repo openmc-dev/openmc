@@ -1,6 +1,8 @@
 from __future__ import annotations
 from numbers import Real, Integral
-from typing import Iterable, List, Optional, Dict, Sequence
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+from typing import Self
 import warnings
 
 import lxml.etree as ET
@@ -8,12 +10,13 @@ import numpy as np
 import h5py
 
 import openmc
-from openmc.filter import _PARTICLES
 from openmc.mesh import MeshBase, RectilinearMesh, CylindricalMesh, SphericalMesh, UnstructuredMesh
+from openmc.tallies import Tallies
 import openmc.checkvalue as cv
 from openmc.checkvalue import PathLike
-from ._xml import get_text, clean_indentation
+from ._xml import get_elem_list, get_text, clean_indentation
 from .mixin import IDManagerMixin
+from .particle_type import ParticleType
 
 
 class WeightWindows(IDManagerMixin):
@@ -48,7 +51,7 @@ class WeightWindows(IDManagerMixin):
         A list of values for which each successive pair constitutes a range of
         energies in [eV] for a single bin. If no energy bins are provided, the
         maximum and minimum energy for the data available at runtime.
-    particle_type : {'neutron', 'photon'}
+    particle_type : str or int or openmc.ParticleType
         Particle type the weight windows apply to
     survival_ratio : float
         Ratio of the survival weight to the lower weight window bound for
@@ -90,7 +93,7 @@ class WeightWindows(IDManagerMixin):
     survival_ratio : float
         Ratio of the survival weight to the lower weight window bound for
         rouletting
-    max_lower_bound_ratio: float
+    max_lower_bound_ratio : float
         Maximum allowed ratio of a particle's weight to the weight window's
         lower bound. (Default: 1.0)
     max_split : int
@@ -110,15 +113,15 @@ class WeightWindows(IDManagerMixin):
         self,
         mesh: MeshBase,
         lower_ww_bounds: Iterable[float],
-        upper_ww_bounds: Optional[Iterable[float]] = None,
-        upper_bound_ratio: Optional[float] = None,
-        energy_bounds: Optional[Iterable[Real]] = None,
-        particle_type: str = 'neutron',
-        survival_ratio: float = 3,
-        max_lower_bound_ratio: Optional[float] = None,
+        upper_ww_bounds: Iterable[float] | None = None,
+        upper_bound_ratio: float | None = None,
+        energy_bounds: Iterable[Real] | None = None,
+        particle_type: str | int | openmc.ParticleType = 'neutron',
+        survival_ratio: float = 3.0,
+        max_lower_bound_ratio: float | None = None,
         max_split: int = 10,
         weight_cutoff: float = 1.e-38,
-        id: Optional[int] = None
+        id: int | None = None
     ):
         self.mesh = mesh
         self.id = id
@@ -137,9 +140,7 @@ class WeightWindows(IDManagerMixin):
                              "upper_bound_ratio must be present.")
 
         if upper_bound_ratio:
-            self.upper_ww_bounds = [
-                lb * upper_bound_ratio for lb in self.lower_ww_bounds
-            ]
+            self.upper_ww_bounds = self.lower_ww_bounds * upper_bound_ratio
 
         if upper_ww_bounds is not None:
             self.upper_ww_bounds = upper_ww_bounds
@@ -210,13 +211,15 @@ class WeightWindows(IDManagerMixin):
         self._mesh = mesh
 
     @property
-    def particle_type(self) -> str:
+    def particle_type(self) -> ParticleType:
         return self._particle_type
 
     @particle_type.setter
-    def particle_type(self, pt: str):
-        cv.check_value('Particle type', pt, _PARTICLES)
-        self._particle_type = pt
+    def particle_type(self, pt):
+        ptype = ParticleType(pt)
+        if ptype not in {ParticleType.NEUTRON, ParticleType.PHOTON}:
+            raise ValueError("Weight windows can only be applied for neutrons or photons")
+        self._particle_type = ptype
 
     @property
     def energy_bounds(self) -> Iterable[Real]:
@@ -326,10 +329,11 @@ class WeightWindows(IDManagerMixin):
         subelement.text = str(self.mesh.id)
 
         subelement = ET.SubElement(element, 'particle_type')
-        subelement.text = self.particle_type
+        subelement.text = str(self.particle_type)
 
-        subelement = ET.SubElement(element, 'energy_bounds')
-        subelement.text = ' '.join(str(e) for e in self.energy_bounds)
+        if self.energy_bounds is not None:
+            subelement = ET.SubElement(element, 'energy_bounds')
+            subelement.text = ' '.join(str(e) for e in self.energy_bounds)
 
         subelement = ET.SubElement(element, 'lower_ww_bounds')
         subelement.text = ' '.join(str(b) for b in self.lower_ww_bounds.ravel('F'))
@@ -353,7 +357,7 @@ class WeightWindows(IDManagerMixin):
         return element
 
     @classmethod
-    def from_xml_element(cls, elem: ET.Element, meshes: Dict[int, MeshBase]) -> WeightWindows:
+    def from_xml_element(cls, elem: ET.Element, meshes: dict[int, MeshBase]) -> Self:
         """Generate weight window settings from an XML element
 
         Parameters
@@ -375,9 +379,9 @@ class WeightWindows(IDManagerMixin):
         mesh = meshes[mesh_id]
 
         # Read all other parameters
-        lower_ww_bounds = [float(l) for l in get_text(elem, 'lower_ww_bounds').split()]
-        upper_ww_bounds = [float(u) for u in get_text(elem, 'upper_ww_bounds').split()]
-        e_bounds = [float(b) for b in get_text(elem, 'energy_bounds').split()]
+        lower_ww_bounds = get_elem_list(elem, "lower_ww_bounds", float)
+        upper_ww_bounds = get_elem_list(elem, "upper_ww_bounds", float)
+        e_bounds = get_elem_list(elem, "energy_bounds", float)
         particle_type = get_text(elem, 'particle_type')
         survival_ratio = float(get_text(elem, 'survival_ratio'))
 
@@ -407,7 +411,7 @@ class WeightWindows(IDManagerMixin):
         )
 
     @classmethod
-    def from_hdf5(cls, group: h5py.Group, meshes: Dict[int, MeshBase]) -> WeightWindows:
+    def from_hdf5(cls, group: h5py.Group, meshes: dict[int, MeshBase]) -> Self:
         """Create weight windows from HDF5 group
 
         Parameters
@@ -457,7 +461,7 @@ class WeightWindows(IDManagerMixin):
         )
 
 
-def wwinp_to_wws(path: PathLike) -> List[WeightWindows]:
+def wwinp_to_wws(path: PathLike) -> WeightWindowsList:
     """Create WeightWindows instances from a wwinp file
 
     .. versionadded:: 0.13.1
@@ -469,180 +473,13 @@ def wwinp_to_wws(path: PathLike) -> List[WeightWindows]:
 
     Returns
     -------
-    list of openmc.WeightWindows
+    WeightWindowsList
     """
-
-    with open(path) as wwinp:
-        # BLOCK 1
-        header = wwinp.readline().split(None, 4)
-        # read file type, time-dependence, number of
-        # particles, mesh type and problem identifier
-        _if, iv, ni, nr = [int(x) for x in header[:4]]
-
-        # header value checks
-        if _if != 1:
-            raise ValueError(f'Found incorrect file type, if: {_if}')
-
-        if iv > 1:
-            # read number of time bins for each particle, 'nt(1...ni)'
-            nt = np.fromstring(wwinp.readline(), sep=' ', dtype=int)
-
-            # raise error if time bins are present for now
-            raise ValueError('Time-dependent weight windows '
-                             'are not yet supported')
-        else:
-            nt = ni * [1]
-
-        # read number of energy bins for each particle, 'ne(1...ni)'
-        ne = np.fromstring(wwinp.readline(), sep=' ', dtype=int)
-
-        # read coarse mesh dimensions and lower left corner
-        mesh_description = np.fromstring(wwinp.readline(), sep=' ')
-        nfx, nfy, nfz = mesh_description[:3].astype(int)
-        xyz0 = mesh_description[3:]
-
-        # read cylindrical and spherical mesh vectors if present
-        if nr == 16:
-            # read number of coarse bins
-            line_arr = np.fromstring(wwinp.readline(), sep=' ')
-            ncx, ncy, ncz = line_arr[:3].astype(int)
-            # read polar vector (x1, y1, z1)
-            xyz1 = line_arr[3:]
-            # read azimuthal vector (x2, y2, z2)
-            line_arr = np.fromstring(wwinp.readline(), sep=' ')
-            xyz2 = line_arr[:3]
-
-            # oriented polar and azimuthal vectors aren't yet supported
-            if np.count_nonzero(xyz1) or np.count_nonzero(xyz2):
-                raise NotImplementedError('Custom sphere/cylinder orientations are not supported')
-
-            # read geometry type
-            nwg = int(line_arr[-1])
-
-        elif nr == 10:
-            # read rectilinear data:
-            # number of coarse mesh bins and mesh type
-            ncx, ncy, ncz, nwg = \
-                np.fromstring(wwinp.readline(), sep=' ').astype(int)
-        else:
-            raise RuntimeError(f'Invalid mesh description (nr) found: {nr}')
-
-        # read BLOCK 2 and BLOCK 3 data into a single array
-        ww_data = np.fromstring(wwinp.read(), sep=' ')
-
-    # extract mesh data from the ww_data array
-    start_idx = 0
-
-    # first values in the mesh definition arrays are the first
-    # coordinate of the grid
-    end_idx = start_idx + 1 + 3 * ncx
-    i0, i_vals = ww_data[start_idx], ww_data[start_idx+1:end_idx]
-    start_idx = end_idx
-
-    end_idx = start_idx + 1 + 3 * ncy
-    j0, j_vals = ww_data[start_idx], ww_data[start_idx+1:end_idx]
-    start_idx = end_idx
-
-    end_idx = start_idx + 1 + 3 * ncz
-    k0, k_vals = ww_data[start_idx], ww_data[start_idx+1:end_idx]
-    start_idx = end_idx
-
-    # mesh consistency checks
-    if nr == 16 and nwg == 1 or nr == 10 and nwg != 1:
-        raise ValueError(f'Mesh description in header ({nr}) '
-                         f'does not match the mesh type ({nwg})')
-
-    if nr == 10 and (xyz0 != (i0, j0, k0)).any():
-        raise ValueError(f'Mesh origin in the header ({xyz0}) '
-                         f' does not match the origin in the mesh '
-                         f' description ({i0, j0, k0})')
-
-    # create openmc mesh object
-    grids = []
-    mesh_definition = [(i0, i_vals, nfx), (j0, j_vals, nfy), (k0, k_vals, nfz)]
-    for grid0, grid_vals, n_pnts in mesh_definition:
-        # file spec checks for the mesh definition
-        if (grid_vals[2::3] != 1.0).any():
-            raise ValueError('One or more mesh ratio value, qx, '
-                             'is not equal to one')
-
-        s = int(grid_vals[::3].sum())
-        if s != n_pnts:
-            raise ValueError(f'Sum of the fine bin entries, {s}, does '
-                             f'not match the number of fine bins, {n_pnts}')
-
-        # extend the grid based on the next coarse bin endpoint, px
-        # and the number of fine bins in the coarse bin, sx
-        intervals = grid_vals.reshape(-1, 3)
-        coords = [grid0]
-        for sx, px, qx in intervals:
-            coords += np.linspace(coords[-1], px, int(sx + 1)).tolist()[1:]
-
-        grids.append(np.array(coords))
-
-    if nwg == 1:
-        mesh = RectilinearMesh()
-        mesh.x_grid, mesh.y_grid, mesh.z_grid = grids
-    elif nwg == 2:
-        mesh = CylindricalMesh(
-            r_grid=grids[0],
-            z_grid=grids[1],
-            phi_grid=grids[2],
-            origin = xyz0,
-        )
-    elif nwg == 3:
-        mesh = SphericalMesh(
-            r_grid=grids[0],
-            theta_grid=grids[1],
-            phi_grid=grids[2],
-            origin = xyz0
-        )
-
-    # extract weight window values from array
-    wws = []
-    for ne_i, nt_i, particle_type in zip(ne, nt, ('neutron', 'photon')):
-        # no information to read for this particle if
-        # either the energy bins or time bins are empty
-        if ne_i == 0 or nt_i == 0:
-            continue
-
-        if iv > 1:
-            # time bins are parsed but unused for now
-            end_idx = start_idx + nt_i
-            time_bounds = ww_data[start_idx:end_idx]
-            np.insert(time_bounds, (0,), (0.0,))
-            start_idx = end_idx
-
-        # read energy boundaries
-        end_idx = start_idx + ne_i
-        energy_bounds = np.insert(ww_data[start_idx:end_idx], (0,), (0.0,))
-        # convert from MeV to eV
-        energy_bounds *= 1e6
-        start_idx = end_idx
-
-        # read weight window values
-        end_idx = start_idx + (nfx * nfy * nfz) * nt_i * ne_i
-
-        # read values and reshape according to ordering
-        # slowest to fastest: t, e, z, y, x
-        # reorder with transpose since our ordering is x, y, z, e, t
-        ww_shape = (nt_i, ne_i, nfz, nfy, nfx)
-        ww_values = ww_data[start_idx:end_idx].reshape(ww_shape).T
-        # Only use first time bin since we don't support time dependent weight
-        # windows yet.
-        ww_values = ww_values[:, :, :, :, 0]
-        start_idx = end_idx
-
-        # create a weight window object
-        ww = WeightWindows(id=None,
-                           mesh=mesh,
-                           lower_ww_bounds=ww_values,
-                           upper_bound_ratio=5.0,
-                           energy_bounds=energy_bounds,
-                           particle_type=particle_type)
-        wws.append(ww)
-
-    return wws
+    warnings.warn(
+        "This function is deprecated in favor of 'WeightWindowsList.from_wwinp'",
+        FutureWarning
+    )
+    return WeightWindowsList.from_wwinp(path)
 
 
 class WeightWindowGenerator:
@@ -657,11 +494,12 @@ class WeightWindowGenerator:
         A list of values for which each successive pair constitutes a range of
         energies in [eV] for a single bin. If no energy bins are provided, the
         maximum and minimum energy for the data available at runtime.
-    particle_type : {'neutron', 'photon'}
+    particle_type : str or int or openmc.ParticleType
         Particle type the weight windows apply to
-    method : {'magic'}
-        The weight window generation methodology applied during an update. Only
-        'magic' is currently supported.
+    method : {'magic', 'fw_cadis'}
+        The weight window generation methodology applied during an update.
+    targets : :class:`openmc.Tallies` or iterable of int
+        Target tallies for local variance reduction via FW-CADIS.
     max_realizations : int
         The upper limit for number of tally realizations when generating weight
         windows.
@@ -677,11 +515,12 @@ class WeightWindowGenerator:
     energy_bounds : Iterable of Real
         A list of values for which each successive pair constitutes a range of
         energies in [eV] for a single bin
-    particle_type : {'neutron', 'photon'}
+    particle_type : openmc.ParticleType
         Particle type the weight windows apply to
-    method : {'magic'}
-        The weight window generation methodology applied during an update. Only
-        'magic' is currently supported.
+    method : {'magic', 'fw_cadis'}
+        The weight window generation methodology applied during an update.
+    targets : :class:`openmc.Tallies` or numpy.ndarray
+        Target tallies for local variance reduction via FW-CADIS.
     max_realizations : int
         The upper limit for number of tally realizations when generating weight
         windows.
@@ -693,14 +532,15 @@ class WeightWindowGenerator:
         Whether or not to apply weight windows on the fly.
     """
 
-    _MAGIC_PARAMS = {'value': str, 'threshold': float, 'ratio': float}
+    _WWG_PARAMS = {'value': str, 'threshold': float, 'ratio': float}
 
     def __init__(
         self,
         mesh: openmc.MeshBase,
-        energy_bounds: Optional[Sequence[float]] = None,
-        particle_type: str = 'neutron',
+        energy_bounds: Sequence[float] | None = None,
+        particle_type: str | int | openmc.ParticleType = 'neutron',
         method: str = 'magic',
+        targets: openmc.Tallies | Iterable[int] | None = None,
         max_realizations: int = 1,
         update_interval: int = 1,
         on_the_fly: bool = True
@@ -713,6 +553,7 @@ class WeightWindowGenerator:
             self.energy_bounds = energy_bounds
         self.particle_type = particle_type
         self.method = method
+        self.targets = targets
         self.max_realizations = max_realizations
         self.update_interval = update_interval
         self.on_the_fly = on_the_fly
@@ -720,7 +561,7 @@ class WeightWindowGenerator:
     def __repr__(self):
         string = type(self).__name__ + '\n'
         string += f'\t{"Mesh":<20}=\t{self.mesh.id}\n'
-        string += f'\t{"Particle:":<20}=\t{self.particle_type}\n'
+        string += f'\t{"Particle:":<20}=\t{str(self.particle_type)}\n'
         string += f'\t{"Energy Bounds:":<20}=\t{self.energy_bounds}\n'
         string += f'\t{"Method":<20}=\t{self.method}\n'
         string += f'\t{"Max Realizations:":<20}=\t{self.max_realizations}\n'
@@ -751,13 +592,15 @@ class WeightWindowGenerator:
         self._energy_bounds = eb
 
     @property
-    def particle_type(self) -> str:
+    def particle_type(self) -> ParticleType:
         return self._particle_type
 
     @particle_type.setter
-    def particle_type(self, pt: str):
-        cv.check_value('particle type', pt, ('neutron', 'photon'))
-        self._particle_type = pt
+    def particle_type(self, pt):
+        ptype = ParticleType(pt)
+        if ptype not in {ParticleType.NEUTRON, ParticleType.PHOTON}:
+            raise ValueError("Weight windows can only be applied for neutrons or photons")
+        self._particle_type = ptype
 
     @property
     def method(self) -> str:
@@ -766,13 +609,29 @@ class WeightWindowGenerator:
     @method.setter
     def method(self, m: str):
         cv.check_type('generation method', m, str)
-        cv.check_value('generation method', m, {'magic'})
+        cv.check_value('generation method', m, ('magic', 'fw_cadis'))
         self._method = m
         if self._update_parameters is not None:
             try:
                 self._check_update_parameters()
             except (TypeError, KeyError):
                 warnings.warn(f'Update parameters are invalid for the "{m}" method.')
+    
+    @property
+    def targets(self) -> openmc.Tallies:
+        return self._targets
+
+    @targets.setter
+    def targets(self, t):
+        if t is None:
+            self._targets = t
+        else:
+            cv.check_type('Local FW-CADIS target tallies', t, Iterable)
+            cv.check_greater_than('Local FW-CADIS target tallies', len(t), 0)
+            if not isinstance(t, openmc.Tallies):
+                cv.check_iterable_type('Local FW-CADIS target tallies', t, int)
+                t = np.asarray(list(t), dtype=int)
+            self._targets = t
 
     @property
     def max_realizations(self) -> int:
@@ -799,14 +658,14 @@ class WeightWindowGenerator:
         return self._update_parameters
 
     def _check_update_parameters(self, params: dict):
-        if self.method == 'magic':
-            check_params = self._MAGIC_PARAMS
+        if self.method == 'magic' or self.method == 'fw_cadis':
+            check_params = self._WWG_PARAMS
 
         for key, val in params.items():
             if key not in check_params:
                 raise ValueError(f'Invalid param "{key}" for {self.method} '
                                   'weight window generation')
-            cv.check_type(f'weight window generation param: "{key}"', val, self._MAGIC_PARAMS[key])
+            cv.check_type(f'weight window generation param: "{key}"', val, self._WWG_PARAMS[key])
 
     @update_parameters.setter
     def update_parameters(self, params: dict):
@@ -842,8 +701,8 @@ class WeightWindowGenerator:
         update_parameters : dict
             The update parameters as-read from the XML node (keys: str, values: str)
         """
-        if method == 'magic':
-            check_params = cls._MAGIC_PARAMS
+        if method == 'magic' or method == 'fw_cadis':
+            check_params = cls._WWG_PARAMS
 
         for param, param_type in check_params.items():
             if param in update_parameters:
@@ -860,7 +719,7 @@ class WeightWindowGenerator:
             subelement = ET.SubElement(element, 'energy_bounds')
             subelement.text = ' '.join(str(e) for e in self.energy_bounds)
         particle_elem = ET.SubElement(element, 'particle_type')
-        particle_elem.text = self.particle_type
+        particle_elem.text = str(self.particle_type)
         realizations_elem = ET.SubElement(element, 'max_realizations')
         realizations_elem.text = str(self.max_realizations)
         update_interval_elem = ET.SubElement(element, 'update_interval')
@@ -869,6 +728,20 @@ class WeightWindowGenerator:
         otf_elem.text = str(self.on_the_fly).lower()
         method_elem = ET.SubElement(element, 'method')
         method_elem.text = self.method
+        if self.targets is not None:
+            if self.method != 'fw_cadis':
+                raise ValueError(
+                    "FW-CADIS update method is required in order to use " \
+                    "target tallies for WeightWindowGenerator.")
+            elif isinstance(self.targets, openmc.Tallies):
+                raise RuntimeError(
+                    "FW-CADIS target tallies must be checked to ensure they are " \
+                    "present on model.tallies. Use model.export_to_xml() or " \
+                    "model.export_to_model_xml() to link FW-CADIS target tallies.")
+            else:
+                targets_elem = ET.SubElement(element, 'targets')
+                targets_elem.text = ' '.join(str(tally_id) for tally_id in self.targets)
+
         if self.update_parameters is not None:
             self._update_parameters_subelement(element)
 
@@ -877,7 +750,7 @@ class WeightWindowGenerator:
         return element
 
     @classmethod
-    def from_xml_element(cls, elem: ET.Element, meshes: dict) -> WeightWindowGenerator:
+    def from_xml_element(cls, elem: ET.Element, meshes: dict) -> Self:
         """
         Create a weight window generation object from an XML element
 
@@ -895,8 +768,8 @@ class WeightWindowGenerator:
 
         mesh_id = int(get_text(elem, 'mesh'))
         mesh = meshes[mesh_id]
-
-        energy_bounds = [float(x) for x in get_text(elem, 'energy_bounds').split()]
+        
+        energy_bounds = get_elem_list(elem, "energy_bounds", float)
         particle_type = get_text(elem, 'particle_type')
 
         wwg = cls(mesh, energy_bounds, particle_type)
@@ -905,6 +778,14 @@ class WeightWindowGenerator:
         wwg.update_interval = int(get_text(elem, 'update_interval'))
         wwg.on_the_fly = bool(get_text(elem, 'on_the_fly'))
         wwg.method = get_text(elem, 'method')
+        targets_elem = elem.find('targets')
+        if targets_elem is not None:
+            if wwg.method != 'fw_cadis':
+                raise ValueError(
+                    "FW-CADIS update method is required in order to use " \
+                    "target tallies for WeightWindowGenerator.")
+            else:
+                wwg.targets = get_elem_list(elem, "targets")
 
         if elem.find('update_parameters') is not None:
             update_parameters = {}
@@ -917,8 +798,8 @@ class WeightWindowGenerator:
 
         return wwg
 
-def hdf5_to_wws(path='weight_windows.h5'):
-    """Create WeightWindows instances from a weight windows HDF5 file
+def hdf5_to_wws(path='weight_windows.h5') -> WeightWindowsList:
+    """Create a WeightWindowsList from a weight windows HDF5 file
 
     .. versionadded:: 0.14.0
 
@@ -929,13 +810,282 @@ def hdf5_to_wws(path='weight_windows.h5'):
 
     Returns
     -------
-    list of openmc.WeightWindows
+    WeightWindowsList
     """
+    warnings.warn(
+        "This function is deprecated in favor of 'WeightWindowsList.from_hdf5'",
+        FutureWarning
+    )
+    return WeightWindowsList.from_hdf5(path)
 
-    with h5py.File(path) as h5_file:
-        # read in all of the meshes in the mesh node
-        meshes = {}
-        for mesh_group in h5_file['meshes']:
-            mesh = MeshBase.from_hdf5(h5_file['meshes'][mesh_group])
-            meshes[mesh.id] = mesh
-        return [WeightWindows.from_hdf5(ww, meshes) for ww in h5_file['weight_windows'].values()]
+
+class WeightWindowsList(list):
+    """A list of WeightWindows objects.
+
+    .. versionadded:: 0.15.3
+
+    Parameters
+    ----------
+    iterable : iterable of openmc.WeightWindows
+        An iterable of WeightWindows objects to initialize the list with
+
+    """
+    def __init__(self, iterable: Iterable[WeightWindows] = ()):
+        super().__init__(iterable)
+
+    @classmethod
+    def from_hdf5(cls, path: PathLike = 'weight_windows.h5') -> Self:
+        """Create WeightWindowsList from a weight windows HDF5 file.
+
+        Parameters
+        ----------
+        path : PathLike
+            Path to the weight windows hdf5 file
+
+        Returns
+        -------
+        WeightWindowsList
+            A list of WeightWindows objects read from the file
+        """
+
+        with h5py.File(path) as h5_file:
+            # read in all of the meshes in the mesh node
+            meshes = {}
+            for mesh_group in h5_file['meshes']:
+                mesh = MeshBase.from_hdf5(h5_file['meshes'][mesh_group])
+                meshes[mesh.id] = mesh
+            wws = [
+                WeightWindows.from_hdf5(ww, meshes)
+                for ww in h5_file['weight_windows'].values()
+            ]
+
+        return cls(wws)
+
+    @classmethod
+    def from_wwinp(cls, path: PathLike) -> Self:
+        """Create WeightWindowsList from a wwinp file.
+
+        Parameters
+        ----------
+        path : PathLike
+            Path to the wwinp file
+
+        Returns
+        -------
+        WeightWindowsList
+            A list of WeightWindows objects read from the file
+        """
+
+        with open(path) as wwinp:
+            # BLOCK 1
+            header = wwinp.readline().split(None, 4)
+            # read file type, time-dependence, number of
+            # particles, mesh type and problem identifier
+            _if, iv, ni, nr = [int(x) for x in header[:4]]
+
+            # header value checks
+            if _if != 1:
+                raise ValueError(f'Found incorrect file type, if: {_if}')
+
+            if iv > 1:
+                # read number of time bins for each particle, 'nt(1...ni)'
+                nt = np.fromstring(wwinp.readline(), sep=' ', dtype=int)
+
+                # raise error if time bins are present for now
+                raise ValueError('Time-dependent weight windows '
+                                'are not yet supported')
+            else:
+                nt = ni * [1]
+
+            # read number of energy bins for each particle, 'ne(1...ni)'
+            ne = np.fromstring(wwinp.readline(), sep=' ', dtype=int)
+
+            # read coarse mesh dimensions and lower left corner
+            mesh_description = np.fromstring(wwinp.readline(), sep=' ')
+            nfx, nfy, nfz = mesh_description[:3].astype(int)
+            xyz0 = mesh_description[3:]
+
+            # read cylindrical and spherical mesh vectors if present
+            if nr == 16:
+                # read number of coarse bins
+                line_arr = np.fromstring(wwinp.readline(), sep=' ')
+                ncx, ncy, ncz = line_arr[:3].astype(int)
+                # read polar vector (x1, y1, z1)
+                xyz1 = line_arr[3:]
+                # read azimuthal vector (x2, y2, z2)
+                line_arr = np.fromstring(wwinp.readline(), sep=' ')
+                xyz2 = line_arr[:3]
+
+                # Get polar and azimuthal axes
+                polar_axis = xyz1 - xyz0
+                azimuthal_axis = xyz2 - xyz0
+
+                # Check for polar axis other than (0, 0, 1)
+                norm = np.linalg.norm(polar_axis)
+                if not np.isclose(polar_axis[2]/norm, 1.0):
+                    raise NotImplementedError('Polar axis not aligned to z-axis not supported')
+
+                # Check for azimuthal axis other than (1, 0, 0)
+                norm = np.linalg.norm(azimuthal_axis)
+                if not np.isclose(azimuthal_axis[0]/norm, 1.0):
+                    raise NotImplementedError('Azimuthal axis not aligned to x-axis not supported')
+
+                # read geometry type
+                nwg = int(line_arr[-1])
+
+            elif nr == 10:
+                # read rectilinear data:
+                # number of coarse mesh bins and mesh type
+                ncx, ncy, ncz, nwg = \
+                    np.fromstring(wwinp.readline(), sep=' ').astype(int)
+            else:
+                raise RuntimeError(f'Invalid mesh description (nr) found: {nr}')
+
+            # read BLOCK 2 and BLOCK 3 data into a single array
+            ww_data = np.fromstring(wwinp.read(), sep=' ')
+
+        # extract mesh data from the ww_data array
+        start_idx = 0
+
+        # first values in the mesh definition arrays are the first
+        # coordinate of the grid
+        end_idx = start_idx + 1 + 3 * ncx
+        i0, i_vals = ww_data[start_idx], ww_data[start_idx+1:end_idx]
+        start_idx = end_idx
+
+        end_idx = start_idx + 1 + 3 * ncy
+        j0, j_vals = ww_data[start_idx], ww_data[start_idx+1:end_idx]
+        start_idx = end_idx
+
+        end_idx = start_idx + 1 + 3 * ncz
+        k0, k_vals = ww_data[start_idx], ww_data[start_idx+1:end_idx]
+        start_idx = end_idx
+
+        # mesh consistency checks
+        if nr == 16 and nwg == 1 or nr == 10 and nwg != 1:
+            raise ValueError(f'Mesh description in header ({nr}) '
+                            f'does not match the mesh type ({nwg})')
+
+        if nr == 10 and (xyz0 != (i0, j0, k0)).any():
+            raise ValueError(f'Mesh origin in the header ({xyz0}) '
+                            f' does not match the origin in the mesh '
+                            f' description ({i0, j0, k0})')
+
+        # create openmc mesh object
+        grids = []
+        mesh_definition = [(i0, i_vals, nfx), (j0, j_vals, nfy), (k0, k_vals, nfz)]
+        for grid0, grid_vals, n_pnts in mesh_definition:
+            # file spec checks for the mesh definition
+            if (grid_vals[2::3] != 1.0).any():
+                raise ValueError('One or more mesh ratio value, qx, '
+                                'is not equal to one')
+
+            s = int(grid_vals[::3].sum())
+            if s != n_pnts:
+                raise ValueError(f'Sum of the fine bin entries, {s}, does '
+                                f'not match the number of fine bins, {n_pnts}')
+
+            # extend the grid based on the next coarse bin endpoint, px
+            # and the number of fine bins in the coarse bin, sx
+            intervals = grid_vals.reshape(-1, 3)
+            coords = [grid0]
+            for sx, px, qx in intervals:
+                coords += np.linspace(coords[-1], px, int(sx + 1)).tolist()[1:]
+
+            grids.append(np.array(coords))
+
+        if nwg == 1:
+            mesh = RectilinearMesh()
+            mesh.x_grid, mesh.y_grid, mesh.z_grid = grids
+        elif nwg == 2:
+            mesh = CylindricalMesh(
+                r_grid=grids[0],
+                z_grid=grids[1],
+                phi_grid=grids[2],
+                origin = xyz0,
+            )
+        elif nwg == 3:
+            mesh = SphericalMesh(
+                r_grid=grids[0],
+                theta_grid=grids[1],
+                phi_grid=grids[2],
+                origin = xyz0
+            )
+
+        # extract weight window values from array
+        wws = cls()
+        for ne_i, nt_i, particle_type in zip(ne, nt, ('neutron', 'photon')):
+            # no information to read for this particle if
+            # either the energy bins or time bins are empty
+            if ne_i == 0 or nt_i == 0:
+                continue
+
+            if iv > 1:
+                # time bins are parsed but unused for now
+                end_idx = start_idx + nt_i
+                time_bounds = ww_data[start_idx:end_idx]
+                np.insert(time_bounds, (0,), (0.0,))
+                start_idx = end_idx
+
+            # read energy boundaries
+            end_idx = start_idx + ne_i
+            energy_bounds = np.insert(ww_data[start_idx:end_idx], (0,), (0.0,))
+            # convert from MeV to eV
+            energy_bounds *= 1e6
+            start_idx = end_idx
+
+            # read weight window values
+            end_idx = start_idx + (nfx * nfy * nfz) * nt_i * ne_i
+
+            # read values and reshape according to ordering
+            # slowest to fastest: t, e, z, y, x
+            # reorder with transpose since our ordering is x, y, z, e, t
+            ww_shape = (nt_i, ne_i, nfz, nfy, nfx)
+            ww_values = ww_data[start_idx:end_idx].reshape(ww_shape).T
+            # Only use first time bin since we don't support time dependent weight
+            # windows yet.
+            ww_values = ww_values[:, :, :, :, 0]
+            start_idx = end_idx
+
+            # create a weight window object
+            ww = WeightWindows(id=None,
+                            mesh=mesh,
+                            lower_ww_bounds=ww_values,
+                            upper_bound_ratio=5.0,
+                            energy_bounds=energy_bounds,
+                            particle_type=particle_type)
+            wws.append(ww)
+
+        return wws
+
+    def export_to_hdf5(self, path: PathLike = 'weight_windows.h5', **init_kwargs):
+        """Write weight windows to an HDF5 file.
+
+        Parameters
+        ----------
+        path : PathLike
+            Path to the file to write weight windows to
+        **init_kwargs
+            Keyword arguments passed to :func:`openmc.lib.init`
+
+        """
+        import openmc.lib
+        cv.check_type('path', path, PathLike)
+
+        # Get absolute path before moving to temporary directory
+        path = Path(path).resolve()
+        original_dir = Path.cwd()
+
+        # Populate the C++ model directly and use its existing HDF5 writer.
+        with openmc.lib.TemporarySession(**init_kwargs):
+            lib_meshes = {}
+            for ww in self:
+                mesh = ww.mesh
+                if mesh.id not in lib_meshes:
+                    lib_meshes[mesh.id] = openmc.lib.Mesh.from_python(
+                        mesh, base_dir=original_dir)
+
+                openmc.lib.WeightWindows.from_python(
+                    ww, mesh=lib_meshes[mesh.id])
+
+            openmc.lib.export_weight_windows(path)

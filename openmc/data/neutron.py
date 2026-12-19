@@ -11,13 +11,13 @@ import h5py
 
 from . import HDF5_VERSION, HDF5_VERSION_MAJOR
 from .ace import Library, Table, get_table, get_metadata
-from .data import ATOMIC_SYMBOL, K_BOLTZMANN, EV_PER_MEV
+from .data import ATOMIC_SYMBOL, K_BOLTZMANN, EV_PER_MEV, gnds_name
 from .endf import (
-    Evaluation, SUM_RULES, get_head_record, get_tab1_record, get_evaluations)
+    Evaluation, SUM_RULES, as_evaluation, get_cont_record, get_head_record,
+    get_tab1_record, get_evaluations)
 from .fission_energy import FissionEnergyRelease
 from .function import Tabulated1D, Sum, ResonancesWithBackground
-from .grid import linearize, thin
-from .njoy import make_ace
+from .njoy import make_ace, make_pendf
 from .product import Product
 from .reaction import Reaction, _get_photon_products_ace, FISSION_MTS
 from . import resonance as res
@@ -68,6 +68,9 @@ class IncidentNeutron(EqualityMixin):
     fission_energy : None or openmc.data.FissionEnergyRelease
         The energy released by fission, tabulated by component (e.g. prompt
         neutrons or beta particles) and dependent on incident neutron energy
+    excitation_energy : float or None
+        Target excitation energy (ENDF ELIS) in [eV]. None if unavailable,
+        including when loading ACE data or older HDF5 libraries.
     mass_number : int
         Number of nucleons in the target nucleus
     metastable : int
@@ -106,6 +109,7 @@ class IncidentNeutron(EqualityMixin):
         self.kTs = kTs
         self.energy = {}
         self._fission_energy = None
+        self._excitation_energy = None
         self.reactions = {}
         self._urr = {}
         self._resonances = None
@@ -168,6 +172,17 @@ class IncidentNeutron(EqualityMixin):
         cv.check_type('metastable', metastable, Integral)
         cv.check_greater_than('metastable', metastable, 0, True)
         self._metastable = metastable
+
+    @property
+    def excitation_energy(self):
+        return self._excitation_energy
+
+    @excitation_energy.setter
+    def excitation_energy(self, value):
+        if value is not None:
+            cv.check_type('excitation energy', value, Real)
+            cv.check_greater_than('excitation energy', value, 0, equality=True)
+        self._excitation_energy = value
 
     @property
     def atomic_weight_ratio(self):
@@ -286,7 +301,7 @@ class IncidentNeutron(EqualityMixin):
         if strT in data.urr:
             self.urr[strT] = data.urr[strT]
 
-    def add_elastic_0K_from_endf(self, filename, overwrite=False):
+    def add_elastic_0K_from_endf(self, filename, overwrite=False, **kwargs):
         """Append 0K elastic scattering cross section from an ENDF file.
 
         Parameters
@@ -297,6 +312,8 @@ class IncidentNeutron(EqualityMixin):
             If existing 0 K data is present, this flag can be used to indicate
             that it should be overwritten. Otherwise, an exception will be
             thrown.
+        **kwargs
+            Keyword arguments passed to :func:`openmc.data.njoy.make_pendf`
 
         Raises
         ------
@@ -309,75 +326,22 @@ class IncidentNeutron(EqualityMixin):
         if '0K' in self.energy and not overwrite:
             raise ValueError('0 K data already exists for this nuclide.')
 
-        data = type(self).from_endf(filename)
-        if data.resonances is not None:
-            x = []
-            y = []
-            for rr in data.resonances:
-                if isinstance(rr, res.RMatrixLimited):
-                    raise TypeError('R-Matrix Limited not supported.')
-                elif isinstance(rr, res.Unresolved):
-                    continue
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Set arguments for make_pendf
+            pendf_path = os.path.join(tmpdir, 'pendf')
+            kwargs.setdefault('output_dir', tmpdir)
+            kwargs.setdefault('pendf', pendf_path)
 
-                # Get energies/widths for resonances
-                e_peak = rr.parameters['energy'].values
-                if isinstance(rr, res.MultiLevelBreitWigner):
-                    gamma = rr.parameters['totalWidth'].values
-                elif isinstance(rr, res.ReichMoore):
-                    df = rr.parameters
-                    gamma = (df['neutronWidth'] +
-                             df['captureWidth'] +
-                             abs(df['fissionWidthA']) +
-                             abs(df['fissionWidthB'])).values
+            # Run NJOY to create a pointwise ENDF file
+            make_pendf(filename, **kwargs)
 
-                # Determine peak energies and widths
-                e_min, e_max = rr.energy_min, rr.energy_max
-                in_range = (e_peak > e_min) & (e_peak < e_max)
-                e_peak = e_peak[in_range]
-                gamma = gamma[in_range]
-
-                # Get midpoints between resonances (use min/max energy of
-                # resolved region as absolute lower/upper bound)
-                e_mid = np.concatenate(
-                    ([e_min], (e_peak[1:] + e_peak[:-1])/2, [e_max]))
-
-                # Add grid around each resonance that includes the peak +/- the
-                # width times each value in _RESONANCE_ENERGY_GRID. Values are
-                # constrained so that points around one resonance don't overlap
-                # with points around another. This algorithm is from Fudge
-                # (https://doi.org/10.1063/1.1945057).
-                energies = []
-                for e, g, e_lower, e_upper in zip(e_peak, gamma, e_mid[:-1],
-                                                  e_mid[1:]):
-                    e_left = e - g*_RESONANCE_ENERGY_GRID
-                    energies.append(e_left[e_left > e_lower][::-1])
-                    e_right = e + g*_RESONANCE_ENERGY_GRID[1:]
-                    energies.append(e_right[e_right < e_upper])
-
-                # Concatenate all points
-                energies = np.concatenate(energies)
-
-                # Create 1000 equal log-spaced energies over RRR, combine with
-                # resonance peaks and half-height energies
-                e_log = np.logspace(log10(e_min), log10(e_max), 1000)
-                energies = np.union1d(e_log, energies)
-
-                # Linearize and thin cross section
-                xi, yi = linearize(energies, data[2].xs['0K'])
-                xi, yi = thin(xi, yi)
-
-                # If there are multiple resolved resonance ranges (e.g. Pu239 in
-                # ENDF/B-VII.1), combine them
-                x = np.concatenate((x, xi))
-                y = np.concatenate((y, yi))
-        else:
-            energies = data[2].xs['0K'].x
-            x, y = linearize(energies, data[2].xs['0K'])
-            x, y = thin(x, y)
-
-        # Set 0K energy grid and elastic scattering cross section
-        self.energy['0K'] = x
-        self[2].xs['0K'] = Tabulated1D(x, y)
+            # Add 0K elastic scattering cross section
+            pendf = Evaluation(pendf_path)
+            file_obj = StringIO(pendf.section[3, 2])
+            get_head_record(file_obj)
+            params, xs = get_tab1_record(file_obj)
+            self.energy['0K'] = xs.x
+            self[2].xs['0K'] = xs
 
     def get_reaction_components(self, mt):
         """Determine what reactions make up redundant reaction.
@@ -433,6 +397,8 @@ class IncidentNeutron(EqualityMixin):
             g.attrs['Z'] = self.atomic_number
             g.attrs['A'] = self.mass_number
             g.attrs['metastable'] = self.metastable
+            if self.excitation_energy is not None:
+                g.attrs['excitation_energy'] = self.excitation_energy
             g.attrs['atomic_weight_ratio'] = self.atomic_weight_ratio
             ktg = g.create_group('kTs')
             for i, temperature in enumerate(self.temperatures):
@@ -527,6 +493,7 @@ class IncidentNeutron(EqualityMixin):
 
         data = cls(name, atomic_number, mass_number, metastable,
                    atomic_weight_ratio, kTs)
+        data.excitation_energy = group.attrs.get('excitation_energy')
 
         # Read energy grid
         e_group = group['energy']
@@ -704,7 +671,7 @@ class IncidentNeutron(EqualityMixin):
 
         Parameters
         ----------
-        ev_or_filename : openmc.data.endf.Evaluation or str
+        ev_or_filename : openmc.data.endf.Evaluation, endf.Material, or str
             ENDF evaluation to read from. If given as a string, it is assumed to
             be the filename for the ENDF file.
 
@@ -718,10 +685,7 @@ class IncidentNeutron(EqualityMixin):
             Incident neutron continuous-energy data
 
         """
-        if isinstance(ev_or_filename, Evaluation):
-            ev = ev_or_filename
-        else:
-            ev = Evaluation(ev_or_filename)
+        ev = as_evaluation(ev_or_filename)
 
         atomic_number = ev.target['atomic_number']
         mass_number = ev.target['mass_number']
@@ -730,15 +694,12 @@ class IncidentNeutron(EqualityMixin):
         temperature = ev.target['temperature']
 
         # Determine name
-        element = ATOMIC_SYMBOL[atomic_number]
-        if metastable > 0:
-            name = f'{element}{mass_number}_m{metastable}'
-        else:
-            name = f'{element}{mass_number}'
+        name = gnds_name(atomic_number, mass_number, metastable)
 
         # Instantiate incident neutron data
         data = cls(name, atomic_number, mass_number, metastable,
                    atomic_weight_ratio, [temperature])
+        data.excitation_energy = ev.target['excitation_energy']
 
         if (2, 151) in ev.section:
             data.resonances = res.Resonances.from_endf(ev)
@@ -821,6 +782,23 @@ class IncidentNeutron(EqualityMixin):
             for table in lib.tables[1:]:
                 data.add_temperature_from_ace(table)
 
+            # Use name based on ENDF evaluation. The name assigned by from_ace
+            # may be wrong for higher metastable states (e.g., Hf178_m2)
+            ev = evaluation if evaluation is not None else Evaluation(filename)
+            data.name = ev.gnds_name
+            data.metastable = ev.target['isomeric_state']
+            data.excitation_energy = ev.target['excitation_energy']
+
+            # Recover reaction data that ACE does not retain. Preserve QM as
+            # evaluated, including any target-excitation convention it uses.
+            for mt, reaction in data.reactions.items():
+                if (3, mt) in ev.section:
+                    file_obj = StringIO(ev.section[3, mt])
+                    get_head_record(file_obj)
+                    params = get_cont_record(file_obj)
+                    reaction.q_mass_difference = params[0]
+                    reaction.breakup_flag = params[3]
+
             # Add 0K elastic scattering cross section
             if '0K' not in data.energy:
                 pendf = Evaluation(kwargs['pendf'])
@@ -831,7 +809,6 @@ class IncidentNeutron(EqualityMixin):
                 data[2].xs['0K'] = xs
 
             # Add fission energy release data
-            ev = evaluation if evaluation is not None else Evaluation(filename)
             if (1, 458) in ev.section:
                 data.fission_energy = f = FissionEnergyRelease.from_endf(ev, data)
             else:
@@ -857,9 +834,7 @@ class IncidentNeutron(EqualityMixin):
             # Helper function to get a cross section from an ENDF file on a
             # given energy grid
             def get_file3_xs(ev, mt, E):
-                file_obj = StringIO(ev.section[3, mt])
-                get_head_record(file_obj)
-                _, xs = get_tab1_record(file_obj)
+                xs = ev.section_data[3, mt]['sigma']
                 return xs(E)
 
             heating_local = Reaction(901)

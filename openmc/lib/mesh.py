@@ -1,8 +1,9 @@
-from collections.abc import Mapping
-from ctypes import (c_int, c_int32, c_char_p, c_double, POINTER, Structure,
-                    create_string_buffer, c_uint64, c_size_t)
-from random import getrandbits
-from typing import Optional, List, Tuple, Sequence
+from collections.abc import Mapping, Sequence
+from ctypes import (c_int, c_int32, c_char_p, c_double, POINTER, c_void_p,
+                    create_string_buffer, c_size_t)
+from math import sqrt
+from pathlib import Path
+import sys
 from weakref import WeakValueDictionary
 
 import numpy as np
@@ -10,23 +11,27 @@ from numpy.ctypeslib import as_array
 
 from ..exceptions import AllocationError, InvalidIDError
 from . import _dll
-from .core import _FortranObjectWithID
+from .core import _FortranObjectWithID, quiet_dll
 from .error import _error_handler
-from .material import Material
 from .plot import _Position
+from ..bounding_box import BoundingBox
+from ..mesh import (
+    CylindricalMesh as PythonCylindricalMesh,
+    MeshMaterialVolumes,
+    RectilinearMesh as PythonRectilinearMesh,
+    RegularMesh as PythonRegularMesh,
+    SphericalMesh as PythonSphericalMesh,
+    UnstructuredMesh as PythonUnstructuredMesh,
+)
 
 __all__ = [
     'Mesh', 'RegularMesh', 'RectilinearMesh', 'CylindricalMesh',
-    'SphericalMesh', 'UnstructuredMesh', 'meshes'
+    'SphericalMesh', 'UnstructuredMesh', 'meshes', 'MeshMaterialVolumes'
 ]
 
 
-class _MaterialVolume(Structure):
-    _fields_ = [
-        ("material", c_int32),
-        ("volume", c_double)
-    ]
-
+arr_2d_int32 = np.ctypeslib.ndpointer(dtype=np.int32, ndim=2, flags='CONTIGUOUS')
+arr_2d_double = np.ctypeslib.ndpointer(dtype=np.double, ndim=2, flags='CONTIGUOUS')
 
 # Mesh functions
 _dll.openmc_extend_meshes.argtypes = [c_int32, c_char_p, POINTER(c_int32),
@@ -39,15 +44,25 @@ _dll.openmc_mesh_get_id.errcheck = _error_handler
 _dll.openmc_mesh_set_id.argtypes = [c_int32, c_int32]
 _dll.openmc_mesh_set_id.restype = c_int
 _dll.openmc_mesh_set_id.errcheck = _error_handler
+_dll.openmc_mesh_get_name.argtypes = [c_int32, POINTER(c_char_p)]
+_dll.openmc_mesh_get_name.restype = c_int
+_dll.openmc_mesh_get_name.errcheck = _error_handler
+_dll.openmc_mesh_set_name.argtypes = [c_int32, c_char_p]
+_dll.openmc_mesh_set_name.restype = c_int
+_dll.openmc_mesh_set_name.errcheck = _error_handler
 _dll.openmc_mesh_get_n_elements.argtypes = [c_int32, POINTER(c_size_t)]
 _dll.openmc_mesh_get_n_elements.restype = c_int
 _dll.openmc_mesh_get_n_elements.errcheck = _error_handler
 _dll.openmc_mesh_get_volumes.argtypes = [c_int32, POINTER(c_double)]
 _dll.openmc_mesh_get_volumes.restype = c_int
 _dll.openmc_mesh_get_volumes.errcheck = _error_handler
+_dll.openmc_mesh_bounding_box.argtypes = [
+    c_int32, POINTER(c_double), POINTER(c_double)]
+_dll.openmc_mesh_bounding_box.restype = c_int
+_dll.openmc_mesh_bounding_box.errcheck = _error_handler
 _dll.openmc_mesh_material_volumes.argtypes = [
-    c_int32, c_int, c_int, c_int, POINTER(_MaterialVolume),
-    POINTER(c_int), POINTER(c_uint64)]
+    c_int32, c_int, c_int, c_int, c_int, arr_2d_int32, arr_2d_double,
+    c_void_p]
 _dll.openmc_mesh_material_volumes.restype = c_int
 _dll.openmc_mesh_material_volumes.errcheck = _error_handler
 _dll.openmc_mesh_get_plot_bins.argtypes = [
@@ -96,6 +111,12 @@ _dll.openmc_cylindrical_mesh_set_grid.argtypes = [c_int32, POINTER(c_double),
     c_int, POINTER(c_double), c_int, POINTER(c_double), c_int]
 _dll.openmc_cylindrical_mesh_set_grid.restype = c_int
 _dll.openmc_cylindrical_mesh_set_grid.errcheck = _error_handler
+_dll.openmc_cylindrical_mesh_get_origin.argtypes = [c_int32, POINTER(c_double)]
+_dll.openmc_cylindrical_mesh_get_origin.restype = c_int
+_dll.openmc_cylindrical_mesh_get_origin.errcheck = _error_handler
+_dll.openmc_cylindrical_mesh_set_origin.argtypes = [c_int32, POINTER(c_double)]
+_dll.openmc_cylindrical_mesh_set_origin.restype = c_int
+_dll.openmc_cylindrical_mesh_set_origin.errcheck = _error_handler
 
 _dll.openmc_spherical_mesh_get_grid.argtypes = [c_int32,
     POINTER(POINTER(c_double)), POINTER(c_int), POINTER(POINTER(c_double)),
@@ -106,6 +127,17 @@ _dll.openmc_spherical_mesh_set_grid.argtypes = [c_int32, POINTER(c_double),
     c_int, POINTER(c_double), c_int, POINTER(c_double), c_int]
 _dll.openmc_spherical_mesh_set_grid.restype = c_int
 _dll.openmc_spherical_mesh_set_grid.errcheck = _error_handler
+_dll.openmc_spherical_mesh_get_origin.argtypes = [c_int32, POINTER(c_double)]
+_dll.openmc_spherical_mesh_get_origin.restype = c_int
+_dll.openmc_spherical_mesh_get_origin.errcheck = _error_handler
+_dll.openmc_spherical_mesh_set_origin.argtypes = [c_int32, POINTER(c_double)]
+_dll.openmc_spherical_mesh_set_origin.restype = c_int
+_dll.openmc_spherical_mesh_set_origin.errcheck = _error_handler
+
+_dll.openmc_add_unstructured_mesh.argtypes = [
+    c_char_p, c_char_p, c_double, c_char_p, c_int32, POINTER(c_int32)]
+_dll.openmc_add_unstructured_mesh.restype = c_int
+_dll.openmc_add_unstructured_mesh.errcheck = _error_handler
 
 
 class Mesh(_FortranObjectWithID):
@@ -113,6 +145,7 @@ class Mesh(_FortranObjectWithID):
 
     """
     __instances = WeakValueDictionary()
+    _python_type = None
 
     def __new__(cls, uid=None, new=True, index=None):
         mapping = meshes
@@ -144,6 +177,55 @@ class Mesh(_FortranObjectWithID):
 
         return cls.__instances[index]
 
+    @classmethod
+    def from_python(cls, mesh, base_dir=None):
+        """Create a shared-library mesh from a Python API mesh.
+
+        The OpenMC shared library must be initialized before calling this
+        method. The returned object is tied to the active library session and
+        becomes invalid when that session is finalized.
+
+        Parameters
+        ----------
+        mesh : openmc.MeshBase
+            Python API mesh to convert.
+        base_dir : path-like, optional
+            Directory used to resolve relative filenames for unstructured
+            meshes. If omitted, the current working directory is used.
+
+        Returns
+        -------
+        openmc.lib.Mesh
+            Corresponding mesh in the active library session.
+
+        """
+        import openmc.lib
+
+        if not openmc.lib.is_initialized:
+            raise RuntimeError(
+                'The OpenMC shared library must be initialized before '
+                'creating a library mesh.')
+
+        if cls is Mesh:
+            for mesh_cls in _MESH_TYPE_MAP.values():
+                if isinstance(mesh, mesh_cls._python_type):
+                    cls = mesh_cls
+                    break
+            else:
+                raise TypeError(f'Unsupported mesh type: {type(mesh)}')
+        elif not isinstance(mesh, cls._python_type):
+            raise TypeError(
+                f'{cls.__name__}.from_python cannot convert {type(mesh)}')
+
+        base_dir = Path.cwd() if base_dir is None else Path(base_dir)
+        lib_mesh = cls._from_python(mesh, base_dir)
+        lib_mesh.name = mesh.name
+        return lib_mesh
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        raise NotImplementedError
+
     @property
     def id(self):
         mesh_id = c_int32()
@@ -153,6 +235,16 @@ class Mesh(_FortranObjectWithID):
     @id.setter
     def id(self, mesh_id):
         _dll.openmc_mesh_set_id(self._index, mesh_id)
+
+    @property
+    def name(self):
+        name = c_char_p()
+        _dll.openmc_mesh_get_name(self._index, name)
+        return name.value.decode()
+
+    @name.setter
+    def name(self, name):
+        _dll.openmc_mesh_set_name(self._index, name.encode())
 
     @property
     def n_elements(self) -> int:
@@ -167,60 +259,121 @@ class Mesh(_FortranObjectWithID):
             self._index, volumes.ctypes.data_as(POINTER(c_double)))
         return volumes
 
+    @property
+    def bounding_box(self) -> BoundingBox:
+        inf = sys.float_info.max
+        ll = np.zeros(3)
+        ur = np.zeros(3)
+        _dll.openmc_mesh_bounding_box(
+            self._index,
+            ll.ctypes.data_as(POINTER(c_double)),
+            ur.ctypes.data_as(POINTER(c_double))
+        )
+        ll[ll == inf] = np.inf
+        ur[ur == inf] = np.inf
+        ll[ll == -inf] = -np.inf
+        ur[ur == -inf] = -np.inf
+        return BoundingBox(ll, ur)
+
     def material_volumes(
             self,
-            n_samples: int = 10_000,
-            prn_seed: Optional[int] = None
-    ) -> List[List[Tuple[Material, float]]]:
-        """Determine volume of materials in each mesh element
+            n_samples: int | tuple[int, int, int] = 10_000,
+            max_materials: int = 4,
+            output: bool = True,
+            bounding_boxes: bool = False,
+    ) -> MeshMaterialVolumes:
+        """Determine volume of materials in each mesh element.
+
+        This method works by raytracing repeatedly through the mesh to count the
+        estimated volume of each material in all mesh elements. Three sets of
+        rays are used: one set parallel to the x-axis, one parallel to the
+        y-axis, and one parallel to the z-axis. Regions of the mesh that are
+        outside the model geometry are treated as void, equivalent to a cell
+        with no material. Universe fills within the model must still define all
+        enclosed space.
 
         .. versionadded:: 0.15.0
 
+        .. versionchanged:: 0.15.1
+            Material volumes are now determined by raytracing rather than by
+            point sampling.
+
         Parameters
         ----------
-        n_samples : int
-            Number of samples in each mesh element
-        prn_seed : int
-            Pseudorandom number generator (PRNG) seed; if None, one will be
-            generated randomly.
+        n_samples : int or 3-tuple of int
+            Total number of rays to sample. The number of rays in each direction
+            is determined by the aspect ratio of the mesh bounding box. When
+            specified as a 3-tuple, it is interpreted as the number of rays in
+            the x, y, and z dimensions.
+        max_materials : int, optional
+            Estimated maximum number of materials in any given mesh element.
+        output : bool, optional
+            Whether or not to show output.
+        bounding_boxes : bool, optional
+            Whether or not to compute an axis-aligned bounding box for each
+            (mesh element, material) combination. When enabled, the bounding
+            box encloses the ray-estimator prisms used for the volume
+            estimation.
 
         Returns
         -------
-        List of tuple of (material, volume) for each mesh element. Void volume
-        is represented by having a value of None in the first element of a
-        tuple.
+        MeshMaterialVolumes
+            Dictionary-like object that maps material IDs to an array of volumes
+            equal in size to the number of mesh elements.
 
         """
-        if n_samples <= 0:
-            raise ValueError("Number of samples must be positive")
-        if prn_seed is None:
-            prn_seed = getrandbits(63)
-        prn_seed = c_uint64(prn_seed)
+        if isinstance(n_samples, int):
+            # Determine number of rays in each direction based on aspect ratios
+            # and using the relation (nx*ny + ny*nz + nx*nz) = n_samples
+            width_x, width_y, width_z = self.bounding_box.width
+            ax = width_x / width_z
+            ay = width_y / width_z
+            f = sqrt(n_samples/(ax*ay + ax + ay))
+            nx = round(f * ax)
+            ny = round(f * ay)
+            nz = round(f)
+        else:
+            nx, ny, nz = n_samples
 
-        # Preallocate space for MaterialVolume results
-        size = 16
-        result = (_MaterialVolume * size)()
+        # Value indicating an empty slot in the hash table (matches C++)
+        EMPTY_SLOT = -2
 
-        hits = c_int()  # Number of materials hit in a given element
-        volumes = []
-        for i_element in range(self.n_elements):
-            while True:
-                try:
+        # Preallocate arrays for material indices and volumes
+        n = self.n_elements
+        slot_factor = 2
+        table_size = slot_factor*max_materials
+        materials = np.full((n, table_size), EMPTY_SLOT, dtype=np.int32)
+        volumes = np.zeros((n, table_size), dtype=np.float64)
+        bboxes = None
+        if bounding_boxes:
+            bboxes = np.empty((n, table_size, 6), dtype=np.float64)
+            bboxes[..., 0:3] = np.inf
+            bboxes[..., 3:6] = -np.inf
+
+        # Run material volume calculation
+        while True:
+            try:
+                bboxes_ptr = None
+                if bboxes is not None:
+                    bboxes_ptr = bboxes.ctypes.data_as(POINTER(c_double))
+                with quiet_dll(output):
                     _dll.openmc_mesh_material_volumes(
-                        self._index, n_samples, i_element, size, result, hits, prn_seed)
-                except AllocationError:
-                    # Increase size of result array and try again
-                    size *= 2
-                    result = (_MaterialVolume * size)()
-                else:
-                    # If no error, break out of loop
-                    break
+                        self._index, nx, ny, nz, table_size, materials,
+                        volumes, bboxes_ptr)
+            except AllocationError:
+                # Increase size of result array and try again
+                table_size *= 2
+                materials = np.full((n, table_size), EMPTY_SLOT, dtype=np.int32)
+                volumes = np.zeros((n, table_size), dtype=np.float64)
+                if bounding_boxes:
+                    bboxes = np.empty((n, table_size, 6), dtype=np.float64)
+                    bboxes[..., 0:3] = np.inf
+                    bboxes[..., 3:6] = -np.inf
+            else:
+                # If no error, break out of loop
+                break
 
-            volumes.append([
-                (Material(index=r.material), r.volume)
-                for r in result[:hits.value]
-            ])
-        return volumes
+        return MeshMaterialVolumes(materials, volumes, bboxes)
 
     def get_plot_bins(
             self,
@@ -285,7 +438,7 @@ class RegularMesh(Mesh):
         The lower-left corner of the structured mesh. If only two coordinate are
         given, it is assumed that the mesh is an x-y mesh.
     upper_right : numpy.ndarray
-        The upper-right corner of the structrued mesh. If only two coordinate
+        The upper-right corner of the structured mesh. If only two coordinate
         are given, it is assumed that the mesh is an x-y mesh.
     width : numpy.ndarray
         The width of mesh cells in each direction.
@@ -293,12 +446,23 @@ class RegularMesh(Mesh):
         Total number of mesh elements.
     volumes : numpy.ndarray
         Volume of each mesh element in [cm^3]
+    bounding_box : openmc.BoundingBox
+        Axis-aligned bounding box of the mesh
 
     """
     mesh_type = 'regular'
+    _python_type = PythonRegularMesh
 
     def __init__(self, uid=None, new=True, index=None):
         super().__init__(uid, new, index)
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        lib_mesh = cls(uid=mesh.id)
+        lib_mesh.dimension = mesh.dimension
+        lib_mesh.set_parameters(
+            lower_left=mesh.lower_left, upper_right=mesh.upper_right)
+        return lib_mesh
 
     @property
     def dimension(self):
@@ -372,19 +536,28 @@ class RectilinearMesh(Mesh):
     lower_left : numpy.ndarray
         The lower-left corner of the structured mesh.
     upper_right : numpy.ndarray
-        The upper-right corner of the structrued mesh.
+        The upper-right corner of the structured mesh.
     width : numpy.ndarray
         The width of mesh cells in each direction.
     n_elements : int
         Total number of mesh elements.
     volumes : numpy.ndarray
         Volume of each mesh element in [cm^3]
+    bounding_box : openmc.BoundingBox
+        Axis-aligned bounding box of the mesh
 
     """
     mesh_type = 'rectilinear'
+    _python_type = PythonRectilinearMesh
 
     def __init__(self, uid=None, new=True, index=None):
         super().__init__(uid, new, index)
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        lib_mesh = cls(uid=mesh.id)
+        lib_mesh.set_grid(mesh.x_grid, mesh.y_grid, mesh.z_grid)
+        return lib_mesh
 
     @property
     def lower_left(self):
@@ -475,19 +648,29 @@ class CylindricalMesh(Mesh):
     lower_left : numpy.ndarray
         The lower-left corner of the structured mesh.
     upper_right : numpy.ndarray
-        The upper-right corner of the structrued mesh.
+        The upper-right corner of the structured mesh.
     width : numpy.ndarray
         The width of mesh cells in each direction.
     n_elements : int
         Total number of mesh elements.
     volumes : numpy.ndarray
         Volume of each mesh element in [cm^3]
+    bounding_box : openmc.BoundingBox
+        Axis-aligned bounding box of the mesh
 
     """
     mesh_type = 'cylindrical'
+    _python_type = PythonCylindricalMesh
 
     def __init__(self, uid=None, new=True, index=None):
         super().__init__(uid, new, index)
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        lib_mesh = cls(uid=mesh.id)
+        lib_mesh.set_grid(mesh.r_grid, mesh.phi_grid, mesh.z_grid)
+        lib_mesh.origin = mesh.origin
+        return lib_mesh
 
     @property
     def lower_left(self):
@@ -556,6 +739,21 @@ class CylindricalMesh(Mesh):
         _dll.openmc_cylindrical_mesh_set_grid(self._index, r_grid, nr, phi_grid,
                                               nphi, z_grid, nz)
 
+    @property
+    def origin(self):
+        origin = np.empty(3)
+        _dll.openmc_cylindrical_mesh_get_origin(
+            self._index, origin.ctypes.data_as(POINTER(c_double)))
+        return origin
+
+    @origin.setter
+    def origin(self, origin):
+        origin = np.ascontiguousarray(origin, dtype=np.float64)
+        if origin.shape != (3,):
+            raise ValueError('Mesh origin must have three coordinates')
+        _dll.openmc_cylindrical_mesh_set_origin(
+            self._index, origin.ctypes.data_as(POINTER(c_double)))
+
 
 class SphericalMesh(Mesh):
     """SphericalMesh stored internally.
@@ -578,19 +776,29 @@ class SphericalMesh(Mesh):
     lower_left : numpy.ndarray
         The lower-left corner of the structured mesh.
     upper_right : numpy.ndarray
-        The upper-right corner of the structrued mesh.
+        The upper-right corner of the structured mesh.
     width : numpy.ndarray
         The width of mesh cells in each direction.
     n_elements : int
         Total number of mesh elements.
     volumes : numpy.ndarray
         Volume of each mesh element in [cm^3]
+    bounding_box : openmc.BoundingBox
+        Axis-aligned bounding box of the mesh
 
     """
     mesh_type = 'spherical'
+    _python_type = PythonSphericalMesh
 
     def __init__(self, uid=None, new=True, index=None):
         super().__init__(uid, new, index)
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        lib_mesh = cls(uid=mesh.id)
+        lib_mesh.set_grid(mesh.r_grid, mesh.theta_grid, mesh.phi_grid)
+        lib_mesh.origin = mesh.origin
+        return lib_mesh
 
     @property
     def lower_left(self):
@@ -659,9 +867,65 @@ class SphericalMesh(Mesh):
         _dll.openmc_spherical_mesh_set_grid(self._index, r_grid, nr, theta_grid,
                                               ntheta, phi_grid, nphi)
 
+    @property
+    def origin(self):
+        origin = np.empty(3)
+        _dll.openmc_spherical_mesh_get_origin(
+            self._index, origin.ctypes.data_as(POINTER(c_double)))
+        return origin
+
+    @origin.setter
+    def origin(self, origin):
+        origin = np.ascontiguousarray(origin, dtype=np.float64)
+        if origin.shape != (3,):
+            raise ValueError('Mesh origin must have three coordinates')
+        _dll.openmc_spherical_mesh_set_origin(
+            self._index, origin.ctypes.data_as(POINTER(c_double)))
+
 
 class UnstructuredMesh(Mesh):
-    pass
+    _python_type = PythonUnstructuredMesh
+
+    @classmethod
+    def _from_python(cls, mesh, base_dir):
+        filename = Path(mesh.filename)
+        if not filename.is_absolute():
+            filename = base_dir / filename
+        return cls.from_file(
+            filename.resolve(), mesh.library, uid=mesh.id,
+            length_multiplier=mesh.length_multiplier, options=mesh.options)
+
+    @classmethod
+    def from_file(cls, filename, library, uid=None, length_multiplier=1.0,
+                  options=None):
+        """Create an unstructured mesh from a file.
+
+        Parameters
+        ----------
+        filename : path-like
+            Path to the unstructured mesh file.
+        library : {'libmesh', 'moab'}
+            Library used to load the mesh.
+        uid : int, optional
+            Unique ID for the mesh. If omitted, an ID is assigned.
+        length_multiplier : float, optional
+            Multiplicative factor applied to mesh coordinates.
+        options : str, optional
+            Options used to construct spatial search data structures.
+
+        Returns
+        -------
+        openmc.lib.UnstructuredMesh
+            The newly allocated mesh.
+
+        """
+        index = c_int32()
+        mesh_id = -1 if uid is None else uid
+        options = None if options is None else options.encode()
+        _dll.openmc_add_unstructured_mesh(
+            str(filename).encode(), library.encode(), length_multiplier,
+            options, mesh_id, index)
+        return cls(index=index.value)
 
 
 _MESH_TYPE_MAP = {
@@ -689,7 +953,6 @@ class _MeshMapping(Mapping):
             # __contains__ expects a KeyError to work correctly
             raise KeyError(str(e))
         return _get_mesh(index.value)
-
 
     def __iter__(self):
         for i in range(len(self)):

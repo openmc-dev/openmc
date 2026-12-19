@@ -5,15 +5,13 @@
 #include <cstdlib>
 #include <sstream>
 
-#include "xtensor/xadapt.hpp"
-#include "xtensor/xmath.hpp"
-#include "xtensor/xsort.hpp"
-#include "xtensor/xview.hpp"
+#include "openmc/tensor.h"
 #include <fmt/core.h>
 
 #include "openmc/error.h"
 #include "openmc/math_functions.h"
 #include "openmc/mgxs_interface.h"
+#include "openmc/nuclide.h"
 #include "openmc/random_lcg.h"
 #include "openmc/settings.h"
 #include "openmc/string_utils.h"
@@ -32,8 +30,7 @@ void Mgxs::init(const std::string& in_name, double in_awr,
   // Set the metadata
   name = in_name;
   awr = in_awr;
-  // TODO: Remove adapt when in_KTs is an xtensor
-  kTs = xt::adapt(in_kTs);
+  kTs = tensor::Tensor<double>(in_kTs.data(), in_kTs.size());
   fissionable = in_fissionable;
   scatter_format = in_scatter_format;
   xs.resize(in_kTs.size());
@@ -72,18 +69,25 @@ void Mgxs::metadata_from_hdf5(hid_t xs_id, const vector<double>& temperature,
   }
   get_datasets(kT_group, dset_names);
   vector<size_t> shape = {num_temps};
-  xt::xarray<double> available_temps(shape);
+  tensor::Tensor<double> temps_available(shape);
   for (int i = 0; i < num_temps; i++) {
-    read_double(kT_group, dset_names[i], &available_temps[i], true);
+    read_double(kT_group, dset_names[i], &temps_available[i], true);
 
     // convert eV to Kelvin
-    available_temps[i] /= K_BOLTZMANN;
+    temps_available[i] = std::round(temps_available[i] / K_BOLTZMANN);
 
     // Done with dset_names, so delete it
     delete[] dset_names[i];
   }
   delete[] dset_names;
-  std::sort(available_temps.begin(), available_temps.end());
+  std::sort(temps_available.begin(), temps_available.end());
+
+  // Set the global upper and lower interpolation bounds to avoid errors
+  // involving C-API functions.
+  data::temperature_min =
+    std::min(data::temperature_min, temps_available.front());
+  data::temperature_max =
+    std::max(data::temperature_max, temps_available.back());
 
   // If only one temperature is available, lets just use nearest temperature
   // interpolation
@@ -99,17 +103,22 @@ void Mgxs::metadata_from_hdf5(hid_t xs_id, const vector<double>& temperature,
   case TemperatureMethod::NEAREST:
     // Determine actual temperatures to read
     for (const auto& T : temperature) {
-      auto i_closest = xt::argmin(xt::abs(available_temps - T))[0];
-      double temp_actual = available_temps[i_closest];
+      // Determine the closest temperature value
+      auto i_closest = tensor::abs(temps_available - T).argmin();
+
+      double temp_actual = temps_available[i_closest];
       if (std::fabs(temp_actual - T) < settings::temperature_tolerance) {
         if (std::find(temps_to_read.begin(), temps_to_read.end(),
               std::round(temp_actual)) == temps_to_read.end()) {
           temps_to_read.push_back(std::round(temp_actual));
         }
       } else {
-        fatal_error(fmt::format("MGXS library does not contain cross sections "
-                                "for {} at or near {} K.",
-          in_name, std::round(T)));
+        fatal_error(fmt::format(
+          "MGXS library does not contain cross sections "
+          "for {} at or near {} K. Available temperatures "
+          "are {} K. Consider making use of openmc.Settings.temperature "
+          "to specify how intermediate temperatures are treated.",
+          in_name, std::round(T), concatenate(temps_available)));
       }
     }
     break;
@@ -122,16 +131,16 @@ void Mgxs::metadata_from_hdf5(hid_t xs_id, const vector<double>& temperature,
                       in_name + " at temperatures that bound " +
                       std::to_string(std::round(temperature[i])));
         }
-        if ((available_temps[j] <= temperature[i]) &&
-            (temperature[i] < available_temps[j + 1])) {
+        if ((temps_available[j] <= temperature[i]) &&
+            (temperature[i] < temps_available[j + 1])) {
           if (std::find(temps_to_read.begin(), temps_to_read.end(),
-                std::round(available_temps[j])) == temps_to_read.end()) {
-            temps_to_read.push_back(std::round((int)available_temps[j]));
+                temps_available[j]) == temps_to_read.end()) {
+            temps_to_read.push_back(temps_available[j]);
           }
 
           if (std::find(temps_to_read.begin(), temps_to_read.end(),
-                std::round(available_temps[j + 1])) == temps_to_read.end()) {
-            temps_to_read.push_back(std::round((int)available_temps[j + 1]));
+                temps_available[j + 1]) == temps_to_read.end()) {
+            temps_to_read.push_back(temps_available[j + 1]);
           }
           break;
         }
@@ -330,7 +339,7 @@ Mgxs::Mgxs(const std::string& in_name, const vector<double>& mat_kTs,
     for (int m = 0; m < micros.size(); m++) {
       switch (settings::temperature_method) {
       case TemperatureMethod::NEAREST: {
-        micro_t[m] = xt::argmin(xt::abs(micros[m]->kTs - temp_desired))[0];
+        micro_t[m] = tensor::abs(micros[m]->kTs - temp_desired).argmin();
         auto temp_actual = micros[m]->kTs[micro_t[m]];
 
         if (std::abs(temp_actual - temp_desired) >=
@@ -343,7 +352,7 @@ Mgxs::Mgxs(const std::string& in_name, const vector<double>& mat_kTs,
       case TemperatureMethod::INTERPOLATION:
         // Get a list of bounding temperatures for each actual temperature
         // present in the model
-        for (int k = 0; k < micros[m]->kTs.shape()[0] - 1; k++) {
+        for (int k = 0; k < micros[m]->kTs.shape(0) - 1; k++) {
           if ((micros[m]->kTs[k] <= temp_desired) &&
               (temp_desired < micros[m]->kTs[k + 1])) {
             micro_t[m] = k;
@@ -356,7 +365,7 @@ Mgxs::Mgxs(const std::string& in_name, const vector<double>& mat_kTs,
           }
         }
       } // end switch
-    }   // end microscopic temperature loop
+    } // end microscopic temperature loop
 
     // Now combine the microscopic data at each relevant temperature
     // We will do this by treating the multiple temperatures of a nuclide as
@@ -449,7 +458,7 @@ double Mgxs::get_xs(MgxsType xstype, int gin, const int* gout, const double* mu,
         val = xs_t->delayed_nu_fission(a, *dg, gin);
       } else {
         val = 0.;
-        for (int d = 0; d < xs_t->delayed_nu_fission.shape()[1]; d++) {
+        for (int d = 0; d < xs_t->delayed_nu_fission.shape(1); d++) {
           val += xs_t->delayed_nu_fission(a, d, gin);
         }
       }
@@ -464,7 +473,7 @@ double Mgxs::get_xs(MgxsType xstype, int gin, const int* gout, const double* mu,
       } else {
         // provide an outgoing group-wise sum
         val = 0.;
-        for (int g = 0; g < xs_t->chi_prompt.shape()[2]; g++) {
+        for (int g = 0; g < xs_t->chi_prompt.shape(2); g++) {
           val += xs_t->chi_prompt(a, gin, g);
         }
       }
@@ -481,18 +490,12 @@ double Mgxs::get_xs(MgxsType xstype, int gin, const int* gout, const double* mu,
           val = xs_t->chi_delayed(a, 0, gin, *gout);
         }
       } else {
-        if (dg != nullptr) {
-          val = 0.;
-          for (int g = 0; g < xs_t->delayed_nu_fission.shape()[2]; g++) {
-            val += xs_t->delayed_nu_fission(a, *dg, gin, g);
-          }
-        } else {
-          val = 0.;
-          for (int g = 0; g < xs_t->delayed_nu_fission.shape()[2]; g++) {
-            for (int d = 0; d < xs_t->delayed_nu_fission.shape()[3]; d++) {
-              val += xs_t->delayed_nu_fission(a, d, gin, g);
-            }
-          }
+        // sum of chi_delayed over outgoing groups; chi_delayed has shape
+        // [angle][delayed group][in group][out group]
+        const int d = (dg != nullptr) ? *dg : 0;
+        val = 0.;
+        for (int g = 0; g < xs_t->chi_delayed.shape(3); g++) {
+          val += xs_t->chi_delayed(a, d, gin, g);
         }
       }
     } else {
@@ -501,6 +504,8 @@ double Mgxs::get_xs(MgxsType xstype, int gin, const int* gout, const double* mu,
     break;
   case MgxsType::INVERSE_VELOCITY:
     val = xs_t->inverse_velocity(a, gin);
+    if (!(val > 0))
+      val = data::mg.default_inverse_velocity_[gin];
     break;
   case MgxsType::DECAY_RATE:
     if (dg != nullptr) {
@@ -600,10 +605,12 @@ void Mgxs::calculate_xs(Particle& p)
   }
   int temperature = p.mg_xs_cache().t;
   int angle = p.mg_xs_cache().a;
-  p.macro_xs().total = xs[temperature].total(angle, p.g());
-  p.macro_xs().absorption = xs[temperature].absorption(angle, p.g());
+  p.macro_xs().total = xs[temperature].total(angle, p.g()) * p.density_mult();
+  p.macro_xs().absorption =
+    xs[temperature].absorption(angle, p.g()) * p.density_mult();
   p.macro_xs().nu_fission =
-    fissionable ? xs[temperature].nu_fission(angle, p.g()) : 0.;
+    fissionable ? xs[temperature].nu_fission(angle, p.g()) * p.density_mult()
+                : 0.;
 }
 
 //==============================================================================
@@ -623,7 +630,7 @@ bool Mgxs::equiv(const Mgxs& that)
 
 int Mgxs::get_temperature_index(double sqrtkT) const
 {
-  return xt::argmin(xt::abs(kTs - sqrtkT * sqrtkT))[0];
+  return tensor::abs(kTs - sqrtkT * sqrtkT).argmin();
 }
 
 //==============================================================================

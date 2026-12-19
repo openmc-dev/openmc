@@ -2,6 +2,7 @@
 #include "openmc/cell.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <iterator>
@@ -10,7 +11,6 @@
 #include <string>
 
 #include <fmt/core.h>
-#include <gsl/gsl-lite.hpp>
 
 #include "openmc/capi.h"
 #include "openmc/constants.h"
@@ -40,6 +40,11 @@ vector<unique_ptr<Cell>> cells;
 // Cell implementation
 //==============================================================================
 
+int32_t Cell::n_instances() const
+{
+  return model::universes[universe_]->n_instances_;
+}
+
 void Cell::set_rotation(const vector<double>& rot)
 {
   if (fill_ == C_NONE) {
@@ -52,7 +57,7 @@ void Cell::set_rotation(const vector<double>& rot)
     fatal_error(fmt::format("Non-3D rotation vector applied to cell {}", id_));
   }
 
-  // Compute and store the rotation matrix.
+  // Compute and store the inverse rotation matrix for the angles given.
   rotation_.clear();
   rotation_.reserve(rot.size() == 9 ? 9 : 12);
   if (rot.size() == 3) {
@@ -96,9 +101,35 @@ double Cell::temperature(int32_t instance) const
   }
 }
 
+double Cell::density_mult(int32_t instance) const
+{
+  if (instance >= 0) {
+    return density_mult_.size() == 1 ? density_mult_.at(0)
+                                     : density_mult_.at(instance);
+  } else {
+    return density_mult_[0];
+  }
+}
+
+double Cell::density(int32_t instance) const
+{
+  const int32_t mat_index = material(instance);
+  if (mat_index == MATERIAL_VOID)
+    return 0.0;
+
+  return density_mult(instance) * model::materials[mat_index]->density_gpcc();
+}
+
 void Cell::set_temperature(double T, int32_t instance, bool set_contained)
 {
-  if (settings::temperature_method == TemperatureMethod::INTERPOLATION) {
+  if (!std::isfinite(T) || T < 0.0) {
+    throw std::runtime_error {fmt::format(
+      "Temperature of {} K is not a finite, non-negative value.", T)};
+  }
+
+  // The bounds are inverted until cross section temperatures are loaded.
+  if (settings::temperature_method == TemperatureMethod::INTERPOLATION &&
+      data::temperature_min <= data::temperature_max) {
     if (T < (data::temperature_min - settings::temperature_tolerance)) {
       throw std::runtime_error {
         fmt::format("Temperature of {} K is below minimum temperature at "
@@ -115,8 +146,8 @@ void Cell::set_temperature(double T, int32_t instance, bool set_contained)
   if (type_ == Fill::MATERIAL) {
     if (instance >= 0) {
       // If temperature vector is not big enough, resize it first
-      if (sqrtkT_.size() != n_instances_)
-        sqrtkT_.resize(n_instances_, sqrtkT_[0]);
+      if (sqrtkT_.size() != n_instances())
+        sqrtkT_.resize(n_instances(), sqrtkT_[0]);
 
       // Set temperature for the corresponding instance
       sqrtkT_.at(instance) = std::sqrt(K_BOLTZMANN * T);
@@ -137,10 +168,51 @@ void Cell::set_temperature(double T, int32_t instance, bool set_contained)
     auto contained_cells = this->get_contained_cells(instance);
     for (const auto& entry : contained_cells) {
       auto& cell = model::cells[entry.first];
-      Expects(cell->type_ == Fill::MATERIAL);
+      assert(cell->type_ == Fill::MATERIAL);
       auto& instances = entry.second;
       for (auto instance : instances) {
         cell->set_temperature(T, instance);
+      }
+    }
+  }
+}
+
+void Cell::set_density(double density, int32_t instance, bool set_contained)
+{
+  if (type_ != Fill::MATERIAL && !set_contained) {
+    fatal_error(
+      fmt::format("Attempted to set the density multiplier of cell {} "
+                  "which is not filled by a material.",
+        id_));
+  }
+
+  if (type_ == Fill::MATERIAL) {
+    const int32_t mat_index = material(instance);
+    if (mat_index == MATERIAL_VOID)
+      return;
+
+    if (instance >= 0) {
+      // If density multiplier vector is not big enough, resize it first
+      if (density_mult_.size() != n_instances())
+        density_mult_.resize(n_instances(), density_mult_[0]);
+
+      // Set density multiplier for the corresponding instance
+      density_mult_.at(instance) =
+        density / model::materials[mat_index]->density_gpcc();
+    } else {
+      // Set density multiplier for all instances
+      for (auto& x : density_mult_) {
+        x = density / model::materials[mat_index]->density_gpcc();
+      }
+    }
+  } else {
+    auto contained_cells = this->get_contained_cells(instance);
+    for (const auto& entry : contained_cells) {
+      auto& cell = model::cells[entry.first];
+      assert(cell->type_ == Fill::MATERIAL);
+      auto& instances = entry.second;
+      for (auto instance : instances) {
+        cell->set_density(density, instance);
       }
     }
   }
@@ -157,6 +229,15 @@ void Cell::export_properties_hdf5(hid_t group) const
     temps.push_back(sqrtkT_val * sqrtkT_val / K_BOLTZMANN);
   write_dataset(cell_group, "temperature", temps);
 
+  // Write density for one or more cell instances
+  if (type_ == Fill::MATERIAL && material_.size() > 0) {
+    vector<double> density;
+    for (int32_t i = 0; i < density_mult_.size(); ++i)
+      density.push_back(this->density(i));
+
+    write_dataset(cell_group, "density", density);
+  }
+
   close_group(cell_group);
 }
 
@@ -170,8 +251,8 @@ void Cell::import_properties_hdf5(hid_t group)
 
   // Ensure number of temperatures makes sense
   auto n_temps = temps.size();
-  if (n_temps > 1 && n_temps != n_instances_) {
-    throw std::runtime_error(fmt::format(
+  if (n_temps > 1 && n_temps != n_instances()) {
+    fatal_error(fmt::format(
       "Number of temperatures for cell {} doesn't match number of instances",
       id_));
   }
@@ -179,8 +260,27 @@ void Cell::import_properties_hdf5(hid_t group)
   // Modify temperatures for the cell
   sqrtkT_.clear();
   sqrtkT_.resize(temps.size());
-  for (gsl::index i = 0; i < temps.size(); ++i) {
+  for (int64_t i = 0; i < temps.size(); ++i) {
     this->set_temperature(temps[i], i);
+  }
+
+  // Read densities
+  if (object_exists(cell_group, "density")) {
+    vector<double> density;
+    read_dataset(cell_group, "density", density);
+
+    // Ensure number of densities makes sense
+    auto n_density = density.size();
+    if (n_density > 1 && n_density != n_instances()) {
+      fatal_error(fmt::format("Number of densities for cell {} "
+                              "doesn't match number of instances",
+        id_));
+    }
+
+    // Set densities.
+    for (int32_t i = 0; i < n_density; ++i) {
+      this->set_density(density[i], i);
+    }
   }
 
   close_group(cell_group);
@@ -222,6 +322,8 @@ void Cell::to_hdf5(hid_t cell_group) const
       temps.push_back(sqrtkT_val * sqrtkT_val / K_BOLTZMANN);
     write_dataset(group, "temperature", temps);
 
+    write_dataset(group, "density_mult", density_mult_);
+
   } else if (type_ == Fill::UNIVERSE) {
     write_dataset(group, "fill_type", "universe");
     write_dataset(group, "fill", model::universes[fill_]->id_);
@@ -246,19 +348,68 @@ void Cell::to_hdf5(hid_t cell_group) const
 }
 
 //==============================================================================
+// XML parsing helpers for <cell> nodes
+//==============================================================================
+
+vector<int32_t> parse_cell_material_xml(pugi::xml_node node, int32_t cell_id)
+{
+  vector<std::string> mats {
+    get_node_array<std::string>(node, "material", true)};
+  if (mats.empty()) {
+    fatal_error(fmt::format(
+      "An empty material element was specified for cell {}", cell_id));
+  }
+  vector<int32_t> material;
+  material.reserve(mats.size());
+  for (const auto& mat : mats) {
+    if (mat == "void") {
+      material.push_back(MATERIAL_VOID);
+    } else {
+      material.push_back(std::stoi(mat));
+    }
+  }
+  return material;
+}
+
+vector<double> parse_cell_temperature_xml(pugi::xml_node node, int32_t cell_id)
+{
+  auto temperatures = get_node_array<double>(node, "temperature");
+  if (temperatures.empty()) {
+    fatal_error(fmt::format(
+      "An empty temperature element was specified for cell {}", cell_id));
+  }
+  for (auto T : temperatures) {
+    if (T < 0) {
+      fatal_error(fmt::format(
+        "Cell {} was specified with a negative temperature", cell_id));
+    }
+  }
+  return temperatures;
+}
+
+vector<double> parse_cell_density_xml(pugi::xml_node node, int32_t cell_id)
+{
+  auto densities = get_node_array<double>(node, "density");
+  if (densities.empty()) {
+    fatal_error(fmt::format(
+      "An empty density element was specified for cell {}", cell_id));
+  }
+  for (auto rho : densities) {
+    if (rho <= 0) {
+      fatal_error(fmt::format(
+        "Cell {} was specified with a density less than or equal to zero",
+        cell_id));
+    }
+  }
+  return densities;
+}
+
+//==============================================================================
 // CSGCell implementation
 //==============================================================================
 
-// default constructor
-CSGCell::CSGCell()
-{
-  geom_type_ = GeometryType::CSG;
-}
-
 CSGCell::CSGCell(pugi::xml_node cell_node)
 {
-  geom_type_ = GeometryType::CSG;
-
   if (check_for_node(cell_node, "id")) {
     id_ = std::stoi(get_node_value(cell_node, "id"));
   } else {
@@ -303,26 +454,12 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
   // universe), more than one material (distribmats), and some materials may
   // be "void".
   if (material_present) {
-    vector<std::string> mats {
-      get_node_array<std::string>(cell_node, "material", true)};
-    if (mats.size() > 0) {
-      material_.reserve(mats.size());
-      for (std::string mat : mats) {
-        if (mat.compare("void") == 0) {
-          material_.push_back(MATERIAL_VOID);
-        } else {
-          material_.push_back(std::stoi(mat));
-        }
-      }
-    } else {
-      fatal_error(fmt::format(
-        "An empty material element was specified for cell {}", id_));
-    }
+    material_ = parse_cell_material_xml(cell_node, id_);
   }
 
   // Read the temperature element which may be distributed like materials.
   if (check_for_node(cell_node, "temperature")) {
-    sqrtkT_ = get_node_array<double>(cell_node, "temperature");
+    sqrtkT_ = parse_cell_temperature_xml(cell_node, id_);
     sqrtkT_.shrink_to_fit();
 
     // Make sure this is a material-filled cell.
@@ -333,17 +470,38 @@ CSGCell::CSGCell(pugi::xml_node cell_node)
         id_));
     }
 
-    // Make sure all temperatures are non-negative.
-    for (auto T : sqrtkT_) {
-      if (T < 0) {
-        fatal_error(fmt::format(
-          "Cell {} was specified with a negative temperature", id_));
-      }
-    }
-
     // Convert to sqrt(k*T).
     for (auto& T : sqrtkT_) {
       T = std::sqrt(K_BOLTZMANN * T);
+    }
+  }
+
+  // Read the density element which can be distributed similar to temperature.
+  // These get assigned to the density multiplier, requiring a division by
+  // the material density.
+  // Note: calculating the actual density multiplier is deferred until materials
+  // are finalized. density_mult_ contains the true density in the meantime.
+  if (check_for_node(cell_node, "density")) {
+    density_mult_ = parse_cell_density_xml(cell_node, id_);
+    density_mult_.shrink_to_fit();
+
+    // Make sure this is a material-filled cell.
+    if (material_.size() == 0) {
+      fatal_error(fmt::format(
+        "Cell {} was specified with a density but no material. Density"
+        "specification is only valid for cells filled with a material.",
+        id_));
+    }
+
+    // Make sure this is a non-void material.
+    for (auto mat_id : material_) {
+      if (mat_id == MATERIAL_VOID) {
+        fatal_error(fmt::format(
+          "Cell {} was specified with a density, but contains a void "
+          "material. Density specification is only valid for cells "
+          "filled with a non-void material.",
+          id_));
+      }
     }
   }
 
@@ -489,8 +647,12 @@ Region::Region(std::string region_spec, int32_t cell_id)
     // Remove complement operators using DeMorgan's laws
     auto it = std::find(expression_.begin(), expression_.end(), OP_COMPLEMENT);
     while (it != expression_.end()) {
-      // Erase complement
-      expression_.erase(it);
+      // Erase complement. Note that erase invalidates the iterator, so we have
+      // to use the iterator it returns, which points to the token that
+      // followed the complement operator.
+      it = expression_.erase(it);
+      if (it == expression_.end())
+        break;
 
       // Define stop given left parenthesis or not
       auto stop = it;
@@ -535,19 +697,19 @@ Region::Region(std::string region_spec, int32_t cell_id)
       if (token == OP_UNION) {
         simple_ = false;
         // Ensure intersections have precedence over unions
-        add_precedence();
+        enforce_precedence();
         break;
       }
     }
 
     // If this cell is simple, remove all the superfluous operator tokens.
     if (simple_) {
-      for (auto it = expression_.begin(); it != expression_.end(); it++) {
-        if (*it == OP_INTERSECTION || *it > OP_COMPLEMENT) {
-          expression_.erase(it);
-          it--;
-        }
-      }
+      expression_.erase(std::remove_if(expression_.begin(), expression_.end(),
+                          [](int32_t token) {
+                            return token == OP_INTERSECTION ||
+                                   token > OP_COMPLEMENT;
+                          }),
+        expression_.end());
     }
     expression_.shrink_to_fit();
 
@@ -578,7 +740,7 @@ void Region::apply_demorgan(
 //! precedence than unions using parentheses.
 //==============================================================================
 
-gsl::index Region::add_parentheses(gsl::index start)
+void Region::add_parentheses(int64_t start)
 {
   int32_t start_token = expression_[start];
   // Add left parenthesis and set new position to be after parenthesis
@@ -586,14 +748,6 @@ gsl::index Region::add_parentheses(gsl::index start)
     start += 2;
   }
   expression_.insert(expression_.begin() + start - 1, OP_LEFT_PAREN);
-
-  // Keep track of return iterator distance. If we don't encounter a left
-  // parenthesis, we return an iterator corresponding to wherever the right
-  // parenthesis is inserted. If a left parenthesis is encountered, an iterator
-  // corresponding to the left parenthesis is returned. Also note that we keep
-  // track of a *distance* instead of an iterator because the underlying memory
-  // allocation may change.
-  std::size_t return_it_dist = 0;
 
   // Add right parenthesis
   // While the start iterator is within the bounds of infix
@@ -608,7 +762,6 @@ gsl::index Region::add_parentheses(gsl::index start)
       // in the region, when the operator is an intersection then include the
       // operator and next surface
       if (expression_[start] == OP_LEFT_PAREN) {
-        return_it_dist = start;
         int depth = 1;
         do {
           start++;
@@ -625,54 +778,73 @@ gsl::index Region::add_parentheses(gsl::index start)
           --start;
         }
         expression_.insert(expression_.begin() + start, OP_RIGHT_PAREN);
-        if (return_it_dist > 0) {
-          return return_it_dist;
-        } else {
-          return start - 1;
-        }
+        return;
       }
     }
   }
-  // If we get here a right parenthesis hasn't been placed,
-  // return iterator
+  // If we get here a right parenthesis hasn't been placed
   expression_.push_back(OP_RIGHT_PAREN);
-  if (return_it_dist > 0) {
-    return return_it_dist;
-  } else {
-    return start - 1;
-  }
 }
 
 //==============================================================================
+//! Add parentheses to enforce operator precedence in region expressions
+//!
+//! This function ensures that intersection operators have higher precedence
+//! than union operators by adding parentheses where needed. For example:
+//!   "1 2 | 3" becomes "(1 2) | 3"
+//!   "1 | 2 3" becomes "1 | (2 3)"
+//!
+//! The algorithm uses stacks to track the current operator type and its
+//! position at each parenthesis depth level. When it encounters a different
+//! operator at the same depth, it adds parentheses to group the
+//! higher-precedence operations.
+//==============================================================================
 
-void Region::add_precedence()
+void Region::enforce_precedence()
 {
-  int32_t current_op = 0;
-  std::size_t current_dist = 0;
+  // Stack tracking the operator type at each depth (0 = no operator seen yet)
+  vector<int32_t> op_stack = {0};
 
-  for (gsl::index i = 0; i < expression_.size(); i++) {
+  // Stack tracking where the operator sequence started at each depth
+  vector<std::size_t> pos_stack = {0};
+
+  for (int64_t i = 0; i < expression_.size(); ++i) {
     int32_t token = expression_[i];
 
-    if (token == OP_UNION || token == OP_INTERSECTION) {
-      if (current_op == 0) {
-        // Set the current operator if is hasn't been set
-        current_op = token;
-        current_dist = i;
-      } else if (token != current_op) {
-        // If the current operator doesn't match the token, add parenthesis to
-        // assert precedence
-        if (current_op == OP_INTERSECTION) {
-          i = add_parentheses(current_dist);
-        } else {
-          i = add_parentheses(i);
-        }
-        current_op = 0;
-        current_dist = 0;
+    if (token == OP_LEFT_PAREN) {
+      // Entering a new parenthesis level - push new tracking state
+      op_stack.push_back(0);
+      pos_stack.push_back(0);
+      continue;
+    } else if (token == OP_RIGHT_PAREN) {
+      // Exiting a parenthesis level - pop tracking state (keep at least one)
+      if (op_stack.size() > 1) {
+        op_stack.pop_back();
+        pos_stack.pop_back();
       }
-    } else if (token > OP_COMPLEMENT) {
-      // If the token is a parenthesis reset the current operator
-      current_op = 0;
-      current_dist = 0;
+      continue;
+    }
+
+    if (token == OP_UNION || token == OP_INTERSECTION) {
+      if (op_stack.back() == 0) {
+        // First operator at this depth - record it and its position
+        op_stack.back() = token;
+        pos_stack.back() = i;
+      } else if (token != op_stack.back()) {
+        // Encountered a different operator at the same depth - need to add
+        // parentheses to enforce precedence. Intersection has higher
+        // precedence, so we parenthesize the intersection terms.
+        if (op_stack.back() == OP_INTERSECTION) {
+          add_parentheses(pos_stack.back());
+        } else {
+          add_parentheses(i);
+        }
+
+        // Restart the scan since we modified the expression
+        i = -1; // Will be incremented to 0 by the for loop
+        op_stack = {0};
+        pos_stack = {0};
+      }
     }
   }
 }
@@ -785,6 +957,18 @@ std::string Region::str() const
 std::pair<double, int32_t> Region::distance(
   Position r, Direction u, int32_t on_surface) const
 {
+  if (simple_) {
+    return distance_to_nearest_surface(r, u, on_surface, false);
+  } else {
+    return distance_complex(r, u, on_surface);
+  }
+}
+
+//==============================================================================
+
+std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
+  Direction u, int32_t on_surface, bool ignore_coincident_surfaces) const
+{
   double min_dist {INFTY};
   int32_t i_surf {std::numeric_limits<int32_t>::max()};
 
@@ -798,6 +982,13 @@ std::pair<double, int32_t> Region::distance(
     bool coincident {std::abs(token) == std::abs(on_surface)};
     double d {model::surfaces[abs(token) - 1]->distance(r, u, coincident)};
 
+    // Different surface definitions can represent the same geometric surface.
+    // When the ray is already known to be on a surface, ignore intersections
+    // with other surfaces at the same location to avoid repeatedly crossing
+    // between them due to roundoff.
+    if (ignore_coincident_surfaces && d < FP_COINCIDENT)
+      continue;
+
     // Check if this distance is the new minimum.
     if (d < min_dist) {
       if (min_dist - d >= FP_PRECISION * min_dist) {
@@ -808,6 +999,42 @@ std::pair<double, int32_t> Region::distance(
   }
 
   return {min_dist, i_surf};
+}
+
+//==============================================================================
+
+std::pair<double, int32_t> Region::distance_complex(
+  Position r, Direction u, int32_t on_surface) const
+{
+  const bool in_region = contains_complex(r, u, on_surface);
+  double total_distance {0.0};
+
+  while (true) {
+    auto [distance, i_surf] =
+      distance_to_nearest_surface(r, u, on_surface, on_surface != 0);
+    if (distance == INFTY) {
+      return {INFTY, std::numeric_limits<int32_t>::max()};
+    }
+
+    // Move to the candidate surface and determine which side of it the ray is
+    // entering. The surface normal is used instead of evaluating the surface
+    // equation because accumulated roundoff may place the point slightly to
+    // the wrong side of a curved surface.
+    r += distance * u;
+    total_distance += distance;
+    i_surf = std::abs(i_surf);
+    const auto& surf {*model::surfaces[i_surf - 1]};
+    if (u.dot(surf.normal(r)) <= 0.0) {
+      i_surf = -i_surf;
+    }
+
+    // If crossing the candidate changes the region membership, it is a true
+    // boundary. Otherwise, continue the search from the virtual crossing.
+    if (contains_complex(r, u, i_surf) != in_region) {
+      return {total_distance, i_surf};
+    }
+    on_surface = i_surf;
+  }
 }
 
 //==============================================================================
@@ -946,7 +1173,7 @@ BoundingBox Region::bounding_box_complex(vector<int32_t> postfix) const
     }
   }
 
-  Ensures(i_stack == 0);
+  assert(i_stack == 0);
   return stack.front();
 }
 
@@ -980,10 +1207,8 @@ vector<int32_t> Region::surfaces() const
 void read_cells(pugi::xml_node node)
 {
   // Count the number of cells.
-  int n_cells = 0;
-  for (pugi::xml_node cell_node : node.children("cell")) {
-    n_cells++;
-  }
+  auto cell_nodes = node.children("cell");
+  int n_cells = std::distance(cell_nodes.begin(), cell_nodes.end());
 
   // Loop over XML cell elements and populate the array.
   model::cells.reserve(n_cells);
@@ -1033,7 +1258,7 @@ void populate_universes()
       model::universes.back()->cells_.push_back(index_cell);
       model::universe_map[uid] = model::universes.size() - 1;
     } else {
-#ifdef DAGMC
+#ifdef OPENMC_DAGMC_ENABLED
       // Skip implicit complement cells for now
       Universe* univ = model::universes[it->second].get();
       DAGUniverse* dag_univ = dynamic_cast<DAGUniverse*>(univ);
@@ -1118,7 +1343,7 @@ extern "C" int openmc_cell_set_temperature(
   int32_t index, double T, const int32_t* instance, bool set_contained)
 {
   if (index < 0 || index >= model::cells.size()) {
-    strcpy(openmc_err_msg, "Index in cells array is out of bounds.");
+    set_errmsg("Index in cells array is out of bounds.");
     return OPENMC_E_OUT_OF_BOUNDS;
   }
 
@@ -1132,17 +1357,65 @@ extern "C" int openmc_cell_set_temperature(
   return 0;
 }
 
+extern "C" int openmc_cell_set_density(
+  int32_t index, double density, const int32_t* instance, bool set_contained)
+{
+  if (index < 0 || index >= model::cells.size()) {
+    set_errmsg("Index in cells array is out of bounds.");
+    return OPENMC_E_OUT_OF_BOUNDS;
+  }
+
+  int32_t instance_index = instance ? *instance : -1;
+  try {
+    model::cells[index]->set_density(density, instance_index, set_contained);
+  } catch (const std::exception& e) {
+    set_errmsg(e.what());
+    return OPENMC_E_UNASSIGNED;
+  }
+  return 0;
+}
+
 extern "C" int openmc_cell_get_temperature(
   int32_t index, const int32_t* instance, double* T)
 {
   if (index < 0 || index >= model::cells.size()) {
-    strcpy(openmc_err_msg, "Index in cells array is out of bounds.");
+    set_errmsg("Index in cells array is out of bounds.");
     return OPENMC_E_OUT_OF_BOUNDS;
   }
 
   int32_t instance_index = instance ? *instance : -1;
   try {
     *T = model::cells[index]->temperature(instance_index);
+  } catch (const std::exception& e) {
+    set_errmsg(e.what());
+    return OPENMC_E_UNASSIGNED;
+  }
+  return 0;
+}
+
+extern "C" int openmc_cell_get_density(
+  int32_t index, const int32_t* instance, double* density)
+{
+  if (index < 0 || index >= model::cells.size()) {
+    set_errmsg("Index in cells array is out of bounds.");
+    return OPENMC_E_OUT_OF_BOUNDS;
+  }
+
+  int32_t instance_index = instance ? *instance : -1;
+  try {
+    if (model::cells[index]->type_ != Fill::MATERIAL) {
+      fatal_error(
+        fmt::format("Cell {}, instance {} is not filled with a material.",
+          model::cells[index]->id_, instance_index));
+    }
+
+    int32_t mat_index = model::cells[index]->material(instance_index);
+    if (mat_index == MATERIAL_VOID) {
+      *density = 0.0;
+    } else {
+      *density = model::cells[index]->density_mult(instance_index) *
+                 model::materials[mat_index]->density_gpcc();
+    }
   } catch (const std::exception& e) {
     set_errmsg(e.what());
     return OPENMC_E_UNASSIGNED;
@@ -1161,14 +1434,14 @@ extern "C" int openmc_cell_bounding_box(
   bbox = c->bounding_box();
 
   // set lower left corner values
-  llc[0] = bbox.xmin;
-  llc[1] = bbox.ymin;
-  llc[2] = bbox.zmin;
+  llc[0] = bbox.min.x;
+  llc[1] = bbox.min.y;
+  llc[2] = bbox.min.z;
 
   // set upper right corner values
-  urc[0] = bbox.xmax;
-  urc[1] = bbox.ymax;
-  urc[2] = bbox.zmax;
+  urc[0] = bbox.max.x;
+  urc[1] = bbox.max.y;
+  urc[2] = bbox.max.z;
 
   return 0;
 }
@@ -1218,8 +1491,8 @@ struct ParentCell {
              lattice_index < other.lattice_index);
   }
 
-  gsl::index cell_index;
-  gsl::index lattice_index;
+  int64_t cell_index;
+  int64_t lattice_index;
 };
 
 //! Structure used to insert ParentCell into hashed STL data structures
@@ -1314,7 +1587,9 @@ vector<ParentCell> Cell::find_parent_cells(
   int32_t instance, GeometryState& p) const
 {
   // look up the particle's location
-  exhaustive_find_cell(p);
+  if (!exhaustive_find_cell(p)) {
+    return exhaustive_find_parent_cells(instance);
+  }
   const auto& coords = p.coord();
 
   // build a parent cell stack from the particle coordinates
@@ -1322,10 +1597,10 @@ vector<ParentCell> Cell::find_parent_cells(
   bool cell_found = false;
   for (auto it = coords.begin(); it != coords.end(); it++) {
     const auto& coord = *it;
-    const auto& cell = model::cells[coord.cell];
+    const auto& cell = model::cells[coord.cell()];
     // if the cell at this level matches the current cell, stop adding to the
     // stack
-    if (coord.cell == model::cell_map[this->id_]) {
+    if (coord.cell() == model::cell_map[this->id_]) {
       cell_found = true;
       break;
     }
@@ -1335,10 +1610,10 @@ vector<ParentCell> Cell::find_parent_cells(
     int lattice_idx = C_NONE;
     if (cell->type_ == Fill::LATTICE) {
       const auto& next_coord = *(it + 1);
-      lattice_idx = model::lattices[next_coord.lattice]->get_flat_index(
-        next_coord.lattice_i);
+      lattice_idx = model::lattices[next_coord.lattice()]->get_flat_index(
+        next_coord.lattice_index());
     }
-    stack.push(coord.universe, {coord.cell, lattice_idx});
+    stack.push(coord.universe(), {coord.cell(), lattice_idx});
   }
 
   // if this loop finished because the cell was found and
@@ -1361,7 +1636,6 @@ vector<ParentCell> Cell::exhaustive_find_parent_cells(int32_t instance) const
   int32_t univ_idx = this->universe_;
 
   while (true) {
-    const auto& univ = model::universes[univ_idx];
     prev_univ_idx = univ_idx;
 
     // search for a cell that is filled w/ this universe
@@ -1626,7 +1900,7 @@ extern "C" int openmc_cell_get_num_instances(
     set_errmsg("Index in cells array is out of bounds.");
     return OPENMC_E_OUT_OF_BOUNDS;
   }
-  *num_instances = model::cells[index]->n_instances_;
+  *num_instances = model::cells[index]->n_instances();
   return 0;
 }
 

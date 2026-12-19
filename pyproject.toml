@@ -1,2 +1,80 @@
 [build-system]
-requires = ["setuptools", "wheel", "numpy", "cython"]
+requires = ["setuptools>=80", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openmc"
+authors = [
+    {name = "The OpenMC Development Team", email = "openmc@anl.gov"},
+]
+description = "OpenMC"
+dynamic = ["version"]
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: English",
+    "Topic :: Scientific/Engineering",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "numpy",
+    "h5py",
+    "scipy",
+    "ipython",
+    "matplotlib",
+    "pandas",
+    "lxml",
+    "uncertainties",
+    "endf",
+]
+
+[project.optional-dependencies]
+desc = ["desc-opt>=0.17.3"]
+depletion-mpi = ["mpi4py"]
+docs = [
+    "breathe",
+    "sphinx",
+    "sphinxcontrib-katex",
+    "sphinx-numfig",
+    "jupyter",
+    "sphinxcontrib-svg2pdfconverter",
+    "sphinx-rtd-theme"
+]
+test = [
+    "packaging",
+    "pytest",
+    "pytest-cov>=4.0",
+    "pytest-rerunfailures",
+    "colorama",
+    "openpyxl",
+]
+ci = ["coverage>=7.4", "gcovr>=7.2"]
+vtk = ["vtk"]
+
+[project.urls]
+Homepage = "https://openmc.org"
+Documentation = "https://docs.openmc.org"
+Repository = "https://github.com/openmc-dev/openmc"
+Issues = "https://github.com/openmc-dev/openmc/issues"
+
+[tool.setuptools.packages.find]
+include = ['openmc*']
+exclude = ['tests*']
+
+[tool.setuptools.package-data]
+"openmc.data.dose" = ["**/*.txt", "*.h5"]
+"openmc.data" = [
+  "*.txt", "*.DAT", "*.json", "*.h5", "material_libraries/*.json"
+]
+"openmc.lib" = ["libopenmc.dylib", "libopenmc.so"]
+
+[tool.setuptools_scm]

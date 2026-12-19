@@ -7,9 +7,11 @@ will be left unimplemented and testing will be done via regression.
 """
 
 import copy
+from functools import partial
 from random import uniform
 from unittest.mock import MagicMock
 
+import h5py
 import numpy as np
 from uncertainties import ufloat
 import pytest
@@ -18,7 +20,8 @@ from openmc.mpi import comm
 from openmc.deplete import (
     ReactionRates, StepResult, Results, OperatorResult, PredictorIntegrator,
     CECMIntegrator, CF4Integrator, CELIIntegrator, EPCRK4Integrator,
-    LEQIIntegrator, SICELIIntegrator, SILEQIIntegrator, cram)
+    LEQIIntegrator, SICELIIntegrator, SILEQIIntegrator, pool)
+from openmc.lib import cram_solve
 
 from tests import dummy_operator
 
@@ -37,8 +40,6 @@ INTEGRATORS = [
 
 def test_results_save(run_in_tmpdir):
     """Test data save module"""
-
-    stages = 3
 
     rng = np.random.RandomState(comm.rank)
 
@@ -60,34 +61,26 @@ def test_results_save(run_in_tmpdir):
     burn_list = full_burn_list[2*comm.rank: 2*comm.rank + 2]
     nuc_list = ["na", "nb"]
 
+    name_list = {mat: "" for mat in full_burn_list}
     op.get_results_info.return_value = (
-        vol_dict, nuc_list, burn_list, full_burn_list)
+        vol_dict, nuc_list, burn_list, full_burn_list, name_list)
 
-    # Construct x
-    x1 = []
-    x2 = []
+    # Construct end-of-step concentrations
+    x1 = [rng.random(2), rng.random(2)]
+    x2 = [rng.random(2), rng.random(2)]
 
-    for i in range(stages):
-        x1.append([rng.random(2), rng.random(2)])
-        x2.append([rng.random(2), rng.random(2)])
-
-    # Construct r
+    # Construct reaction rates
     r1 = ReactionRates(burn_list, ["na", "nb"], ["ra", "rb"])
     r1[:] = rng.random((2, 2, 2))
+    rate1 = copy.deepcopy(r1)
 
-    rate1 = []
-    rate2 = []
+    r2 = ReactionRates(burn_list, ["na", "nb"], ["ra", "rb"])
+    r2[:] = rng.random((2, 2, 2))
+    rate2 = copy.deepcopy(r2)
 
-    for i in range(stages):
-        rate1.append(copy.deepcopy(r1))
-        r1[:] = rng.random((2, 2, 2))
-        rate2.append(copy.deepcopy(r1))
-        r1[:] = rng.random((2, 2, 2))
-
-    # Create global terms
-    # Col 0: eig, Col 1: uncertainty
-    eigvl1 = rng.random((stages, 2))
-    eigvl2 = rng.random((stages, 2))
+    # Create global terms (eigenvalue and uncertainty)
+    eigvl1 = rng.random(2)
+    eigvl2 = rng.random(2)
 
     eigvl1 = comm.bcast(eigvl1, root=0)
     eigvl2 = comm.bcast(eigvl2, root=0)
@@ -95,35 +88,67 @@ def test_results_save(run_in_tmpdir):
     t1 = [0.0, 1.0]
     t2 = [1.0, 2.0]
 
-    op_result1 = [OperatorResult(ufloat(*k), rates)
-                  for k, rates in zip(eigvl1, rate1)]
-    op_result2 = [OperatorResult(ufloat(*k), rates)
-                  for k, rates in zip(eigvl2, rate2)]
+    op_result1 = OperatorResult(ufloat(*eigvl1), rate1)
+    op_result2 = OperatorResult(ufloat(*eigvl2), rate2)
 
     # saves within a subdirectory
-    StepResult.save(op, x1, op_result1, t1, 0, 0, path='out/put/depletion.h5')
+    StepResult.save(
+        op,
+        x1,
+        op_result1,
+        t1,
+        0,
+        0,
+        write_rates=True,
+        path='out/put/depletion.h5'
+    )
     res = Results('out/put/depletion.h5')
 
     # saves with default filename
-    StepResult.save(op, x1, op_result1, t1, 0, 0)
-    StepResult.save(op, x2, op_result2, t2, 0, 1)
+    StepResult.save(op, x1, op_result1, t1, 0, 0, write_rates=True)
+    StepResult.save(op, x2, op_result2, t2, 0, 1, write_rates=True)
 
     # Load the files
     res = Results("depletion_results.h5")
 
-    for i in range(stages):
-        for mat_i, mat in enumerate(burn_list):
-            for nuc_i, nuc in enumerate(nuc_list):
-                assert res[0][i, mat, nuc] == x1[i][mat_i][nuc_i]
-                assert res[1][i, mat, nuc] == x2[i][mat_i][nuc_i]
-        np.testing.assert_array_equal(res[0].rates[i], rate1[i])
-        np.testing.assert_array_equal(res[1].rates[i], rate2[i])
+    for mat_i, mat in enumerate(burn_list):
+        for nuc_i, nuc in enumerate(nuc_list):
+            assert res[0][mat, nuc] == x1[mat_i][nuc_i]
+            assert res[1][mat, nuc] == x2[mat_i][nuc_i]
+    np.testing.assert_array_equal(res[0].rates, rate1)
+    np.testing.assert_array_equal(res[1].rates, rate2)
 
     np.testing.assert_array_equal(res[0].k, eigvl1)
     np.testing.assert_array_equal(res[0].time, t1)
 
     np.testing.assert_array_equal(res[1].k, eigvl2)
     np.testing.assert_array_equal(res[1].time, t2)
+
+
+def test_results_save_without_rates(run_in_tmpdir):
+    """StepResult.save skips reaction-rate datasets by default"""
+
+    op = MagicMock()
+    op.prev_res = None
+    vol_dict = {"0": 1.0}
+    nuc_list = ["na"]
+    burn_list = ["0"]
+    name_list = {mat: "" for mat in burn_list}
+    op.get_results_info.return_value = (vol_dict, nuc_list, burn_list, burn_list, name_list)
+
+    x = [np.array([1.0])]
+    rates = ReactionRates(burn_list, nuc_list, ["ra"])
+    rates[:] = np.array([[[2.0]]])
+    op_result = OperatorResult(ufloat(1.0, 0.1), rates)
+
+    StepResult.save(op, x, op_result, [0.0, 1.0], 0.0, 0)
+
+    with h5py.File('depletion_results.h5', 'r') as handle:
+        assert 'reaction rates' not in handle
+        assert 'reactions' not in handle
+
+    res = Results('depletion_results.h5')
+    assert res[0].rates.size == 0
 
 
 def test_bad_integrator_inputs():
@@ -160,15 +185,39 @@ def test_bad_integrator_inputs():
     with pytest.raises(TypeError, match=".*callable.*NoneType"):
         PredictorIntegrator(op, timesteps, power=1, solver=None)
 
-    with pytest.raises(ValueError, match=".*arguments"):
+    with pytest.raises(ValueError, match="four arguments"):
         PredictorIntegrator(op, timesteps, power=1, solver=mock_bad_solver_nargs)
 
+    with pytest.raises(ValueError, match="default to 1"):
+        PredictorIntegrator(op, timesteps, power=1,
+                            solver=mock_bad_solver_fourth_required)
 
-def mock_good_solver(A, n, t):
-    pass
+    with pytest.raises(ValueError, match="substeps"):
+        PredictorIntegrator(op, timesteps, power=1, substeps=0)
+
+    with pytest.raises(ValueError, match="substeps"):
+        PredictorIntegrator(op, timesteps, power=1, substeps=-1)
+
+
+def mock_good_solver(A, n, t, substeps=1):
+    return n.copy()
+
+
+def mock_good_solver_substeps(A, n, t, substeps=1):
+    return n + substeps
+
+
+def mock_unsupported_substeps_solver(A, n, t, substeps=1):
+    if substeps > 1:
+        raise NotImplementedError("substeps > 1 not supported")
+    return n.copy()
 
 
 def mock_bad_solver_nargs(A, n):
+    pass
+
+
+def mock_bad_solver_fourth_required(A, n, t, substeps):
     pass
 
 
@@ -197,18 +246,94 @@ def test_integrator(run_in_tmpdir, scheme):
     assert dep_time.shape == (2, )
     assert all(dep_time > 0)
 
-    integrator = bundle.solver(operator, [0.75], 1, solver=cram.CRAM48)
-    assert integrator.solver is cram.CRAM48
+    integrator = bundle.solver(operator, [0.75], 1, solver="cram48")
+    assert integrator.solver is cram_solve
 
-    integrator = bundle.solver(operator, [0.75], 1, solver="cram16")
-    assert integrator.solver is cram.CRAM16
+    integrator = bundle.solver(operator, [0.75], 1, solver=cram_solve, substeps=2)
+    assert integrator.solver is cram_solve
+    assert integrator.substeps == 2
 
     integrator.solver = mock_good_solver
     assert integrator.solver is mock_good_solver
 
-    lfunc = lambda A, n, t: mock_good_solver(A, n, t)
+    lfunc = lambda A, n, t, substeps=1: mock_good_solver(A, n, t, substeps)
     integrator.solver = lfunc
     assert integrator.solver is lfunc
+
+    integrator.solver = mock_good_solver_substeps
+    assert integrator.solver is mock_good_solver_substeps
+
+
+@pytest.mark.parametrize("solver", ["cram16", partial(cram_solve, order=16)])
+def test_cram16_substeps(solver):
+    operator = dummy_operator.DummyOperator()
+    n = operator.initial_condition()
+    rates = operator(n, 1.0).rates
+    integrator = PredictorIntegrator(operator, [0.75], power=1.0,
+                                     solver=solver, substeps=3)
+    _, result = integrator._timed_deplete(n, rates, 0.75)
+    A = operator.chain.form_matrix(rates[0])
+    expected = cram_solve(A, n[0], 0.75, substeps=3, order=16)
+    np.testing.assert_array_equal(result[0], expected)
+
+
+def test_solver_rejects_required_keyword_only_parameter():
+    def solver(A, n, t, substeps=1, *, required):
+        return n
+
+    with pytest.raises(ValueError, match="four arguments"):
+        PredictorIntegrator(dummy_operator.DummyOperator(), [1], power=1,
+                            solver=solver)
+
+
+def test_custom_solver_with_default_substeps(monkeypatch):
+    operator = dummy_operator.DummyOperator()
+    n = operator.initial_condition()
+    rates = operator(n, 1.0).rates
+    integrator = PredictorIntegrator(
+        operator, [0.75], power=1.0, solver=mock_good_solver)
+    monkeypatch.setattr(pool, "USE_MULTIPROCESSING", False)
+
+    _, result = integrator._timed_deplete(n, rates, 0.75)
+
+    np.testing.assert_array_equal(result[0], n[0])
+
+
+def test_substep_aware_custom_solver_receives_substeps(monkeypatch):
+    operator = dummy_operator.DummyOperator()
+    n = operator.initial_condition()
+    rates = operator(n, 1.0).rates
+    integrator = PredictorIntegrator(
+        operator, [0.75], power=1.0, solver=mock_good_solver_substeps,
+        substeps=3)
+    monkeypatch.setattr(pool, "USE_MULTIPROCESSING", False)
+
+    _, result = integrator._timed_deplete(n, rates, 0.75)
+
+    np.testing.assert_array_equal(result[0], n[0] + 3)
+
+
+def test_custom_solver_propagates_substeps_error(monkeypatch):
+    operator = dummy_operator.DummyOperator()
+    n = operator.initial_condition()
+    rates = operator(n, 1.0).rates
+    integrator = PredictorIntegrator(
+        operator, [0.75], power=1.0,
+        solver=mock_unsupported_substeps_solver, substeps=2)
+    monkeypatch.setattr(pool, "USE_MULTIPROCESSING", False)
+
+    with pytest.raises(NotImplementedError, match="not supported"):
+        integrator._timed_deplete(n, rates, 0.75)
+
+
+def test_custom_solver_requires_four_args():
+    op = MagicMock()
+    op.prev_res = None
+    op.chain = None
+    op.heavy_metal = 1.0
+
+    with pytest.raises(ValueError, match="four arguments"):
+        PredictorIntegrator(op, [1], power=1, solver=mock_bad_solver_nargs)
 
 
 @pytest.mark.parametrize("integrator", INTEGRATORS)

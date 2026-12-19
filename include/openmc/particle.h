@@ -20,6 +20,12 @@ namespace openmc {
 // Forward declare the Surface class for use in Particle::cross_vacuum_bc, etc.
 class Surface;
 
+enum class TransportEvent {
+  NONE, //!< No collision or surface crossing handler needed.
+  COLLISION,
+  SURFACE_CROSSING
+};
+
 /*
  * The Particle class encompasses data and methods for transporting particles
  * through their lifecycle. Its base class defines particle data layout in
@@ -39,9 +45,9 @@ public:
 
   double speed() const;
 
-  //! moves the particle by the distance length to its next location
-  //! \param length the distance the particle is moved
-  void move_distance(double length);
+  double speed(double E) const;
+
+  double mass() const;
 
   //! create a secondary particle
   //
@@ -51,7 +57,14 @@ public:
   //! \param u Direction of the secondary particle
   //! \param E Energy of the secondary particle in [eV]
   //! \param type Particle type
-  void create_secondary(double wgt, Direction u, double E, ParticleType type);
+  //! \return Whether a secondary particle was created
+  bool create_secondary(double wgt, Direction u, double E, ParticleType type);
+
+  //! split a particle
+  //
+  //! creates a new particle with weight wgt
+  //! \param wgt Weight of the new particle
+  void split(double wgt);
 
   //! initialize from a source site
   //
@@ -63,11 +76,15 @@ public:
 
   // Coarse-grained particle events
   void event_calculate_xs();
-  void event_advance();
+  TransportEvent event_advance();
   void event_cross_surface();
   void event_collide();
-  void event_revive_from_secondary();
+  void event_revive_from_secondary(const SourceSite& site);
+  void event_check_limit_and_revive();
   void event_death();
+
+  //! Apply the current cell/field temperature
+  void update_temperature();
 
   //! pulse-height recording
   void pht_collision_energy();
@@ -122,10 +139,6 @@ public:
 //============================================================================
 //! Functions
 //============================================================================
-
-std::string particle_type_to_str(ParticleType type);
-
-ParticleType str_to_particle_type(std::string str);
 
 void add_surf_source_to_bank(Particle& p, const Surface& surf);
 

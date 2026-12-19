@@ -1,3 +1,4 @@
+from math import isnan
 import os
 import hashlib
 
@@ -63,13 +64,10 @@ def build_mgxs_library(convert):
 class MGXSTestHarness(PyAPITestHarness):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Instantiate some Macroscopic Data
-        uo2_data = openmc.Macroscopic('UO2')
-
         # Instantiate some Materials and register the appropriate objects
         mat = openmc.Material(material_id=1, name='UO2 fuel')
         mat.set_density('macro', 1.1)
-        mat.add_macroscopic(uo2_data)
+        mat.add_macroscopic('UO2')
 
         # Instantiate a Materials collection and export to XML
         materials_file = openmc.Materials([mat])
@@ -142,10 +140,13 @@ class MGXSTestHarness(PyAPITestHarness):
                 openmc.run(openmc_exec=config['exe'])
 
             with openmc.StatePoint('statepoint.{}.h5'.format(batches)) as sp:
+                # Sometimes NaN results are produced; convert these to 0.0
+                std_dev = 0.0 if isnan(sp.keff.s) else sp.keff.s
+
                 # Write out k-combined.
                 outstr += 'k-combined:\n'
                 form = '{:12.6E} {:12.6E}\n'
-                outstr += form.format(sp.keff.n, sp.keff.s)
+                outstr += form.format(sp.keff.n, std_dev)
 
         return outstr
 

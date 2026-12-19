@@ -1,13 +1,17 @@
+from __future__ import annotations
+
 import numbers
 import bisect
 import math
-import typing  # required to prevent typing.Union namespace overwriting Union
-from typing import Iterable, Optional, Tuple, List
+from collections.abc import Iterable
+from typing import Literal
 from warnings import warn
 
 import h5py
 import numpy as np
 
+import openmc
+from .chain import Chain, _get_chain
 from .stepresult import StepResult, VERSION_RESULTS
 import openmc.checkvalue as cv
 from openmc.data import atomic_mass, AVOGADRO
@@ -17,6 +21,11 @@ from openmc.exceptions import DataError
 from openmc.checkvalue import PathLike
 
 __all__ = ["Results", "ResultsList"]
+
+_SECONDS_PER_MINUTE = 60
+_SECONDS_PER_HOUR = 60*60
+_SECONDS_PER_DAY = 24*60*60
+_SECONDS_PER_JULIAN_YEAR = 365.25*24*60*60  # 365.25 due to the leap year
 
 
 def _get_time_as(seconds: float, units: str) -> float:
@@ -32,13 +41,13 @@ def _get_time_as(seconds: float, units: str) -> float:
 
     """
     if units == "a":
-        return seconds / (60 * 60 * 24 * 365.25)  # 365.25 due to the leap year
+        return seconds / _SECONDS_PER_JULIAN_YEAR
     if units == "d":
-        return seconds / (60 * 60 * 24)
+        return seconds / _SECONDS_PER_DAY
     elif units == "h":
-        return seconds / (60 * 60)
+        return seconds / _SECONDS_PER_HOUR
     elif units == "min":
-        return seconds / 60
+        return seconds / _SECONDS_PER_MINUTE
     else:
         return seconds
 
@@ -72,7 +81,6 @@ class Results(list):
                     data.append(StepResult.from_hdf5(fh, i))
         super().__init__(data)
 
-
     @classmethod
     def from_hdf5(cls, filename: PathLike):
         """Load in depletion results from a previous file
@@ -97,11 +105,12 @@ class Results(list):
 
     def get_activity(
         self,
-        mat: typing.Union[Material, str],
+        mat: Material | str,
         units: str = "Bq/cm3",
         by_nuclide: bool = False,
-        volume: Optional[float] = None
-    ) -> Tuple[np.ndarray, typing.Union[np.ndarray, List[dict]]]:
+        volume: float | None = None,
+        chain_file: Literal[False] | None | PathLike | Chain = None
+    ) -> tuple[np.ndarray, np.ndarray | list[dict]]:
         """Get activity of material over time.
 
         .. versionadded:: 0.14.0
@@ -110,24 +119,33 @@ class Results(list):
         ----------
         mat : openmc.Material, str
             Material object or material id to evaluate
-        units : {'Bq', 'Bq/g', 'Bq/cm3'}
+        units : {'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3', 'Bq/m3'}
             Specifies the type of activity to return, options include total
-            activity [Bq], specific [Bq/g] or volumetric activity [Bq/cm3].
+            activity [Bq], specific [Bq/g, Bq/kg] or volumetric activity
+            [Bq/cm3].
         by_nuclide : bool
             Specifies if the activity should be returned for the material as a
             whole or per nuclide. Default is False.
         volume : float, optional
             Volume of the material. If not passed, defaults to using the
             :attr:`Material.volume` attribute.
+        chain_file : False, None, PathLike, or openmc.deplete.Chain, optional
+            Source of half-life values. If ``False``, only ENDF/B-VIII.0 data is
+            used. If ``None``, the chain specified by
+            ``openmc.config['chain_file']`` is used when available. If a path or
+            :class:`openmc.deplete.Chain` is given, that chain is used. For
+            ``None`` or an explicit chain, nuclides absent from the chain fall
+            back to ENDF/B-VIII.0 data.
+
+            .. versionadded:: 0.16.0
 
         Returns
         -------
         times : numpy.ndarray
             Array of times in [s]
         activities : numpy.ndarray or List[dict]
-            Array of total activities if by_nuclide = False (default)
-            or list of dictionaries of activities by nuclide if
-            by_nuclide = True.
+            Array of total activities if by_nuclide = False (default) or list of
+            dictionaries of activities by nuclide if by_nuclide = True.
 
         """
         if isinstance(mat, Material):
@@ -136,6 +154,13 @@ class Results(list):
             mat_id = mat
         else:
             raise TypeError('mat should be of type openmc.Material or str')
+
+        if chain_file is not False:
+            if chain_file is None:
+                if openmc.config.get('chain_file') is not None:
+                    chain_file = _get_chain(None)
+            else:
+                chain_file = _get_chain(chain_file)
 
         times = np.empty_like(self, dtype=float)
         if by_nuclide:
@@ -146,17 +171,18 @@ class Results(list):
         # Evaluate activity for each depletion time
         for i, result in enumerate(self):
             times[i] = result.time[0]
-            activities[i] = result.get_material(mat_id).get_activity(units, by_nuclide, volume)
+            activities[i] = result.get_material(mat_id).get_activity(
+                units, by_nuclide, volume, chain_file=chain_file)
 
         return times, activities
 
     def get_atoms(
         self,
-        mat: typing.Union[Material, str],
+        mat: Material | str,
         nuc: str,
         nuc_units: str = "atoms",
         time_units: str = "s"
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Get number of nuclides over time from a single material
 
         Parameters
@@ -200,7 +226,7 @@ class Results(list):
         # Evaluate value in each region
         for i, result in enumerate(self):
             times[i] = result.time[0]
-            concentrations[i] = result[0, mat_id, nuc]
+            concentrations[i] = result[mat_id, nuc]
 
         # Unit conversions
         times = _get_time_as(times, time_units)
@@ -215,11 +241,11 @@ class Results(list):
 
     def get_decay_heat(
             self,
-            mat: typing.Union[Material, str],
+            mat: Material | str,
             units: str = "W",
             by_nuclide: bool = False,
-            volume: Optional[float] = None
-    ) -> Tuple[np.ndarray, typing.Union[np.ndarray, List[dict]]]:
+            volume: float | None = None
+    ) -> tuple[np.ndarray, np.ndarray | list[dict]]:
         """Get decay heat of material over time.
 
         .. versionadded:: 0.14.0
@@ -228,9 +254,9 @@ class Results(list):
         ----------
         mat : openmc.Material, str
             Material object or material id to evaluate.
-        units : {'W', 'W/g', 'W/cm3'}
+        units : {'W', 'W/g', 'W/kg', 'W/cm3', 'W/m3'}
             Specifies the units of decay heat to return. Options include total
-            heat [W], specific [W/g] or volumetric heat [W/cm3].
+            heat [W], specific [W/g, W/kg] or volumetric heat [W/cm3].
         by_nuclide : bool
             Specifies if the decay heat should be returned for the material as a
             whole or per nuclide. Default is False.
@@ -242,7 +268,7 @@ class Results(list):
         -------
         times : numpy.ndarray
             Array of times in [s]
-        decay_heat : numpy.ndarray or List[dict]
+        decay_heat : numpy.ndarray or list[dict]
             Array of total decay heat values if by_nuclide = False (default)
             or list of dictionaries of decay heat values by nuclide if
             by_nuclide = True.
@@ -270,11 +296,11 @@ class Results(list):
         return times, decay_heat
 
     def get_mass(self,
-        mat: typing.Union[Material, str],
+        mat: Material | str,
         nuc: str,
         mass_units: str = "g",
         time_units: str = "s"
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Get mass of nuclides over time from a single material
 
         .. versionadded:: 0.14.0
@@ -324,10 +350,10 @@ class Results(list):
 
     def get_reaction_rate(
         self,
-        mat: typing.Union[Material, str],
+        mat: Material | str,
         nuc: str,
         rx: str
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Get reaction rate in a single material/nuclide over time
 
         Parameters
@@ -346,7 +372,21 @@ class Results(list):
         rates : numpy.ndarray
             Array of reaction rates
 
+        Raises
+        ------
+        ValueError
+            If reaction rate data is unavailable in the results.
+
         """
+        # Check if reaction rate data is not available
+        if self and self[0].rates.size == 0:
+            raise ValueError(
+                'Reaction rate data is not available in these depletion '
+                'results. Rerun the depletion simulation with '
+                'integrator.integrate(write_rates=True) to save reaction '
+                'rates.'
+            )
+
         times = np.empty_like(self, dtype=float)
         rates = np.empty_like(self, dtype=float)
 
@@ -360,11 +400,11 @@ class Results(list):
         # Evaluate value in each region
         for i, result in enumerate(self):
             times[i] = result.time[0]
-            rates[i] = result.rates[0].get(mat_id, nuc, rx) * result[0, mat, nuc]
+            rates[i] = result.rates.get(mat_id, nuc, rx) * result[mat, nuc]
 
         return times, rates
 
-    def get_keff(self, time_units: str = 's') -> Tuple[np.ndarray, np.ndarray]:
+    def get_keff(self, time_units: str = 's') -> tuple[np.ndarray, np.ndarray]:
         """Evaluates the eigenvalue from a results list.
 
         .. versionadded:: 0.13.1
@@ -394,13 +434,13 @@ class Results(list):
         # Get time/eigenvalue at each point
         for i, result in enumerate(self):
             times[i] = result.time[0]
-            eigenvalues[i] = result.k[0]
+            eigenvalues[i] = result.k
 
         # Convert time units if necessary
         times = _get_time_as(times, time_units)
         return times, eigenvalues
 
-    def get_eigenvalue(self, time_units: str = 's') -> Tuple[np.ndarray, np.ndarray]:
+    def get_eigenvalue(self, time_units: str = 's') -> tuple[np.ndarray, np.ndarray]:
         warn("The get_eigenvalue(...) function has been renamed get_keff and "
              "will be removed in a future version of OpenMC.", FutureWarning)
         return self.get_keff(time_units)
@@ -460,6 +500,26 @@ class Results(list):
         )
 
         return _get_time_as(times, time_units)
+
+    def get_source_rates(self) -> np.ndarray:
+        """
+        .. versionadded:: 0.15.1
+
+        Returns
+        -------
+        numpy.ndarray
+            1-D vector of source rates at each point in the depletion simulation
+            with the units originally defined by the user.
+
+        """
+        # Results duplicate the final source rate at the final simulation time
+        source_rates = np.fromiter(
+            (r.source_rate for r in self),
+            dtype=self[0].source_rate.dtype,
+            count=len(self)-1,
+        )
+
+        return source_rates
 
     def get_step_where(
         self, time, time_units: str = "d", atol: float = 1e-6, rtol: float = 1e-3
@@ -526,36 +586,49 @@ class Results(list):
     def export_to_materials(
         self,
         burnup_index: int,
-        nuc_with_data: Optional[Iterable[str]] = None,
+        nuc_with_data: Iterable[str] | None = None,
         path: PathLike = 'materials.xml'
     ) -> Materials:
-        """Return openmc.Materials object based on results at a given step
+        """Return materials with compositions updated from a depletion step.
 
         .. versionadded:: 0.12.1
 
         Parameters
         ----------
-        burn_index : int
-            Index of burnup step to evaluate. See also: get_step_where for
-            obtaining burnup step indices from other data such as the time.
+        burnup_index : int
+            Index of the depletion step. Use :meth:`get_step_where` to find
+            the index for a given time.
         nuc_with_data : Iterable of str, optional
-            Nuclides to include in resulting materials.
-            This can be specified if not all nuclides appearing in
-            depletion results have associated neutron cross sections, and
-            as such cannot be used in subsequent transport calculations.
-            If not provided, nuclides from the cross_sections element of
-            materials.xml will be used. If that element is not present,
-            nuclides from openmc.config['cross_sections'] will be used.
+            Nuclide names eligible for updates from the depletion results.
+            By default, the method uses nuclides listed in neutron entries in
+            the :ref:`cross section listing <io_cross_sections>` at
+            ``openmc.config['cross_sections']``, which is initialized from
+            :envvar:`OPENMC_CROSS_SECTIONS`. A listing path specified by the
+            input materials takes precedence.
         path : PathLike
-            Path to materials XML file to read. Defaults to 'materials.xml'.
+            Path to the XML file containing the original materials. Defaults
+            to ``'materials.xml'``.
 
             .. versionadded:: 0.13.3
 
         Returns
         -------
-        mat_file : Materials
-            A modified Materials instance containing depleted material data
-            and original isotopic compositions of non-depletable materials
+        openmc.Materials
+            Materials from ``path`` with updated compositions for material IDs
+            found in the depletion results.
+
+        Notes
+        -----
+        The method adds or updates eligible nuclides that have a positive atom
+        count at the selected step. By default, decay-only nuclides that lack
+        neutron cross sections are excluded from these updates. Any nuclide
+        already present in an input material keeps its original atom density
+        if the method does not update it.
+
+        To obtain all nuclides with positive atom counts for a material,
+        including decay-only nuclides, use
+        :meth:`~openmc.deplete.StepResult.get_material` on
+        ``results[burnup_index]``.
         """
         result = self[burnup_index]
 
@@ -607,7 +680,7 @@ class Results(list):
                 for nuc in result.index_nuc:
                     if nuc not in available_cross_sections:
                         continue
-                    atoms = result[0, mat_id, nuc]
+                    atoms = result[mat_id, nuc]
                     if atoms > 0.0:
                         atoms_per_barn_cm = 1e-24 * atoms / mat.volume
                         mat.remove_nuclide(nuc) # Replace if it's there

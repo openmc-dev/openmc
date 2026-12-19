@@ -32,6 +32,7 @@ def geometry():
         {"max_particles": 200, "surface_ids": [2], "cell": 1},
         {"max_particles": 200, "surface_ids": [2], "cellto": 1},
         {"max_particles": 200, "surface_ids": [2], "cellfrom": 1},
+        {"max_particles": 200, "surface_ids": [2], "max_source_files": 1},
     ],
 )
 def test_xml_serialization(parameter, run_in_tmpdir):
@@ -43,6 +44,58 @@ def test_xml_serialization(parameter, run_in_tmpdir):
     read_settings = openmc.Settings.from_xml()
     assert read_settings.surf_source_write == parameter
 
+
+@pytest.fixture(scope="module")
+def model():
+    """Simple hydrogen sphere geometry"""
+    openmc.reset_auto_ids()
+    model = openmc.Model()
+
+    # Material
+    h1 = openmc.Material(name="H1")
+    h1.add_nuclide("H1", 1.0)
+    h1.set_density('g/cm3', 1e-7)
+
+    # Geometry
+    radius = 1.0
+    sphere = openmc.Sphere(r=radius, boundary_type="vacuum")
+    cell = openmc.Cell(region=-sphere, fill=h1)
+    model.geometry = openmc.Geometry([cell])
+
+    # Settings
+    model.settings = openmc.Settings()
+    model.settings.run_mode = "fixed source"
+    model.settings.particles = 100
+    model.settings.batches = 3
+    model.settings.seed = 1
+
+    distribution = openmc.stats.Point()
+    model.settings.source = openmc.IndependentSource(space=distribution)
+    return model
+
+
+@pytest.mark.parametrize(
+    "max_particles, max_source_files",
+    [
+        (100, 2),
+        (100, 3),
+        (100, 1),
+    ],
+)
+def test_number_surface_source_file_created(max_particles, max_source_files,
+                                            run_in_tmpdir, model):
+    """Check the number of surface source files written."""
+    model.settings.surf_source_write = {
+        "max_particles": max_particles,
+        "max_source_files": max_source_files
+    }
+    model.run()
+    should_be_numbered = max_source_files > 1
+    for i in range(1, max_source_files + 1):
+        if should_be_numbered:
+            assert Path(f"surface_source.{i}.h5").exists()
+    if not should_be_numbered:
+        assert Path("surface_source.h5").exists()
 
 ERROR_MSG_1 = (
     "A maximum number of particles needs to be specified "
@@ -140,6 +193,40 @@ def test_particle_direction(parameter, run_in_tmpdir, model):
                 assert False
 
 
+def test_surface_source_id(run_in_tmpdir):
+    """Test handling of surface IDs for source particles."""
+
+    # Surface 20 is the surface matching the source in this model. Surface 11 is
+    # absent and surface 10 is reused for an unrelated boundary that does not
+    # contain the source position.
+    sources = []
+    for direction in ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0)):
+        for source_surface_id in (20, 11, 10):
+            filename = f"surface_source_{len(sources)}.h5"
+            site = openmc.SourceParticle(
+                r=(0.0, 0.0, 0.0), u=direction, surf_id=source_surface_id
+            )
+            openmc.write_source_file([site], filename)
+            sources.append(openmc.FileSource(filename))
+
+    left = openmc.XPlane(-1.0, surface_id=1, boundary_type="vacuum")
+    middle = openmc.XPlane(0.0, surface_id=20)
+    right = openmc.XPlane(1.0, surface_id=30, boundary_type="vacuum")
+    bottom = openmc.YPlane(-1.0, surface_id=40, boundary_type="vacuum")
+    top = openmc.YPlane(1.0, surface_id=10, boundary_type="vacuum")
+    cells = [
+        openmc.Cell(region=+left & -middle & +bottom & -top),
+        openmc.Cell(region=+middle & -right & +bottom & -top),
+    ]
+
+    model = openmc.Model(geometry=openmc.Geometry(cells))
+    model.settings.run_mode = "fixed source"
+    model.settings.particles = 1000
+    model.settings.batches = 1
+    model.settings.source = sources
+    model.run()
+
+
 @pytest.fixture
 def model_dagmc(request):
     """Model based on the mesh file 'dagmc.h5m' available from
@@ -191,7 +278,7 @@ def model_dagmc(request):
 
 
 @pytest.mark.skipif(
-    not openmc.lib._dagmc_enabled(), reason="DAGMC CAD geometry is not enabled."
+    not openmc.lib.feature_enabled('dagmc'), reason="DAGMC CAD geometry is not enabled."
 )
 @pytest.mark.parametrize(
     "parameter",

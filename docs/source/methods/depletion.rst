@@ -114,7 +114,7 @@ The predictor method only requires one evaluation and its error converges as
 twice as expensive as the predictor method, but achieves an error of
 :math:`\mathcal{O}(h^2)`. An exhaustive description of time integration methods
 and their merits can be found in the `thesis of Colin Josey
-<http://dspace.mit.edu/handle/1721.1/7582>`_.
+<https://dspace.mit.edu/handle/1721.1/7582>`_.
 
 OpenMC does not rely on a single time integration method but rather has several
 classes that implement different algorithms. For example, the
@@ -160,9 +160,12 @@ original description of the algorithm presented by `Pusa
 
 3. :math:`\mathbf{n} \gets \alpha_0 \mathbf{n}`
 
-The :math:`k`\ th order approximation for CRAM requires solving :math:`k/2`
-sparse linear systems. OpenMC relies on functionality from
-:mod:`scipy.sparse.linalg` for solving the linear systems.
+For an order-:math:`k` approximation, :func:`openmc.lib.cram_solve` solves
+:math:`k/2` sparse linear systems in C++. The systems differ only in their
+diagonal shifts, so the solver computes the sparsity patterns of the LU
+factors once and uses them for every pole. When a time interval is split
+into equal substeps, the solver also reuses the numerical factors for each
+pole across substeps.
 
 -------------------
 Data Considerations
@@ -339,3 +342,56 @@ where:
 
 Note that mass conservation is guaranteed by transferring the number
 of atoms directly.
+
+---------------------
+External Source Rates
+---------------------
+
+OpenMC allows the addition of external source rates to the depletion matrix.
+This is useful for modeling the feed or removal of fixed amounts of nuclides
+to or from a depletable material. Rates are specified as a mass flow (default
+units of [g/s]) and converted to [atom/s] source terms for the nuclides in the
+composition vector. A positive rate corresponds to feed and a negative rate to
+removal.
+
+Mathematically, this is represented as an external source term :math:`S_i` to
+the depletion equation:
+
+.. math::
+
+  \frac{dN_i}{dt} = \sum_j A_{ij} N_j + S_i
+
+The resulting linear system is non-homogeneous but can be recast in homogeneous
+form by augmenting the nuclide vector with a constant component equal to unity:
+
+.. math::
+
+  \frac{d}{dt}\begin{bmatrix}\mathbf{n}\\ 1\end{bmatrix} =
+  \begin{bmatrix}
+        \mathbf{A} & \mathbf{s}\\
+        \mathbf{0} & 0
+  \end{bmatrix}
+  \begin{bmatrix}
+        \mathbf{n}\\
+        1
+  \end{bmatrix}
+
+where :math:`\mathbf{s}` is the vector of external source rates in [atom/s]. The
+resulting system can be solved with the same integration algorithms that are
+used in the absence of the external source term.
+
+External source rates with transfer rates coupling materials
+------------------------------------------------------------
+
+In the presence of external source rates and coupled transfer rates between
+materials, the off-diagonal transfer blocks must match the dimensions of the
+corresponding diagonal blocks. Using the transfer example above, if an external
+source rate is applied to material 1 (the losing material), the coupling matrix
+:math:`\mathbf{T_{21}}` is extended with an additional column of zeroes so that
+its column count matches the augmented :math:`\mathbf{A_{11}}`. If the external
+source is applied to material 2 (the receiving material),
+:math:`\mathbf{T_{21}}` instead receives an additional row of zeroes so that its
+row count matches the augmented :math:`\mathbf{A_{22}}`.
+
+
+

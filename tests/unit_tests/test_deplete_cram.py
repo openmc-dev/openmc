@@ -1,37 +1,105 @@
-""" Tests for cram.py
+"""Tests for the CRAM depletion solver."""
 
-Compares a few Mathematica matrix exponentials to CRAM16/CRAM48.
-"""
-
-from pytest import approx
 import numpy as np
+import pytest
 import scipy.sparse as sp
-from openmc.deplete.cram import CRAM16, CRAM48
+from pytest import approx
+from scipy.linalg import expm
+
+from openmc.lib import cram_solve
 
 
-def test_CRAM16():
-    """Test 16-term CRAM."""
+@pytest.mark.parametrize("order", [16, 48])
+def test_cram_solve(order):
+    """Compare both orders with a Mathematica reference."""
+    A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
+    n0 = np.ones(2)
+    result = cram_solve(A, n0, 0.1, order=order)
+    np.testing.assert_array_equal(n0, [1., 1.])
+    assert result == approx([0.904837418035960, 0.576799023327476])
+
+
+def test_cram_defaults():
+    A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
+    n0 = np.ones(2)
+    expected = cram_solve(A, n0, 1.0, substeps=1, order=48)
+    np.testing.assert_array_equal(cram_solve(A, n0, 1.0), expected)
+
+
+@pytest.mark.parametrize("order", [16, 48])
+def test_substeps2_matches_two_half_steps(order):
+    """The fourth positional argument controls substeps for either order."""
+    A = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
+    n0 = np.ones(2)
+    half = cram_solve(A, n0, 0.5, order=order)
+    expected = cram_solve(A, half, 0.5, order=order)
+    assert cram_solve(A, n0, 1.0, 2, order=order) == approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize("substeps", [0, -1])
+def test_invalid_substeps(substeps):
+    """substeps must be a positive integer at call time."""
     x = np.array([1.0, 1.0])
-    mat = sp.csr_matrix([[-1.0, 0.0], [-2.0, -3.0]])
-    dt = 0.1
+    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
 
-    z = CRAM16(mat, x, dt)
-
-    # Solution from mathematica
-    z0 = np.array((0.904837418035960, 0.576799023327476))
-
-    assert z == approx(z0)
+    with pytest.raises(ValueError, match="substeps"):
+        cram_solve(mat, x, 0.1, substeps=substeps)
 
 
-def test_CRAM48():
-    """Test 48-term CRAM."""
+@pytest.mark.parametrize("order", [0, 1, 32, 64])
+def test_invalid_order(order):
+    """cram_solve must reject unsupported orders."""
+    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
     x = np.array([1.0, 1.0])
-    mat = sp.csr_matrix([[-1.0, 0.0], [-2.0, -3.0]])
-    dt = 0.1
 
-    z = CRAM48(mat, x, dt)
+    with pytest.raises(ValueError, match="order"):
+        cram_solve(mat, x, 0.1, order=order)
 
-    # Solution from mathematica
-    z0 = np.array((0.904837418035960, 0.576799023327476))
 
-    assert z == approx(z0)
+def test_substeps_self_convergence():
+    """Increasing substeps converges toward reference solution.
+
+    Uses CRAM16 where substep convergence is visible.
+    """
+    mat = sp.csc_array([[-1.0, 0.0], [-2.0, -3.0]])
+    x = np.array([1.0, 1.0])
+    dt = 50.0
+
+    n_ref = cram_solve(mat, x, dt, order=16, substeps=128)
+
+    prev_err = np.inf
+    for substeps in [1, 2, 4, 8, 16]:
+        n_sub = cram_solve(mat, x, dt, order=16, substeps=substeps)
+        err = np.linalg.norm(n_sub - n_ref) / np.linalg.norm(n_ref)
+        assert err < prev_err
+        prev_err = err
+
+
+def test_cram_dimensions():
+    with pytest.raises(ValueError, match="square"):
+        cram_solve(sp.csc_array((2, 1)), np.ones(2), 1.0)
+
+    with pytest.raises(ValueError, match="n0"):
+        cram_solve(sp.csc_array((2, 2)), np.ones(1), 1.0)
+
+
+def test_cram_input_layout():
+    # One parent decays into a stable daughter. Split the production rate
+    # between two unsorted entries and use a strided initial composition.
+    A = sp.csc_array(([0.5, -1., 0.5], [1, 0, 1], [0, 3, 3]), shape=(2, 2))
+    n0 = np.array([1., 2., 0.])[::2]
+    expected = [np.exp(-1.), 1. - np.exp(-1.)]
+    assert cram_solve(A, n0, 1.) == approx(expected)
+    np.testing.assert_array_equal(A.indices, [1, 0, 1])
+    np.testing.assert_array_equal(A.data, [0.5, -1., 0.5])
+    assert cram_solve(A.tocsr(), n0, 1.) == approx(expected)
+
+
+@pytest.mark.parametrize("order", [16, 48])
+@pytest.mark.parametrize("substeps", [1, 3])
+def test_cram_cyclic_chain(order, substeps):
+    # Eliminating the first state introduces a coupling from state 3 to 2.
+    A = np.array([[-1., 0., 3.], [1., -2., 0.], [0., 2., -3.]])
+    n0 = np.array([1., 0., 0.])
+    result = cram_solve(sp.csc_array(A), n0, 1., substeps, order=order)
+    np.testing.assert_allclose(result, expm(A) @ n0, rtol=1.e-12)

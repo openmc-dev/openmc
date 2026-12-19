@@ -8,56 +8,35 @@ Installation and Configuration
 
 .. _install_conda:
 
---------------------------------------------------
-Installing on Linux/Mac with Mamba and conda-forge
---------------------------------------------------
+----------------------------------
+Installing on Linux/Mac with Conda
+----------------------------------
 
-`Conda <https://conda.io/en/latest/>`_ is an open source package management
-systems and environments management system for installing multiple versions of
+`Conda`_ is an open source package management
+system and environments management system for installing multiple versions of
 software packages and their dependencies and switching easily between them.
-`Mamba <https://mamba.readthedocs.io/en/latest/>`_ is a cross-platform package
-manager and is compatible with `conda` packages.
-OpenMC can be installed in a `conda` environment with `mamba`.
-First, `conda` should be installed with one of the following installers:
-`Miniconda <https://docs.conda.io/en/latest/miniconda.html>`_,
-`Anaconda <https://www.anaconda.com/>`_, or `Miniforge <https://github.com/conda-forge/miniforge>`_.
-Once you have `conda` installed on your system, OpenMC can be installed via the
-`conda-forge` channel with `mamba`.
+OpenMC can be installed in a `conda` environment. First, `conda` should be
+`installed <https://www.anaconda.com/docs/getting-started/getting-started>`_
+with either Anaconda Distribution or Miniconda. Once you have `conda` installed
+on your system, OpenMC can be installed via the `conda-forge` channel.
 
 First, add the `conda-forge` channel with:
 
 .. code-block:: sh
 
     conda config --add channels conda-forge
+    conda config --set channel_priority strict
 
-Then create and activate a new conda enviroment called `openmc-env` in
-which to install OpenMC.
+Then create and activate a new conda enviroment called `openmc-env` (or whatever
+you wish) with OpenMC installed.
 
 .. code-block:: sh
 
-    conda create -n openmc-env
+    conda create --name openmc-env openmc
     conda activate openmc-env
 
-Then install `mamba`, which will be used to install OpenMC.
-
-.. code-block:: sh
-
-    conda install mamba
-
-To list the versions of OpenMC that are available on the `conda-forge` channel,
-in your terminal window or an Anaconda Prompt run:
-
-.. code-block:: sh
-
-    mamba search openmc
-
-OpenMC can then be installed with:
-
-.. code-block:: sh
-
-    mamba install openmc
-
-You are now in a conda environment called `openmc-env` that has OpenMC installed.
+You are now in a conda environment called `openmc-env` that has OpenMC
+installed.
 
 -------------------------------------------
 Installing on Linux/Mac/Windows with Docker
@@ -172,6 +151,75 @@ feature can be used to access the installed packages.
 .. _Spack: https://spack.readthedocs.io/en/latest/
 .. _setup guide: https://spack.readthedocs.io/en/latest/getting_started.html
 
+.. _install_aur:
+
+------------------------------------
+Installing on Arch Linux via the AUR
+------------------------------------
+
+On Arch Linux and Arch-based distributions, OpenMC can be installed from the
+`Arch User Repository (AUR) <https://aur.archlinux.org/>`_. An AUR package named
+``openmc-git`` is available, which builds OpenMC directly from the latest
+development sources.
+
+This package provides a full-featured OpenMC stack, including:
+
+* MPI and DAGMC-enabled OpenMC build
+* User-selected nuclear data libraries
+* The `CAD_to_OpenMC <https://github.com/united-neux/CAD_to_OpenMC>`_ meshing tool
+* All required dependencies for the above components
+
+To install the package, you will need an AUR helper such as `yay`_ or `paru`_.
+For example, using ``yay``::
+
+    yay -S openmc-git
+
+
+Alternatively, you can manually clone and build the package::
+
+    git clone https://aur.archlinux.org/openmc-git.git
+    cd openmc-git
+    makepkg -si
+
+Note, ``makepkg`` uses ``pacman`` to resolve dependencies. Therefore, AUR-based
+dependencies need to be installed separately with ``yay`` or ``paru`` before
+running ``makepkg``. The PKGBUILD will automatically handle all required
+dependencies and build OpenMC with MPI and DAGMC support enabled.
+
+.. tip::
+
+    If there are failing checks during the build process, you can bypass them
+    with the ``--nocheck`` flag::
+
+        yay -S openmc-git --mflags "--nocheck"
+
+    Or::
+
+        git clone https://aur.archlinux.org/openmc-git.git
+        cd openmc-git
+        makepkg -si --nocheck
+
+.. note::
+
+    The ``openmc-git`` package tracks the latest development version from the
+    upstream repository. As such, it may include new features and bug fixes, but
+    could also introduce instability compared to official releases.
+
+.. tip::
+
+    OpenMC is installed under ``/opt``. If you are installing and using it in
+    the same terminal session, you may need to reload your environment
+    variables::
+
+        source /etc/profile
+
+    Alternatively, start a new shell session.
+
+Once installed, the ``openmc`` executable, nuclear data libraries, and
+associated tools will be available in your system :envvar:`PATH`.
+
+.. _yay: https://github.com/Jguer/yay
+.. _paru: https://github.com/Morganamilo/paru
 
 .. _install_source:
 
@@ -242,7 +290,7 @@ Prerequisites
       OpenMC's built-in plotting capabilities use the libpng library to produce
       compressed PNG files. In the absence of this library, OpenMC will fallback
       to writing PPM files, which are uncompressed and only supported by select
-      image viewers. libpng can be installed on Ddebian derivates with::
+      image viewers. libpng can be installed on Debian derivates with::
 
           sudo apt install libpng-dev
 
@@ -272,26 +320,28 @@ Prerequisites
 
           cmake -DOPENMC_USE_DAGMC=on -DCMAKE_PREFIX_PATH=/path/to/dagmc/installation ..
 
+      Distributed memory calculations with the random ray solver require MOAB 
+      version 5.2.0 or later.
+
     * MCPL_ library for reading and writing .mcpl files
 
       This option allows OpenMC to read and write MCPL (Monte Carlo Particle
       Lists) files instead of .h5 files for sources (external source
-      distribution, k-eigenvalue source distribution, and surface sources). To
-      turn this option on in the CMake configuration step, add the following
-      option::
-
-          cmake -DOPENMC_USE_MCPL=on ..
+      distribution, k-eigenvalue source distribution, and surface sources). 
+      OpenMC does not need any particular build option to use this, but MCPL
+      must be installed on the system in order to do so. Refer to the 
+      `MCPL documentation <https://github.com/mctools/mcpl/blob/HEAD/INSTALL.md>`_
+      for instructions on how to accomplish this.
 
     * NCrystal_ library for defining materials with enhanced thermal neutron transport
 
-      Adding this option allows the creation of materials from NCrystal, which
-      replaces the scattering kernel treatment of ACE files with a modular,
-      on-the-fly approach. To use it `install
-      <https://github.com/mctools/ncrystal/wiki/Get-NCrystal>`_ and `initialize
-      <https://github.com/mctools/ncrystal/wiki/Using-NCrystal#setting-up>`_
-      NCrystal and turn on the option in the CMake configuration step::
-
-          cmake -DOPENMC_USE_NCRYSTAL=on ..
+      OpenMC supports the creation of materials from NCrystal, which replaces
+      the scattering kernel treatment of ACE files with a modular, on-the-fly
+      approach. OpenMC does not need any particular build option to use this,
+      but NCrystal must be installed on the system. Refer to `NCrystal
+      documentation
+      <https://github.com/mctools/ncrystal/wiki/Get-NCrystal>`_ for how this is
+      achieved.
 
     * libMesh_ mesh library framework for numerical simulations of partial differential equations
 
@@ -307,6 +357,15 @@ Prerequisites
       Note that libMesh is most commonly compiled with MPI support. If that
       is the case, then OpenMC should be compiled with MPI support as well.
 
+    * XDG_ interface for unstructured mesh operations
+
+      XDG provides a common interface for unstructured mesh operations backed
+      by MOAB or libMesh. The desired mesh libraries must be enabled when XDG
+      is built. To enable the XDG interface in OpenMC, specify the XDG
+      installation in ``CMAKE_PREFIX_PATH``::
+
+          cmake -DOPENMC_USE_XDG=on -DCMAKE_PREFIX_PATH=/path/to/xdg/installation ..
+
 .. _gcc: https://gcc.gnu.org/
 .. _CMake: https://cmake.org
 .. _OpenMPI: https://www.open-mpi.org
@@ -315,6 +374,7 @@ Prerequisites
 .. _DAGMC: https://svalinn.github.io/DAGMC/index.html
 .. _MOAB: https://bitbucket.org/fathomteam/moab
 .. _libMesh: https://libmesh.github.io/
+.. _XDG: https://github.com/xdg-org/xdg
 .. _libpng: http://www.libpng.org/pub/png/libpng.html
 .. _MCPL: https://github.com/mctools/mcpl
 .. _NCrystal: https://github.com/mctools/ncrystal
@@ -332,7 +392,7 @@ how to set up git to work with GitHub since this involves setting up ssh_ keys.
 With git installed and setup, the following command will download the full
 source code from the GitHub repository::
 
-    git clone --recurse-submodules https://github.com/openmc-dev/openmc.git
+    git clone https://github.com/openmc-dev/openmc.git
 
 By default, the cloned repository will be set to the development branch. To
 switch to the source of the latest stable release, run the following commands::
@@ -390,23 +450,49 @@ OPENMC_USE_DAGMC
   should also be defined as `DAGMC_ROOT` in the CMake configuration command.
   (Default: off)
 
-OPENMC_USE_MCPL
-  Turns on support for reading MCPL_ source files and writing MCPL source points
-  and surface sources. (Default: off)
-
-OPENMC_USE_NCRYSTAL
-  Turns on support for NCrystal materials. NCrystal must be `installed
-  <https://github.com/mctools/ncrystal/wiki/Get-NCrystal>`_ and `initialized
-  <https://github.com/mctools/ncrystal/wiki/Using-NCrystal#setting-up>`_.
-  (Default: off)
-
 OPENMC_USE_LIBMESH
   Enables the use of unstructured mesh tallies with libMesh_. (Default: off)
+
+OPENMC_USE_XDG
+  Enables the XDG_ interface for unstructured mesh tallies. (Default: off)
 
 OPENMC_USE_MPI
   Turns on compiling with MPI (Default: off). For further information on MPI
   options, please see the `FindMPI.cmake documentation
   <https://cmake.org/cmake/help/latest/module/FindMPI.html>`_.
+
+.. _cmake_strict_fp:
+
+OPENMC_ENABLE_STRICT_FP
+  Disables compiler optimizations that change floating-point results relative to
+  unoptimized builds, improving cross-platform and cross-optimization-level
+  reproducibility. This disables FMA contraction (``-ffp-contract=off``) and
+  compiler builtin replacements of math functions like ``pow``, ``exp``, ``log``
+  (``-fno-builtin``). It also keeps C/C++ assertions active by removing the
+  ``-DNDEBUG`` flag from ``RelWithDebInfo`` builds. Without this flag, these
+  optimizations can produce bit-level differences across platforms, compilers,
+  and optimization levels. This option should be used when running the test
+  suite. By default (off), the compiler is free to use all optimizations for
+  best performance. (Default: off)
+
+OPENMC_FORCE_FETCHCONTENT
+  Forces OpenMC to download and build its pinned versions of fmt, pugixml, and
+  Catch2 rather than searching for installed packages. Catch2 is only needed
+  when ``OPENMC_BUILD_TESTS`` is enabled. (Default: off)
+
+OpenMC searches for installed CMake packages for fmt, pugixml, and Catch2
+before downloading pinned sources with CMake's ``FetchContent`` module. Thus,
+network access is only needed during configuration when a required package is
+not installed. For offline builds, install the dependencies ahead of time or
+provide unpacked sources through ``FETCHCONTENT_SOURCE_DIR_FMT``,
+``FETCHCONTENT_SOURCE_DIR_PUGIXML``, and ``FETCHCONTENT_SOURCE_DIR_CATCH2``.
+
+Two further ``FetchContent`` variables are useful when packaging OpenMC.
+Setting ``FETCHCONTENT_FULLY_DISCONNECTED=ON`` makes configuration fail rather
+than silently download anything, which is typically what is wanted in a
+sandboxed build that must rely only on installed packages. Setting
+``FETCHCONTENT_BASE_DIR`` to a shared location allows downloads to be reused
+across multiple build directories.
 
 To set any of these options (e.g., turning on profiling), the following form
 should be used:
@@ -426,13 +512,19 @@ OpenMC can be configured for debug, release, or release with debug info by setti
 the `CMAKE_BUILD_TYPE` option.
 
 Debug
-  Enable debug compiler flags with no optimization `-O0 -g`.
+  Enable debug compiler flags with no optimization. On most platforms/compilers,
+  this is equivalent to `-O0 -g`.
 
 Release
-  Disable debug and enable optimization `-O3 -DNDEBUG`.
+  Disable debug and enable optimization. On most platforms/compilers, this is
+  equivalent to `-O3 -DNDEBUG`.
 
 RelWithDebInfo
-  (Default if no type is specified.) Enable optimization and debug `-O2 -g`.
+  (Default if no type is specified.) Enable optimization and debug. On most
+  platforms/compilers, this is equivalent to `-O2 -g`. When
+  :ref:`OPENMC_ENABLE_STRICT_FP <cmake_strict_fp>` is enabled, OpenMC removes the
+  ``-DNDEBUG`` flag that CMake normally adds for this build type, so that
+  C/C++ assertions remain active.
 
 Example of configuring for Debug mode:
 
@@ -540,10 +632,13 @@ to install the Python package in :ref:`"editable" mode <devguide_editable>`.
 Prerequisites
 -------------
 
-The Python API works with Python 3.8+. In addition to Python itself, the API
-relies on a number of third-party packages. All prerequisites can be installed
-using Conda_ (recommended), pip_, or through the package manager in most Linux
-distributions.
+In addition to Python itself, the OpenMC Python API relies on a number of
+third-party packages. All prerequisites can be installed using Conda_
+(recommended), pip_, or through the package manager in most Linux distributions.
+The current required Python version and up-to-date list of package dependencies
+can be found in the `pyproject.toml <https://github.com/openmc-dev/openmc/blob/develop/pyproject.toml>`_
+file in the root directory of the OpenMC repository. An overview of these
+dependencies is provided below.
 
 .. admonition:: Required
    :class: error
@@ -561,7 +656,7 @@ distributions.
       notebook
       <https://nbviewer.jupyter.org/github/openmc-dev/openmc-notebooks/blob/main/pandas-dataframes.ipynb>`_.
 
-   `h5py <http://www.h5py.org/>`_
+   `h5py <https://www.h5py.org/>`_
       h5py provides Python bindings to the HDF5 library. Since OpenMC outputs
       various HDF5 files, h5py is needed to provide access to data within these
       files from Python.
@@ -583,10 +678,6 @@ distributions.
       mpi4py provides Python bindings to MPI for running distributed-memory
       parallel runs. This package is needed if you plan on running depletion
       simulations in parallel using MPI.
-
-   `Cython <https://cython.org/>`_
-      Cython is used for resonance reconstruction for ENDF data converted to
-      :class:`openmc.data.IncidentNeutron`.
 
    `vtk <https://vtk.org/>`_
       The Python VTK bindings are needed to convert voxel and track files to VTK
@@ -618,5 +709,6 @@ wrapper is used when installing h5py:
 
     CC=<path to mpicc> HDF5_MPI=ON HDF5_DIR=<path to HDF5> python -m pip install --no-binary=h5py h5py
 
+.. _Mamba: https://mamba.readthedocs.io/en/latest/
 .. _Conda: https://conda.io/en/latest/
 .. _pip: https://pip.pypa.io/en/stable/

@@ -9,7 +9,8 @@ import warnings
 
 import numpy as np
 from openmc.mpi import comm
-from openmc.deplete import Chain, reaction_rates, nuclide, cram, pool
+from openmc.deplete import Chain, reaction_rates, nuclide, pool
+from openmc.lib import cram_solve
 from openmc.stats import Discrete
 import pytest
 
@@ -88,6 +89,24 @@ def test_from_endf(endf_chain):
 
 def test_unstable_nuclides(simple_chain: Chain):
     assert [nuc.name for nuc in simple_chain.unstable_nuclides] == ["A", "B"]
+
+
+def test_from_xml_empty_source(tmp_path):
+    """Ignore legacy chain sources with no distribution parameters."""
+    chain_path = tmp_path / 'chain.xml'
+    chain_path.write_text("""\
+<depletion_chain>
+  <nuclide name="Sm164" half_life="1.226" decay_modes="0"
+    decay_energy="0.0" reactions="0">
+    <source type="discrete" particle="neutron">
+      <parameters> </parameters>
+    </source>
+  </nuclide>
+</depletion_chain>
+""")
+
+    chain = Chain.from_xml(chain_path)
+    assert chain['Sm164'].sources == {}
 
 
 def test_stable_nuclides(simple_chain: Chain):
@@ -446,7 +465,7 @@ def test_fission_yield_attribute(simple_chain):
     dummy_conc = [[1, 2]] * (len(empty_chain.fission_yields) + 1)
     with pytest.raises(
             ValueError, match="fission yield.*not equal.*compositions"):
-        pool.deplete(cram.CRAM48, empty_chain, dummy_conc, None, 0.5)
+        pool.deplete(cram_solve, empty_chain, dummy_conc, None, 0.5)
 
 
 def test_validate(simple_chain):

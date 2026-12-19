@@ -196,7 +196,7 @@ def apply_time_correction(
         tcf = np.array([time_correction_factors[x][idx] for x in radionuclides])
 
         # Apply TCF, broadcasting to the correct dimensions
-        tcf.shape = (1, -1, 1, 1, 1)
+        tcf = tcf.reshape(1, -1, 1, 1, 1)
         mean = tally_mean * tcf
         std_dev = tally_std_dev * tcf
 

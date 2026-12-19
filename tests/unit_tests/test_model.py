@@ -7,7 +7,6 @@ import pytest
 
 import openmc
 import openmc.lib
-from openmc.plots import id_map_to_rgb
 
 
 @pytest.fixture(scope='function')
@@ -217,6 +216,25 @@ def test_from_xml(run_in_tmpdir, pin_model_attributes):
              test_model.geometry.root_universe.cells[4]},
         'inf fuel': {test_model.geometry.root_universe.cells[2].fill.cells[1]}}
     assert test_model.is_initialized is False
+
+
+@pytest.mark.parametrize('resolve_paths', [True, False])
+def test_xml_input_paths(tmp_path, monkeypatch, resolve_paths):
+    """Input paths are interpreted relative to the containing XML file."""
+    with openmc.config.patch('resolve_paths', False):
+        univ = openmc.DAGMCUniverse('dagmc.h5m')
+        model = openmc.Model(geometry=openmc.Geometry(univ))
+        model_dir = tmp_path / 'model'
+        model.export_to_model_xml(model_dir)
+
+    monkeypatch.chdir(tmp_path)
+    with openmc.config.patch('resolve_paths', resolve_paths):
+        openmc.reset_auto_ids()
+        loaded_model = openmc.Model.from_model_xml('model/model.xml')
+        expected = (model_dir / 'dagmc.h5m').resolve()
+        if not resolve_paths:
+            expected = Path('dagmc.h5m')
+        assert loaded_model.geometry.root_universe.filename == expected
 
 
 def test_init_finalize_lib(run_in_tmpdir, pin_model_attributes, mpi_intracomm):
@@ -570,6 +588,24 @@ def test_model_xml(run_in_tmpdir):
     # make sure we can also export this again to separate
     # XML files
     new_model.export_to_xml()
+
+
+def test_model_description(run_in_tmpdir):
+    model = openmc.examples.pwr_pin_cell()
+    model.description = "PWR fuel & water <test model>"
+    model.export_to_model_xml()
+
+    reloaded = openmc.Model.from_model_xml()
+    assert reloaded.description == "PWR fuel & water <test model>"
+
+    # Verify that an empty description is not written to XML
+    model2 = openmc.examples.pwr_pin_cell()
+    model2.export_to_model_xml('model_no_desc.xml')
+    with open('model_no_desc.xml') as f:
+        assert '<description>' not in f.read()
+
+    reloaded2 = openmc.Model.from_model_xml('model_no_desc.xml')
+    assert reloaded2.description == ''
 
 
 def test_single_xml_exec(run_in_tmpdir):
@@ -1022,47 +1058,6 @@ def test_keff_search(run_in_tmpdir):
     assert result.total_batches > 0
 
 
-def test_id_map_to_rgb():
-    """Test conversion of ID map to RGB image array."""
-    # Create a simple model
-    mat = openmc.Material()
-    mat.set_density('g/cm3', 1.0)
-    mat.add_nuclide('Li7', 1.0)
-
-    sphere = openmc.Sphere(r=5.0, boundary_type='vacuum')
-    cell = openmc.Cell(fill=mat, region=-sphere)
-    geometry = openmc.Geometry([cell])
-    settings = openmc.Settings(
-        batches=10, particles=100, run_mode='fixed source'
-    )
-    model = openmc.Model(geometry, settings=settings)
-
-    id_data = np.zeros((10, 10, 3), dtype=np.int32)
-    id_data[:, :, 0] = cell.id  # Cell IDs
-    id_data[:, :, 2] = mat.id   # Material IDs
-
-    # Test color_by with default colors
-    for color_by in ['cell', 'material']:
-        rgb = id_map_to_rgb(id_data, color_by=color_by)
-        assert rgb.shape == (10, 10, 3)
-        assert rgb.dtype == float
-        assert np.all((rgb >= 0) & (rgb <= 1))  # RGB values in [0, 1]
-
-    # Test with custom colors
-    colors = {cell.id: (255, 0, 0)}  # Red
-    rgb_custom = id_map_to_rgb(id_data, color_by='cell', colors=colors)
-    assert np.allclose(rgb_custom, [1.0, 0.0, 0.0])  # All pixels should be red
-
-    # Test with overlaps
-    id_data_overlap = id_data.copy()
-    id_data_overlap[5:, 5:, 0] = -3  # Mark some pixels as overlaps
-    rgb_overlap = id_map_to_rgb(
-        id_data_overlap, overlap_color=(0, 255, 0)
-    )
-    # Check that overlap region is green
-    assert np.allclose(rgb_overlap[5:, 5:], [0.0, 1.0, 0.0])
-
-
 def test_convert_to_multigroup_preserves_material_names(run_in_tmpdir):
     """convert_to_multigroup leaves the user's material names unchanged and keys
     the MGXS library by a unique sanitised name + id, so distinct materials that
@@ -1111,19 +1106,24 @@ def _steel_water_model():
     return openmc.Model(openmc.Geometry([c1, c2]), openmc.Materials([a, b]))
 
 
-def _capture_generation_settings(monkeypatch, model, **kwargs):
+def _capture_generation_settings(
+        monkeypatch, model, *args, return_particle_type=False, **kwargs):
     """Return the Settings of the MGXS generation run by capturing the
     generation model just before transport would start."""
     captured = {}
 
-    def fake_auto_generate(gen_model, groups, correction, directory):
+    def fake_auto_generate(gen_model, groups, correction, directory,
+                           particle_type=openmc.ParticleType.NEUTRON):
         captured['settings'] = gen_model.settings
+        captured['particle_type'] = particle_type
         raise _GenerationCaptured()
 
     monkeypatch.setattr(openmc.Model, '_auto_generate_mgxs_lib',
                         fake_auto_generate)
     with pytest.raises(_GenerationCaptured):
-        model.convert_to_multigroup(**kwargs)
+        model.convert_to_multigroup(*args, **kwargs)
+    if return_particle_type:
+        return captured['settings'], captured['particle_type']
     return captured['settings']
 
 
@@ -1212,6 +1212,10 @@ def test_convert_to_multigroup_validation(run_in_tmpdir):
     with pytest.raises(ValueError):
         model.convert_to_multigroup(method='not_a_method')
 
+    with pytest.raises(ValueError, match='generation source particle type'):
+        model.convert_to_multigroup(
+            source=openmc.IndependentSource(particle='photon'))
+
     # The deprecated arguments cannot be combined with keyword overrides
     with pytest.raises(ValueError, match='deprecated'), \
             pytest.warns(FutureWarning):
@@ -1223,13 +1227,84 @@ def test_convert_to_multigroup_validation(run_in_tmpdir):
             temperature={'method': 'interpolation'})
 
 
+def test_convert_to_multigroup_photon(run_in_tmpdir, monkeypatch):
+    model = _steel_water_model()
+    model.settings.run_mode = 'fixed source'
+    model.settings.source = openmc.IndependentSource(
+        particle='photon', energy=openmc.stats.Discrete([1.0e6], [1.0]))
+    model.settings.atomic_relaxation = False
+    model.settings.electron_treatment = 'ttb'
+    model.settings.cutoff = {'energy_photon': 1000.0}
+
+    gen, particle_type = _capture_generation_settings(
+        monkeypatch, model, return_particle_type=True,
+        method='stochastic_slab')
+
+    assert particle_type == openmc.ParticleType.PHOTON
+    assert gen.run_mode == 'fixed source'
+    assert gen.photon_transport is True
+    assert gen.atomic_relaxation is False
+    assert gen.electron_treatment == 'ttb'
+    assert gen.cutoff == {'energy_photon': 1000.0}
+    assert gen.source
+    assert all(src.particle == openmc.ParticleType.PHOTON
+               for src in gen.source)
+
+
+def test_convert_to_multigroup_photon_validation(run_in_tmpdir):
+    model = _steel_water_model()
+    model.settings.source = [
+        openmc.IndependentSource(particle='neutron'),
+        openmc.IndependentSource(particle='photon'),
+    ]
+    with pytest.raises(ValueError, match='mixed'):
+        model.convert_to_multigroup()
+
+    model.settings.source = openmc.IndependentSource(particle='photon')
+    with pytest.raises(ValueError, match='fixed-source'):
+        model.convert_to_multigroup()
+
+    model.settings.run_mode = 'fixed source'
+    with pytest.raises(ValueError, match='transport corrections'):
+        model.convert_to_multigroup(correction='P0')
+
+    with pytest.raises(ValueError, match='generation source particle type'):
+        model.convert_to_multigroup(source=openmc.IndependentSource())
+
+    neutron_library = openmc.MGXSLibrary(
+        openmc.mgxs.EnergyGroups([1.0, 10.0]), particle_type='neutron')
+    neutron_library.export_to_hdf5('mgxs.h5')
+    with pytest.raises(ValueError, match='not photon data'):
+        model.convert_to_multigroup(
+            particle_type='photon', mgxs_path='mgxs.h5')
+
+
+def test_convert_to_random_ray_photon():
+    model = _steel_water_model()
+    model.settings.energy_mode = 'multi-group'
+    model.settings.source = openmc.IndependentSource(particle='photon')
+
+    model.convert_to_random_ray()
+
+    ray_source = model.settings.random_ray['ray_source']
+    assert ray_source.particle == openmc.ParticleType.PHOTON
+
+    model.settings.random_ray.clear()
+    model.settings.source = [
+        openmc.IndependentSource(particle='neutron'),
+        openmc.IndependentSource(particle='photon'),
+    ]
+    with pytest.raises(ValueError, match='mixed'):
+        model.convert_to_random_ray()
+
+
 def test_convert_to_multigroup_deprecated_args(run_in_tmpdir, monkeypatch):
-    # The deprecated arguments still work, with a FutureWarning
+    # Preserve the positional arguments, including the deprecated ones.
     model = _steel_water_model()
     with pytest.warns(FutureWarning, match='deprecated'):
         gen = _capture_generation_settings(
-            monkeypatch, model, method='stochastic_slab', nparticles=1234,
-            temperature_settings={'method': 'interpolation'})
+            monkeypatch, model, 'stochastic_slab', 'CASMO-2', 1234, False,
+            'mgxs.h5', None, None, [294.0], {'method': 'interpolation'})
     assert gen.particles == 1234
     assert gen.temperature == {'method': 'interpolation'}
     assert gen.batches == 200  # generation default unchanged

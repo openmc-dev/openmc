@@ -137,7 +137,7 @@ class Results(list):
             ``None`` or an explicit chain, nuclides absent from the chain fall
             back to ENDF/B-VIII.0 data.
 
-            .. versionadded:: 0.15.4
+            .. versionadded:: 0.16.0
 
         Returns
         -------
@@ -372,7 +372,21 @@ class Results(list):
         rates : numpy.ndarray
             Array of reaction rates
 
+        Raises
+        ------
+        ValueError
+            If reaction rate data is unavailable in the results.
+
         """
+        # Check if reaction rate data is not available
+        if self and self[0].rates.size == 0:
+            raise ValueError(
+                'Reaction rate data is not available in these depletion '
+                'results. Rerun the depletion simulation with '
+                'integrator.integrate(write_rates=True) to save reaction '
+                'rates.'
+            )
+
         times = np.empty_like(self, dtype=float)
         rates = np.empty_like(self, dtype=float)
 
@@ -575,33 +589,46 @@ class Results(list):
         nuc_with_data: Iterable[str] | None = None,
         path: PathLike = 'materials.xml'
     ) -> Materials:
-        """Return openmc.Materials object based on results at a given step
+        """Return materials with compositions updated from a depletion step.
 
         .. versionadded:: 0.12.1
 
         Parameters
         ----------
-        burn_index : int
-            Index of burnup step to evaluate. See also: get_step_where for
-            obtaining burnup step indices from other data such as the time.
+        burnup_index : int
+            Index of the depletion step. Use :meth:`get_step_where` to find
+            the index for a given time.
         nuc_with_data : Iterable of str, optional
-            Nuclides to include in resulting materials.
-            This can be specified if not all nuclides appearing in
-            depletion results have associated neutron cross sections, and
-            as such cannot be used in subsequent transport calculations.
-            If not provided, nuclides from the cross_sections element of
-            materials.xml will be used. If that element is not present,
-            nuclides from openmc.config['cross_sections'] will be used.
+            Nuclide names eligible for updates from the depletion results.
+            By default, the method uses nuclides listed in neutron entries in
+            the :ref:`cross section listing <io_cross_sections>` at
+            ``openmc.config['cross_sections']``, which is initialized from
+            :envvar:`OPENMC_CROSS_SECTIONS`. A listing path specified by the
+            input materials takes precedence.
         path : PathLike
-            Path to materials XML file to read. Defaults to 'materials.xml'.
+            Path to the XML file containing the original materials. Defaults
+            to ``'materials.xml'``.
 
             .. versionadded:: 0.13.3
 
         Returns
         -------
-        mat_file : Materials
-            A modified Materials instance containing depleted material data
-            and original isotopic compositions of non-depletable materials
+        openmc.Materials
+            Materials from ``path`` with updated compositions for material IDs
+            found in the depletion results.
+
+        Notes
+        -----
+        The method adds or updates eligible nuclides that have a positive atom
+        count at the selected step. By default, decay-only nuclides that lack
+        neutron cross sections are excluded from these updates. Any nuclide
+        already present in an input material keeps its original atom density
+        if the method does not update it.
+
+        To obtain all nuclides with positive atom counts for a material,
+        including decay-only nuclides, use
+        :meth:`~openmc.deplete.StepResult.get_material` on
+        ``results[burnup_index]``.
         """
         result = self[burnup_index]
 

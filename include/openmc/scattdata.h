@@ -25,6 +25,10 @@ public:
   virtual ~ScattData() = default;
 
 protected:
+  // B_g / C_g: average production per event when sampling the production
+  // matrix.
+  vector<double> weight_mult_;
+
   //! \brief Initializes the attributes of the base class.
   void base_init(int order, const tensor::Tensor<int>& in_gmin,
     const tensor::Tensor<int>& in_gmax, const double_2dvec& in_energy,
@@ -43,6 +47,15 @@ public:
   tensor::Tensor<int> gmin;       // minimum outgoing group
   tensor::Tensor<int> gmax;       // maximum outgoing group
   tensor::Tensor<double> scattxs; // Isotropic Sigma_{s,g_{in}}
+
+  //! \brief Sets a multiplicity that is the same for every outgoing group.
+  //!
+  //! Keeps the per-event weight multiplier used by sample() and get_xs()
+  //! consistent with the new multiplicity.
+  //!
+  //! \param gin Incoming energy group.
+  //! \param value Multiplicity (nu-scatter / scatter) of group gin.
+  void set_multiplicity(int gin, double value);
 
   //! \brief Calculates the value of normalized f(mu).
   //!

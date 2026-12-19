@@ -27,6 +27,13 @@ Timer time_event_surface_crossing;
 Timer time_event_collision;
 Timer time_event_death;
 Timer time_update_src;
+Timer time_ray_comms;
+Timer time_ray_buffering;
+Timer time_decomposition_handling;
+Timer time_load_balance;
+Timer time_generate_voronoi_centers;
+Timer time_source_region_exchange;
+Timer time_mpi_imbalance;
 
 } // namespace simulation
 
@@ -87,6 +94,13 @@ void reset_timers()
   simulation::time_event_collision.reset();
   simulation::time_event_death.reset();
   simulation::time_update_src.reset();
+  simulation::time_ray_comms.reset();
+  simulation::time_ray_buffering.reset();
+  simulation::time_decomposition_handling.reset();
+  simulation::time_load_balance.reset();
+  simulation::time_generate_voronoi_centers.reset();
+  simulation::time_source_region_exchange.reset();
+  simulation::time_mpi_imbalance.reset();
 }
 
 } // namespace openmc

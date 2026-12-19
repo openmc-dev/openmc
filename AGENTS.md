@@ -103,7 +103,7 @@ open.
 
 ### Build Dependencies
 - **C++17 compiler**: GCC, Clang, or Intel
-- **CMake** (3.16+): Required for configuring and building the C++ library
+- **CMake** (3.22+): Required for configuring and building the C++ library
 - **HDF5**: Required for cross section data and output file formats
 - **libpng**: Used for generating visualization when OpenMC is run in plotting mode
 
@@ -179,7 +179,7 @@ index listing paths to individual HDF5 nuclear data files for each nuclide.
 Located in `tests/cpp_unit_tests/`, use Catch2 framework. Run via `ctest` after building with `-DOPENMC_BUILD_TESTS=ON`.
 
 ### Python Unit Tests
-Located in `tests/unit_tests/`, these are fast, standalone tests that verify Python API functionality without running full simulations. Use standard pytest patterns:
+Use standard pytest patterns in `tests/unit_tests/` to check Python API functionality and specific OpenMC behavior. This includes tests that run OpenMC and compare the results with an analytical expectation.
 
 **Categories**:
 - **API validation**: Test object creation, property setters/getters, XML serialization (e.g., `test_material.py`, `test_cell.py`, `test_source.py`)
@@ -204,15 +204,16 @@ def test_material_properties():
         m.add_nuclide('H1', '1.0')  # Invalid type
 ```
 
-Unit tests should be fast. For tests requiring simulation output, use regression tests instead.
+Keep unit tests fast.
 
 ### Python Regression Tests
-Regression tests compare OpenMC output against reference data. **Prefer using existing models from `openmc.examples` or those found in tests/unit_tests/conftest.py** (like `pwr_pin_cell()`, `pwr_assembly()`, `slab_mg()`) rather than building from scratch.
+Regression tests compare OpenMC output with a saved baseline from a previous run, typically stored in `results_true.dat`. **Prefer using existing models from `openmc.examples` or those found in tests/unit_tests/conftest.py** (like `pwr_pin_cell()`, `pwr_assembly()`, `slab_mg()`) rather than building from scratch.
 
 **Test Harness Types** (in `tests/testing_harness.py`):
 - **PyAPITestHarness**: Standard harness for Python API tests. Compares `inputs_true.dat` (XML hash) and `results_true.dat` (statepoint k-eff and tally values). Requires `model.xml` generation.
 - **HashedPyAPITestHarness**: Like PyAPITestHarness but hashes the results for compact comparison
 - **TolerantPyAPITestHarness**: For tests with floating-point non-associativity (e.g., random ray solver with single precision). Uses relative tolerance comparisons.
+- **VTKTestHarness**: Like TolerantPyAPITestHarness but keeps one voxel plot and also compares the flux and source arrays of the random ray VTK files
 - **WeightWindowPyAPITestHarness**: Compares weight window bounds from `weight_windows.h5`
 - **CollisionTrackTestHarness**: Compares collision track data from `collision_track.h5` against `collision_track_true.h5`
 - **TestHarness**: Base harness for XML-based tests (no Python model building)

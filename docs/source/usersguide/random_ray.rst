@@ -969,18 +969,14 @@ Once the ``mgxs.h5`` library file has been generated, we can then manually make
 the necessary edits to the material definitions so that they load from the
 multigroup library instead of defining their isotopic contents, as::
 
-    # Instantiate some Macroscopic Data
-    fuel_data = openmc.Macroscopic('UO2 (2.4%)')
-    water_data = openmc.Macroscopic('Hot borated water')
-
-    # Instantiate some Materials and register the appropriate Macroscopic objects
+    # Instantiate some Materials and register the appropriate macroscopic data
     fuel = openmc.Material(name='UO2 (2.4%)')
     fuel.set_density('macro', 1.0)
-    fuel.add_macroscopic(fuel_data)
+    fuel.add_macroscopic('UO2 (2.4%)')
 
     water = openmc.Material(name='Hot borated water')
     water.set_density('macro', 1.0)
-    water.add_macroscopic(water_data)
+    water.add_macroscopic('Hot borated water')
 
     # Instantiate a Materials collection and export to XML
     materials = openmc.Materials([fuel, water])
@@ -1002,6 +998,21 @@ in the :attr:`openmc.Settings.random_ray` dictionary to ``'linear'`` as::
 
 LS enables the use of coarser mesh discretizations and lower ray populations,
 offsetting the increased computation per ray.
+
+In poorly sampled source regions, fitted gradients can become spuriously
+steep, producing negative sources that may destabilize optically thin,
+scattering-dominated problems. If this occurs, a gradient limiter can be
+enabled as::
+
+    settings.random_ray['source_gradient_limiter'] = True
+
+The limiter rescales a region's gradient as needed so that the modeled
+source stays non-negative over the region's bounding box, as sampled by
+the rays that have crossed it, preserving the region's mean emission. The
+limiter is off by default, as limiting also clips physically steep source
+shapes such as those found in optically thick regions of deep-penetration
+problems; see the :ref:`methods documentation
+<methods_random_ray_gradient_limiter>` for details.
 
 While OpenMC has no specific mode for 2D simulations, such simulations can be
 performed implicitly by leaving one of the dimensions of the geometry unbounded
@@ -1083,6 +1094,32 @@ points of 1.0e-2 and 1.0e1.
     # Add fixed source and ray sampling source to settings file
     settings.source = [neutron_source]
 
+~~~~~~~~~~~~~~~~
+Photon Transport
+~~~~~~~~~~~~~~~~
+
+The random ray solver supports forward and adjoint fixed-source photon
+calculations. A continuous-energy photon model can be converted and run with
+the same workflow used for neutron models::
+
+  model.settings.run_mode = 'fixed source'
+  model.settings.source = openmc.IndependentSource(..., particle='photon')
+
+  model.convert_to_multigroup(
+      groups=[1.0e3, 1.0e5, 5.0e5, 1.1e6],
+      particle_type='photon',
+      ...
+  )
+  model.convert_to_random_ray()
+  model.run()
+
+The source and the multigroup library must both specify photons. The group
+structure should span the source spectrum and the secondary photon energies of
+interest, with its lower boundary consistent with the photon energy cutoff.
+For an adjoint calculation, set ``settings.random_ray['adjoint'] = True``.
+See :ref:`methods_random_ray_photon` for the cross-section representation and
+angular approximation. Coupled neutron--photon solves are not yet supported.
+
 .. _usersguide_vol_estimators:
 
 -----------------------------
@@ -1104,6 +1141,12 @@ following methods are currently available in OpenMC:
      - Description
      - Pros
      - Cons
+   * - ``auto`` (default)
+     - Automatically selects an appropriate estimator for the type of
+       simulation being performed. Most users do not need to consider this
+       setting further.
+     - * No user input needed
+     - * N/A
    * - ``simulation_averaged``
      - Accumulates total active ray lengths in each FSR over all iterations,
        improving the estimate of the volume in each cell each iteration.
@@ -1123,15 +1166,44 @@ following methods are currently available in OpenMC:
          unstable
      - * Biased estimator
        * Requires more rays or longer active ray length to mitigate bias
-   * - ``hybrid`` (default)
+   * - ``hybrid``
      - Applies the naive estimator to all cells that contain an external (fixed)
        source contribution. Applies the simulation averaged estimator to all
        other cells.
-     - * High accuracy/low bias of the simulation averaged estimator in most
+     - * Accuracy of the unbiased simulation averaged estimator in most
          cells
        * Stability of the naive estimator in cells with fixed sources
      - * Can lead to slightly negative fluxes in cells where the simulation
          averaged estimator is used
+   * - ``adaptive``
+     - Generalizes the hybrid estimator. Uses the simulation averaged
+       estimator by default, but automatically (and permanently) demotes
+       individual cells to the naive treatment when their accumulated
+       statistics indicate the simulation averaged estimator is unstable
+       there (e.g., cells dominated by external or in-scatter sources, and
+       hit-starved cells).
+     - * Accuracy of the simulation averaged estimator in most cells
+       * Stable in cases where the simulation averaged and hybrid estimators
+         are not
+       * No parameters to tune
+     - * Benefits from a longer inactive phase to inform the demotion
+         decisions
+   * - ``strict_adaptive``
+     - As ``adaptive``, but additionally applies a per-batch fixup to any
+       negative flux estimate (recomputing it with the batch's own volume,
+       then falling back on the previous iterate) and demotes chronically
+       affected cells to the naive treatment.
+     - * Suppresses the negative flux estimates other estimators can produce
+         in pathological cases
+       * Improves the quality of generated weight windows
+     - * The one-sided fixup introduces a small conservative bias, so it is
+         not recommended where unbiased results are the priority
+
+By default, the ``volume_estimator`` field is set to ``auto``, which selects
+``strict_adaptive`` for solves whose results feed variance reduction (weight
+window generation and adjoint workflows) and ``adaptive`` for all other
+solves. The end-of-simulation output reports which estimator was selected,
+and explicitly setting any other value overrides the automatic selection.
 
 These estimators can be selected by setting the ``volume_estimator`` field in the
 :attr:`openmc.Settings.random_ray` dictionary. For example, to use the naive
@@ -1140,6 +1212,22 @@ estimator, the following code would be used:
 ::
 
     settings.random_ray['volume_estimator'] = 'naive'
+
+The ``auto`` setting is the default, as it gives reliable behavior out of
+the box across problem types. The adaptive estimator is especially valuable
+for fixed source and shielding problems, where optically thin, scattering-
+or streaming-dominated regions (for example, the air- or void-filled regions
+of a shielding model) can destabilize the ``hybrid`` and
+``simulation_averaged`` estimators. It detects and stabilizes the affected
+cells automatically while leaving the rest of the problem on the unbiased
+simulation averaged estimator. Because demotions are decided from each
+cell's accumulated statistics rather than from single-iteration values, the
+estimator choice does not churn with iteration noise and avoids the bias
+that per-iteration selection can introduce. Solves that feed variance
+reduction are routed to ``strict_adaptive`` instead, as even a small number
+of slightly negative flux estimates in the near-void regions of pathological
+problems can otherwise degrade the adjoint solve and the quality of
+generated weight windows.
 
 -----------------
 Adjoint Flux Mode

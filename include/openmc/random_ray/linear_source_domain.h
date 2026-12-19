@@ -20,7 +20,7 @@ class LinearSourceDomain : public FlatSourceDomain {
 public:
   //----------------------------------------------------------------------------
   // Methods
-  void update_single_neutron_source(SourceRegionHandle& srh) override;
+  void update_single_particle_source(SourceRegionHandle& srh) override;
   void normalize_scalar_flux_and_volumes(
     double total_active_distance_per_iteration) override;
 
@@ -32,8 +32,11 @@ public:
 protected:
   //----------------------------------------------------------------------------
   // Methods
-  void set_flux_to_flux_plus_source(int64_t sr, double volume, int g) override;
+  void set_flux_to_flux_plus_source(
+    int64_t sr, double volume, bool batch_volume, int g) override;
   void set_flux_to_old_flux(int64_t sr, int g) override;
+  double flux_additive_term(
+    int64_t sr, int g, bool batch_volume) const override;
 
 }; // class LinearSourceDomain
 

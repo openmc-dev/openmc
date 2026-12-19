@@ -202,8 +202,8 @@ DADZ = {
     '(n,nt3He)': (-6, -3),
     '(n,nta)': (-7, -3),
     '(n,2n2p)': (-3, -2),
-    '(n,p3He)': (-4, -3),
-    '(n,d3He)': (-5, -3),
+    '(n,p3He)': (-3, -3),
+    '(n,d3He)': (-4, -3),
     '(n,3Hea)': (-6, -4),
     '(n,4n2p)': (-5, -2),
     '(n,4n2a)': (-11, -4),
@@ -317,7 +317,7 @@ def half_life(
 
     .. versionadded:: 0.13.1
 
-    .. versionchanged:: 0.15.4
+    .. versionchanged:: 0.16.0
         Added the ``chain_file`` argument.
 
     Parameters
@@ -367,7 +367,7 @@ def decay_constant(
 
     .. versionadded:: 0.13.1
 
-    .. versionchanged:: 0.15.4
+    .. versionchanged:: 0.16.0
         Added the ``chain_file`` argument.
 
     Parameters

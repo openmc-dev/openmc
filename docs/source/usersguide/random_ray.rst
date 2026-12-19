@@ -713,7 +713,10 @@ one of "material_wise", "cell_wise", "stochastic_slab", or
     not per cell instance. A cell that appears in several locations of a lattice
     therefore shares a single cross section set across all of those locations. If
     you need distinct cross sections per instance, subdivide the geometry into
-    separate cells.
+    separate cells. A cell with a distributed material fill gets one cross
+    section set for each of its materials. Because each cell gets its own copy
+    of its material, tallies on the converted model should use a
+    :class:`~openmc.CellFilter` rather than a material filter.
 
 When selecting a non-default energy group structure, you can manually define
 group boundaries or specify the name of a known group structure (a list of which

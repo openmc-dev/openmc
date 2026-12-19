@@ -2755,7 +2755,11 @@ class Model:
             Method to generate the MGXS. "cell_wise" is like
             "material_wise" but gives each cell its own cross sections. The
             material in each material-filled cell is cloned, so the per-material
-            generation produces one cross section set per cell.
+            generation produces one cross section set per cell. A cell with a
+            distributed material fill gets one clone of each of its materials.
+            Source domain constraints on a material are applied to all of its
+            clones. Tallies cannot use material filters with "cell_wise", as
+            the original materials are no longer in the geometry.
         groups : openmc.mgxs.EnergyGroups, str, or sequence of float, optional
             Energy group structure for the MGXS. Can be an
             :class:`openmc.mgxs.EnergyGroups` object, a string name of a
@@ -2835,6 +2839,23 @@ class Model:
         check_value('method', method,
                     ('material_wise', 'cell_wise', 'stochastic_slab',
                      'infinite_medium'))
+
+        # "cell_wise" replaces every material in the geometry with per-cell
+        # clones, so a tally filtering on the original materials would refer
+        # to materials that no longer exist
+        if method == 'cell_wise':
+            material_filters = (openmc.MaterialFilter,
+                                openmc.MaterialFromFilter,
+                                openmc.MeshMaterialFilter)
+            for tally in self.tallies:
+                for tally_filter in tally.filters:
+                    if isinstance(tally_filter, material_filters):
+                        raise ValueError(
+                            f'Tally {tally.id} has a '
+                            f'{type(tally_filter).__name__}, which cannot be '
+                            'used with the "cell_wise" MGXS generation method '
+                            'because each cell gets its own copy of its '
+                            'material. Use a CellFilter instead.')
 
         sources = self.settings.source
         if particle_type is None:
@@ -3036,16 +3057,60 @@ class Model:
                     break
 
             # For "cell_wise", give each cell its own cross sections by
-            # cloning the material in every material-filled cell. Each clone gets
-            # a unique id, so the per-material generation below produces (and
-            # assigns) one cross section set per cell.
+            # cloning the material in every material-filled cell, and each
+            # distinct material of a distributed fill once per cell. The
+            # per-material generation below then produces (and assigns) one
+            # cross section set per cell. Each clone's library key is built
+            # from the cell and original material IDs rather than the clone's
+            # own auto-assigned ID, so a later conversion of the same model can
+            # reuse an existing library.
+            library_keys = {}
             if method == "cell_wise":
                 cell_materials = []
+                clones_of = {}
                 for cell in self.geometry.get_all_cells().values():
-                    if isinstance(cell.fill, openmc.Material):
-                        cell.fill = cell.fill.clone()
-                        cell_materials.append(cell.fill)
-                self.materials = openmc.Materials(cell_materials)
+                    if cell.fill_type == 'material':
+                        fills = [cell.fill]
+                    elif cell.fill_type == 'distribmat':
+                        fills = list(cell.fill)
+                    else:
+                        continue
+                    cell_clones = {}
+                    for material in fills:
+                        if material is None or material in cell_clones:
+                            continue
+                        clone = material.clone()
+                        cell_clones[material] = clone
+                        clones_of.setdefault(material.id, []).append(clone.id)
+                        library_keys[clone] = f"_{material.id}_cell{cell.id}"
+                        cell_materials.append(clone)
+                    if cell.fill_type == 'material':
+                        cell.fill = cell_clones[cell.fill]
+                    else:
+                        cell.fill = [cell_clones.get(m) for m in fills]
+
+                cell_materials = openmc.Materials(cell_materials)
+                cell_materials.cross_sections = self.materials.cross_sections
+                self.materials = cell_materials
+                # The cached lookup maps still hold the original materials
+                type(self)._materials_by_id.fget.cache_clear()
+                type(self)._materials_by_name.fget.cache_clear()
+
+                # Point source domain constraints on an original material at
+                # all of its clones, in both the model's sources and the
+                # sources of the generation run
+                for source in [*self.settings.source, *settings.source]:
+                    inner = source.sources if isinstance(
+                        source, openmc.MeshSource) else [source]
+                    for src in inner:
+                        constraints = src._constraints
+                        if constraints.get('domain_type') != 'material':
+                            continue
+                        domain_ids = []
+                        for domain_id in constraints['domain_ids']:
+                            domain_ids.extend(
+                                clones_of.get(domain_id, [domain_id]))
+                        constraints['domain_ids'] = domain_ids
 
             # Temporarily replace each material's name with a unique, valid HDF5
             # dataset name (its name plus ID) for use as its MGXS library entry
@@ -3055,7 +3120,8 @@ class Model:
             for material in self.materials:
                 base = material.name if material.name and material.name.strip() \
                     else "material"
-                material.name = re.sub(r'[^a-zA-Z0-9]', '_', base) + f"_{material.id}"
+                suffix = library_keys.get(material, f"_{material.id}")
+                material.name = re.sub(r'[^a-zA-Z0-9]', '_', base) + suffix
 
             # If needed, generate the needed MGXS data library file
             if generate_library:

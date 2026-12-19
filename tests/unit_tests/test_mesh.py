@@ -4,9 +4,11 @@ from pathlib import Path
 import itertools
 import warnings
 import random
+import shutil
 
 import h5py
 import numpy as np
+from scipy.io import netcdf_file
 from scipy.stats import chi2
 import pytest
 import openmc
@@ -669,6 +671,64 @@ def test_write_vtkhdf(mesh_file, mesh_library, request, run_in_tmpdir):
     np.testing.assert_almost_equal(std_dev, my_tally.std_dev.flatten()/umesh_from_sp.volumes)
 
 
+@pytest.mark.parametrize(
+    'mesh_library, interface, mesh_file, flip, multiplier',
+    [
+        # 6600 of the 12000 tets in this file list their nodes in reverse order
+        ('moab', 'native',
+         UMESH_DIR.parent / 'external_moab' / 'test_mesh_tets.h5m',
+         False, 1.0),
+        ('libmesh', 'native', UMESH_DIR / 'test_mesh_tets.exo', False, 1.0),
+        ('libmesh', 'native', UMESH_DIR / 'test_mesh_tets.exo', True, 2.0),
+        ('libmesh', 'xdg', UMESH_DIR / 'test_mesh_tets.exo', True, 2.0),
+    ],
+    ids=['moab-reversed', 'libmesh', 'libmesh-reversed-scaled',
+         'xdg-reversed-scaled']
+)
+def test_umesh_volumes(
+        mesh_library, interface, mesh_file, flip, multiplier, run_in_tmpdir):
+    """Element volumes are positive whatever the node order of the elements,
+    and are scaled by the length multiplier only if one is set. Each mesh
+    fills a cube with sides of 20 cm.
+    """
+    if mesh_library == 'moab' and not openmc.lib.feature_enabled('dagmc'):
+        pytest.skip("DAGMC not enabled.")
+    if mesh_library == 'libmesh' and not openmc.lib.feature_enabled('libmesh'):
+        pytest.skip("LibMesh not enabled.")
+    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
+        pytest.skip("XDG not enabled.")
+
+    if flip:
+        # Reverse the node order of every element in a copy of the mesh
+        shutil.copy(mesh_file, 'flipped.exo')
+        with netcdf_file('flipped.exo', 'a', mmap=False) as exodus:
+            connect = exodus.variables['connect1']
+            connect[:] = connect[:][:, [1, 0, 2, 3]]
+        mesh_file = 'flipped.exo'
+
+    umesh = openmc.UnstructuredMesh(
+        mesh_file, mesh_library, length_multiplier=multiplier)
+    umesh.interface = interface
+    tally = openmc.Tally()
+    tally.filters = [openmc.MeshFilter(umesh)]
+    tally.scores = ['flux']
+    tally.estimator = 'collision'
+
+    model = openmc.Model()
+    sphere = openmc.Sphere(r=1000.0, boundary_type='vacuum')
+    model.geometry = openmc.Geometry([openmc.Cell(region=-sphere)])
+    model.tallies = [tally]
+    model.settings.run_mode = 'fixed source'
+    model.settings.batches = 1
+    model.settings.particles = 10
+
+    with openmc.StatePoint(model.run()) as statepoint:
+        volumes = statepoint.meshes[umesh.id].volumes
+
+    assert np.all(volumes > 0.0)
+    assert volumes.sum() == pytest.approx(8000.0 * multiplier**3)
+
+
 def _umesh_from_statepoint_group(vertices, connectivity, element_types,
                                  volumes):
     """Load an unstructured mesh from a synthetic statepoint mesh group.
@@ -762,6 +822,48 @@ def test_umesh_write_vtk_keeps_caller_data(run_in_tmpdir, suffix):
             array = reader.GetOutput().GetCellData().GetArray("data")
             written = [array.GetTuple1(n) for n in range(2)]
         np.testing.assert_allclose(written, [4.0, 2.0])
+
+
+@pytest.mark.parametrize("suffix", [".vtk", ".vtu", ".vtkhdf"])
+def test_umesh_write_vtk_coordinate_scale(run_in_tmpdir, suffix):
+    """The coordinate_scale argument only multiplies the coordinates."""
+    vtk = pytest.importorskip("vtk") if suffix != ".vtkhdf" else None
+    cube = np.array([
+        [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+        [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
+        [2, 0, 0], [2, 1, 0], [2, 0, 1], [2, 1, 1],
+    ], dtype=float)
+    vertices = 100.0 + 50.0 * cube
+    connectivity = [[0, 1, 2, 3, 4, 5, 6, 7], [1, 8, 9, 2, 5, 10, 11, 6]]
+    umesh = _umesh_from_statepoint_group(
+        vertices, connectivity, element_types=[1, 1], volumes=[2.0, 4.0])
+
+    data = np.array([8.0, 8.0])
+    filename = f"umesh{suffix}"
+    scale = 0.01
+    umesh.write_data_to_vtk(filename, {"data": data}, coordinate_scale=scale)
+
+    if suffix == ".vtkhdf":
+        with h5py.File(filename, "r") as f:
+            points = f["VTKHDF"]["Points"][()]
+            written = f["VTKHDF"]["CellData"]["data"][()]
+    else:
+        if suffix == ".vtk":
+            reader = vtk.vtkGenericDataObjectReader()
+        else:
+            reader = vtk.vtkXMLGenericDataObjectReader()
+        reader.SetFileName(filename)
+        reader.Update()
+        grid = reader.GetOutput()
+        points = [grid.GetPoint(i) for i in range(grid.GetNumberOfPoints())]
+        array = grid.GetCellData().GetArray("data")
+        written = [array.GetTuple1(n) for n in range(2)]
+
+    np.testing.assert_allclose(points, vertices * scale)
+    # the data are still normalized by the element volumes in cm³ and the
+    # mesh is left as it was
+    np.testing.assert_allclose(written, [4.0, 2.0])
+    np.testing.assert_array_equal(umesh.vertices, vertices)
 
 
 def test_mesh_get_homogenized_materials():

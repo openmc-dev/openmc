@@ -108,7 +108,8 @@ def test_write_vtkhdf_element_geometry(run_in_tmpdir, kind):
         )
 
 
-def test_write_vtkhdf_regular_mesh(run_in_tmpdir):
+@pytest.mark.parametrize("scale", [1.0, 0.01])
+def test_write_vtkhdf_regular_mesh(run_in_tmpdir, scale):
     """A regular mesh is uniform, so it is written as VTKHDF ImageData."""
     mesh = openmc.RegularMesh()
     mesh.lower_left = [-5., -5., -5.]
@@ -118,7 +119,7 @@ def test_write_vtkhdf_regular_mesh(run_in_tmpdir):
     rng = np.random.default_rng(42)
     ref_data = rng.random(mesh.dimension)
     filename = "test_regular_mesh.vtkhdf"
-    mesh.write_data_to_vtk(datasets={"data": ref_data}, filename=filename)
+    mesh.write_data_to_vtk(filename, {"data": ref_data}, coordinate_scale=scale)
 
     assert Path(filename).exists()
 
@@ -135,19 +136,22 @@ def test_write_vtkhdf_regular_mesh(run_in_tmpdir):
         assert "Points" not in root
         np.testing.assert_array_equal(root.attrs["WholeExtent"],
                                       [0, 2, 0, 3, 0, 4])
-        np.testing.assert_allclose(root.attrs["Origin"], [-5., -5., -5.])
-        np.testing.assert_allclose(root.attrs["Spacing"], [5., 10/3, 2.5])
+        np.testing.assert_allclose(root.attrs["Origin"], [-5.0 * scale] * 3)
+        np.testing.assert_allclose(root.attrs["Spacing"],
+                                   scale * np.array([5., 10/3, 2.5]))
 
         # element data is stored with the last index varying fastest
         assert root["CellData"]["data"].shape == (4, 3, 2)
 
 
 @pytest.mark.parametrize("kind", NON_REGULAR)
-def test_write_vtkhdf_unstructured_grid(run_in_tmpdir, kind):
+@pytest.mark.parametrize("scale", [1.0, 0.01])
+def test_write_vtkhdf_unstructured_grid(run_in_tmpdir, kind, scale):
     """Other structured meshes are written as hexahedra on the mesh vertices."""
     mesh = MESHES[kind]()
     filename = f"unstructured_{kind}.vtkhdf"
-    mesh.write_data_to_vtk(filename, {"values": np.ones(mesh.dimension)})
+    mesh.write_data_to_vtk(filename, {"values": np.ones(mesh.dimension)},
+                           coordinate_scale=scale)
 
     n_cells = mesh.n_elements
     with h5py.File(filename, "r") as f:
@@ -155,7 +159,7 @@ def test_write_vtkhdf_unstructured_grid(run_in_tmpdir, kind):
         assert root.attrs["Type"] == b"UnstructuredGrid"
         assert tuple(root.attrs["Version"]) == (2, 1)
         np.testing.assert_allclose(
-            root["Points"][()], np.asarray(mesh.vertices).reshape(-1, 3)
+            root["Points"][()], scale * np.asarray(mesh.vertices).reshape(-1, 3)
         )
         assert root["NumberOfPoints"][0] == np.prod(
             [d + 1 for d in mesh.dimension])
@@ -358,3 +362,82 @@ def test_write_vtkhdf_curvilinear_warning(run_in_tmpdir, recwarn, kind):
     expect_warning = kind in ("cylindrical", "spherical")
     assert len(curvilinear_warnings) == int(expect_warning)
     assert Path(filename).exists()
+
+
+@pytest.mark.parametrize(
+    "suffix,curvilinear",
+    [(".vtkhdf", False), (".vtk", False), (".vtk", True)],
+    ids=["vtkhdf", "vtk", "vtk-curvilinear"],
+)
+@pytest.mark.parametrize("kind", list(MESHES))
+def test_write_vtk_coordinate_scale(run_in_tmpdir, kind, suffix, curvilinear):
+    """The coordinate_scale argument only multiplies the coordinates."""
+    # The legacy writer and reading back either format both need VTK
+    pytest.importorskip("vtk")
+    mesh = MESHES[kind]()
+    data = np.arange(mesh.n_elements, dtype=float).reshape(mesh.dimension)
+    vertices = np.array(mesh.vertices)
+    scale = 0.01
+
+    grids = []
+    for name, kwargs in (("unscaled", {}),
+                         ("scaled", {"coordinate_scale": scale})):
+        filename = f"{name}_{kind}{suffix}"
+        mesh.write_data_to_vtk(filename, {"data": data},
+                               curvilinear=curvilinear, **kwargs)
+        grids.append(_read_vtk(filename))
+    unscaled, scaled = grids
+
+    # Every point of every element, including the edge midpoints of
+    # curvilinear elements, is scaled about the origin. The points are
+    # compared element by element as the order they are stored in may differ.
+    assert scaled.GetNumberOfPoints() == unscaled.GetNumberOfPoints()
+    assert scaled.GetNumberOfCells() == mesh.n_elements
+    points = []
+    for grid in grids:
+        cells = (grid.GetCell(i).GetPoints() for i in range(mesh.n_elements))
+        points.append(np.array([cell.GetPoint(n) for cell in cells
+                                for n in range(cell.GetNumberOfPoints())]))
+    np.testing.assert_allclose(points[1], points[0] * scale, atol=1e-12)
+    # The edge midpoints of curvilinear elements lie outside the vertices
+    if not curvilinear:
+        np.testing.assert_allclose(
+            np.array(scaled.GetBounds()).reshape(3, 2).T,
+            scale * np.array([vertices.reshape(-1, 3).min(axis=0),
+                              vertices.reshape(-1, 3).max(axis=0)]),
+            atol=1e-7,
+        )
+
+    # The data are still normalized by the element volumes in cm³ and the
+    # mesh is left as it was
+    np.testing.assert_array_equal(_cell_data(scaled, "data"),
+                                  _cell_data(unscaled, "data"))
+    np.testing.assert_array_equal(mesh.vertices, vertices)
+
+
+@pytest.mark.parametrize("kind", ["cylindrical", "spherical"])
+def test_vtk_curvilinear_scale_preserves_connectivity(run_in_tmpdir, kind):
+    """Scaling a curvilinear mesh preserves its point IDs."""
+    pytest.importorskip("vtk")
+    mesh = MESHES[kind]()
+    scale = 1e-8
+    original = mesh.write_data_to_vtk("original.vtk", curvilinear=True)
+    mesh.write_data_to_vtk("scaled.vtk", curvilinear=True, coordinate_scale=scale)
+    scaled = _read_vtk("scaled.vtk")
+
+    assert scaled.GetNumberOfPoints() == original.GetNumberOfPoints()
+    assert scaled.GetNumberOfCells() == original.GetNumberOfCells()
+    for i in range(original.GetNumberOfCells()):
+        original_cell = original.GetCell(i)
+        scaled_cell = scaled.GetCell(i)
+        assert [scaled_cell.GetPointId(j)
+                for j in range(scaled_cell.GetNumberOfPoints())] == [
+            original_cell.GetPointId(j)
+            for j in range(original_cell.GetNumberOfPoints())]
+    np.testing.assert_allclose(
+        [scaled.GetPoint(i) for i in range(scaled.GetNumberOfPoints())],
+        [np.array(original.GetPoint(i)) * scale
+         for i in range(original.GetNumberOfPoints())],
+        atol=0.0,
+        rtol=1e-5,
+    )

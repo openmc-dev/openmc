@@ -1129,6 +1129,10 @@ void UnstructuredMesh::to_hdf5_inner(hid_t mesh_group) const
 
   int num_elem_skipped = 0;
 
+  // The mesh may have changed since the last statepoint, so a negative volume
+  // is reported again
+  warned_negative_volume_ = false;
+
   // write element types and connectivity
   vector<double> volumes;
   tensor::Tensor<int> connectivity(
@@ -1172,6 +1176,23 @@ void UnstructuredMesh::to_hdf5_inner(hid_t mesh_group) const
 void UnstructuredMesh::set_length_multiplier(double length_multiplier)
 {
   length_multiplier_ = length_multiplier;
+}
+
+double UnstructuredMesh::positive_volume(double signed_volume) const
+{
+  if (signed_volume >= 0.0)
+    return signed_volume;
+
+  // The sign of a volume only says which way round the nodes of an element are
+  // listed, and the mesh libraries keep the order that the file has. A valid
+  // element listed the other way round and an inverted element of a tangled
+  // mesh both come out negative, and cannot be told apart here.
+  if (!warned_negative_volume_.exchange(true) && mpi::master) {
+    warning(fmt::format("Unstructured mesh {} has elements with a negative "
+                        "volume (reversed node order or inverted elements).",
+      id_));
+  }
+  return -signed_volume;
 }
 
 ElementType UnstructuredMesh::element_type(int bin) const
@@ -3609,7 +3630,8 @@ double MOABMesh::tet_volume(moab::EntityHandle tet) const
     fatal_error("Failed to get tet coords");
   }
 
-  return 1.0 / 6.0 * (((p[1] - p[0]) * (p[2] - p[0])) % (p[3] - p[0]));
+  return positive_volume(
+    1.0 / 6.0 * (((p[1] - p[0]) * (p[2] - p[0])) % (p[3] - p[0])));
 }
 
 int MOABMesh::get_bin(Position r) const
@@ -4305,8 +4327,13 @@ const libMesh::Elem& LibMesh::get_element_from_bin(int bin) const
 
 double LibMesh::volume(int bin) const
 {
-  return this->get_element_from_bin(bin).volume() * length_multiplier_ *
-         length_multiplier_ * length_multiplier_;
+  double volume = positive_volume(this->get_element_from_bin(bin).volume());
+
+  // The length multiplier is negative when it is not set
+  if (length_multiplier_ > 0.0) {
+    volume *= length_multiplier_ * length_multiplier_ * length_multiplier_;
+  }
+  return volume;
 }
 
 AdaptiveLibMesh::AdaptiveLibMesh(libMesh::MeshBase& input_mesh,

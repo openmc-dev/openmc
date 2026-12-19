@@ -60,4 +60,33 @@
       <enable>false</enable>
     </tabular_legendre>
   </settings>
-  </model>
+  <tallies>
+    <filter id="2" type="energyout">
+      <bins>0.0 0.625 20000000.0</bins>
+    </filter>
+    <filter id="3" type="delayedgroup">
+      <bins>1 2</bins>
+    </filter>
+    <filter id="1" type="spatiallegendre">
+      <order>1</order>
+      <axis>x</axis>
+      <min>-929.45</min>
+      <max>929.45</max>
+    </filter>
+    <tally id="1" name="joint">
+      <filters>2 3 1</filters>
+      <scores>delayed-nu-fission</scores>
+      <estimator>analog</estimator>
+    </tally>
+    <tally id="2" name="delayedgroup">
+      <filters>3 1</filters>
+      <scores>delayed-nu-fission</scores>
+      <estimator>analog</estimator>
+    </tally>
+    <tally id="3" name="energyout">
+      <filters>2 1</filters>
+      <scores>delayed-nu-fission</scores>
+      <estimator>analog</estimator>
+    </tally>
+  </tallies>
+</model>

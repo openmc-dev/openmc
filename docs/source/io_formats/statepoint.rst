@@ -4,7 +4,7 @@
 State Point File Format
 =======================
 
-The current version of the statepoint file format is 18.1.
+The current version of the statepoint file format is 18.2.
 
 **/**
 
@@ -56,8 +56,8 @@ The current version of the statepoint file format is 18.1.
              ``time``, ``wgt``, ``delayed_group``, ``surf_id``, and
              ``particle``, which represent the position, direction, energy,
              time, weight, delayed group, surface ID, and particle type
-             (0=neutron, 1=photon, 2=electron, 3=positron), respectively. Only
-             present when `run_mode` is 'eigenvalue'.
+             (PDG number), respectively. Only present when `run_mode` is
+             'eigenvalue'.
 
 **/tallies/**
 
@@ -99,7 +99,11 @@ The current version of the statepoint file format is 18.1.
               - **filename** (*char[]*) -- Name of the mesh file.
               - **library** (*char[]*) -- Mesh library used to represent the
                                           mesh ("moab" or "libmesh").
-              - **length_multiplier** (*double*) Scaling factor applied to the mesh.
+              - **interface** (*char[]*) -- Interface used to operate on the
+                                            mesh ("native" or "xdg"). This
+                                            dataset is omitted for the native
+                                            interface.
+              - **length_multiplier** (*double*) -- Scaling factor applied to the mesh.
               - **options** (*char[]*) -- Special options that control spatial
                                           search data structures used.
               - **volumes** (*double[]*) -- Volume of each mesh cell.

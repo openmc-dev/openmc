@@ -13,9 +13,11 @@ Functions
    :template: myfunction.rst
 
    calculate_volumes
+   cram_solve
    current_batch
    export_properties
    export_weight_windows
+   feature_enabled
    finalize
    find_cell
    find_material
@@ -40,7 +42,11 @@ Functions
    reset_timers
    run
    run_in_memory
+   run_random_ray
    sample_external_source
+   slice_data
+   slice_data_overlap_count
+   slice_data_overlap_info
    simulation_finalize
    simulation_init
    source_bank
@@ -81,14 +87,18 @@ Classes
    Nuclide
    ParentNuclideFilter
    ParticleFilter
+   ParticleProductionFilter
    PolarFilter
+   ReactionFilter
    RectilinearMesh
    RegularMesh
    SpatialLegendreFilter
    SphericalHarmonicsFilter
    SphericalMesh
+   SolidRayTracePlot
    SurfaceFilter
    Tally
+   TemperatureField
    TemporarySession
    UniverseFilter
    UnstructuredMesh
@@ -124,6 +134,12 @@ Data
 
    :type: dict
 
+.. data:: plots
+
+   Mapping of plot ID to :class:`openmc.lib.SolidRayTracePlot` instances.
+
+   :type: dict
+
 .. data:: nuclides
 
    Mapping of nuclide name to :class:`openmc.lib.Nuclide` instances.
@@ -135,6 +151,13 @@ Data
    Mapping of tally ID to :class:`openmc.lib.Tally` instances.
 
    :type: dict
+
+.. data:: temperature_field
+
+   Temperatures in [K] of each element of the temperature field mesh, if one
+   was specified. Empty when no temperature field is in use.
+
+   :type: :class:`openmc.lib.TemperatureField`
 
 .. data:: weight_windows
 

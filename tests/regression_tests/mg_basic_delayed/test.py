@@ -26,7 +26,8 @@ def create_library():
         [[[0.31980, 0.06694], [0.004555, -0.0003972]],
          [[0.00000, 0.00000], [0.424100, 0.05439000]]])
     total = [0.33588, 0.54628]
-    chi = [1., 0.]
+    # Populate both outgoing energy bins for the delayed neutron tallies.
+    chi = [0.8, 0.2]
 
     # Make the base data that uses chi & nu-fission vectors with a beta
     mat_1 = openmc.XSdata('mat_1', groups)
@@ -108,11 +109,28 @@ def create_library():
     mat_6.set_total(total)
     mg_cross_sections_file.add_xsdata(mat_6)
 
-    # Write the file
+    # Without decay rates, delayed neutrons exceed the time cutoff.
+    for xsdata in mg_cross_sections_file.xsdatas:
+        xsdata.set_decay_rate([0.0127, 0.0317])
+
     mg_cross_sections_file.export_to_hdf5('2g.h5')
+    return groups
 
 
 class MGXSTestHarness(PyAPITestHarness):
+    def _compare_results(self):
+        with openmc.StatePoint(self._sp_name) as sp:
+            joint = sp.get_tally(name='joint').get_reshaped_data()
+            dg = sp.get_tally(name='delayedgroup').get_reshaped_data()
+            eout = sp.get_tally(name='energyout').get_reshaped_data()
+
+        # Each sum must reproduce the same Legendre moments scored without
+        # the corresponding filter, even if the reference data are updated.
+        assert np.all(joint > 0.0)
+        np.testing.assert_allclose(joint.sum(axis=0), dg, rtol=1e-10)
+        np.testing.assert_allclose(joint.sum(axis=1), eout, rtol=1e-10)
+        super()._compare_results()
+
     def _cleanup(self):
         super()._cleanup()
         f = '2g.h5'
@@ -121,11 +139,26 @@ class MGXSTestHarness(PyAPITestHarness):
 
 
 def test_mg_basic_delayed():
-    create_library()
+    groups = create_library()
     model = slab_mg(num_regions=6, mat_names=['vec beta', 'vec no beta',
                                               'matrix beta', 'matrix no beta',
                                               'vec group beta',
                                               'matrix group beta'])
 
-    harness = PyAPITestHarness('statepoint.10.h5', model)
+    # Use the same analog events for all three tallies. The P1 weight
+    # x / slab width lies between 0 and 1, so applying it twice changes the sum.
+    width = model.geometry.bounding_box.upper_right[0]
+    legendre = openmc.SpatialLegendreFilter(1, 'x', -width, width)
+    eout = openmc.EnergyoutFilter(groups.group_edges)
+    dg = openmc.DelayedGroupFilter([1, 2])
+    for name, filters in [('joint', [eout, dg, legendre]),
+                          ('delayedgroup', [dg, legendre]),
+                          ('energyout', [eout, legendre])]:
+        tally = openmc.Tally(name=name)
+        tally.filters = filters
+        tally.scores = ['delayed-nu-fission']
+        tally.estimator = 'analog'
+        model.tallies.append(tally)
+
+    harness = MGXSTestHarness('statepoint.10.h5', model)
     harness.main()

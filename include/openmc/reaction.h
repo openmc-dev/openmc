@@ -8,6 +8,7 @@
 
 #include "hdf5.h"
 
+#include "openmc/constants.h"
 #include "openmc/particle_data.h"
 #include "openmc/reaction_product.h"
 #include "openmc/span.h"
@@ -58,11 +59,14 @@ public:
     vector<double> value;
   };
 
-  int mt_;                           //!< ENDF MT value
-  double q_value_;                   //!< Reaction Q value in [eV]
-  bool scatter_in_cm_;               //!< scattering system in center-of-mass?
-  bool redundant_;                   //!< redundant reaction?
-  vector<TemperatureXS> xs_;         //!< Cross section at each temperature
+  int mt_;            //!< ENDF MT value
+  double q_reaction_; //!< Reaction Q value in [eV]
+  //! Evaluated ENDF QM [eV]; NaN if unavailable (negative Q values are valid).
+  double q_mass_difference_ {FP_UNSET};
+  int breakup_flag_ {-1};    //!< ENDF LR; -1 if unavailable, 0 for no breakup
+  bool scatter_in_cm_;       //!< scattering system in center-of-mass?
+  bool redundant_;           //!< redundant reaction?
+  vector<TemperatureXS> xs_; //!< Cross section at each temperature
   vector<ReactionProduct> products_; //!< Reaction products
 };
 
@@ -76,11 +80,21 @@ public:
 //! \return Name of the corresponding reaction
 std::string reaction_name(int mt);
 
-//! Return reaction type (MT value) given a reaction name
+//! Return MT value for given a reaction name (including special tally MT
+//! values)
 //
 //! \param[in] name  Reaction name
-//! \return Corresponding reaction type (MT value)
-int reaction_type(std::string name);
+//! \return Corresponding MT number or special tally score
+int reaction_tally_mt(std::string name);
+
+//! Return ENDF MT number given a reaction name
+//
+//! Unlike reaction_tally_mt(), this function always returns a positive ENDF MT
+//! number and never a special negative tally score.
+//!
+//! \param[in] name  Reaction name
+//! \return Corresponding ENDF MT number
+int reaction_mt(const std::string& name);
 
 } // namespace openmc
 

@@ -8,9 +8,7 @@
 #include <string>
 #include <unordered_set>
 
-#include "xtensor/xbuilder.hpp"
-#include "xtensor/xoperation.hpp"
-#include "xtensor/xview.hpp"
+#include "openmc/tensor.h"
 
 #include "openmc/capi.h"
 #include "openmc/container_util.h"
@@ -141,7 +139,7 @@ Material::Material(pugi::xml_node node)
   if (settings::run_CE && num_macros > 0) {
     fatal_error("Macroscopic can not be used in continuous-energy mode.");
   } else if (num_macros > 1) {
-    fatal_error("Only one macroscopic object permitted per material, " +
+    fatal_error("Only one macroscopic data set permitted per material, " +
                 std::to_string(id_));
   } else if (num_macros == 1) {
     pugi::xml_node node_nuc = *node_macros.begin();
@@ -216,8 +214,8 @@ Material::Material(pugi::xml_node node)
   // allocate arrays in Material object
   auto n = names.size();
   nuclide_.reserve(n);
-  atom_density_ = xt::empty<double>({n});
-  if (settings::photon_transport)
+  atom_density_ = tensor::Tensor<double>({n});
+  if (settings::photon_transport && settings::run_CE)
     element_.reserve(n);
 
   for (int i = 0; i < n; ++i) {
@@ -246,7 +244,7 @@ Material::Material(pugi::xml_node node)
 
     // If the corresponding element hasn't been encountered yet and photon
     // transport will be used, we need to add its symbol to the element_dict
-    if (settings::photon_transport) {
+    if (settings::photon_transport && settings::run_CE) {
       std::string element = to_element(name);
 
       // Make sure photon cross section data is available
@@ -290,14 +288,14 @@ Material::Material(pugi::xml_node node)
 
   // Check to make sure either all atom percents or all weight percents are
   // given
-  if (!(xt::all(atom_density_ >= 0.0) || xt::all(atom_density_ <= 0.0))) {
+  if (!((atom_density_ >= 0.0).all() || (atom_density_ <= 0.0).all())) {
     fatal_error(
       "Cannot mix atom and weight percents in material " + std::to_string(id_));
   }
 
   // Determine density if it is a sum value
   if (sum_density)
-    density_ = xt::sum(atom_density_)();
+    density_ = atom_density_.sum();
 
   if (check_for_node(node, "temperature")) {
     temperature_ = std::stod(get_node_value(node, "temperature"));
@@ -435,7 +433,7 @@ void Material::normalize_density()
   // determine normalized atom percents. if given atom percents, this is
   // straightforward. if given weight percents, the value is w/awr and is
   // divided by sum(w/awr)
-  atom_density_ /= xt::sum(atom_density_)();
+  atom_density_ /= atom_density_.sum();
 
   // Change density in g/cm^3 to atom/b-cm. Since all values are now in
   // atom percent, the sum needs to be re-evaluated as 1/sum(x*awr)
@@ -641,14 +639,14 @@ void Material::init_bremsstrahlung()
     bool positron = (particle == 1);
 
     // Allocate arrays for TTB data
-    ttb->pdf = xt::zeros<double>({n_e, n_e});
-    ttb->cdf = xt::zeros<double>({n_e, n_e});
-    ttb->yield = xt::zeros<double>({n_e});
+    ttb->pdf = tensor::zeros<double>({n_e, n_e});
+    ttb->cdf = tensor::zeros<double>({n_e, n_e});
+    ttb->yield = tensor::zeros<double>({n_e});
 
     // Allocate temporary arrays
-    xt::xtensor<double, 1> stopping_power_collision({n_e}, 0.0);
-    xt::xtensor<double, 1> stopping_power_radiative({n_e}, 0.0);
-    xt::xtensor<double, 2> dcs({n_e, n_k}, 0.0);
+    auto stopping_power_collision = tensor::zeros<double>({n_e});
+    auto stopping_power_radiative = tensor::zeros<double>({n_e});
+    auto dcs = tensor::zeros<double>({n_e, n_k});
 
     double Z_eq_sq = 0.0;
     double sum_density = 0.0;
@@ -698,18 +696,18 @@ void Material::init_bremsstrahlung()
                    1.0595e-3 * std::pow(t, 5) + 7.0568e-5 * std::pow(t, 6) -
                    1.808e-6 * std::pow(t, 7));
         stopping_power_radiative(i) *= r;
-        auto dcs_i = xt::view(dcs, i, xt::all());
+        tensor::View<double> dcs_i = dcs.slice(i);
         dcs_i *= r;
       }
     }
 
     // Total material stopping power
-    xt::xtensor<double, 1> stopping_power =
+    tensor::Tensor<double> stopping_power =
       stopping_power_collision + stopping_power_radiative;
 
     // Loop over photon energies
-    xt::xtensor<double, 1> f({n_e}, 0.0);
-    xt::xtensor<double, 1> z({n_e}, 0.0);
+    auto f = tensor::zeros<double>({n_e});
+    auto z = tensor::zeros<double>({n_e});
     for (int i = 0; i < n_e - 1; ++i) {
       double w = data::ttb_e_grid(i);
 
@@ -797,7 +795,8 @@ void Material::init_bremsstrahlung()
     }
 
     // Use logarithm of number yield since it is log-log interpolated
-    ttb->yield = xt::where(ttb->yield > 0.0, xt::log(ttb->yield), -500.0);
+    ttb->yield =
+      tensor::where(ttb->yield > 0.0, tensor::log(ttb->yield), -500.0);
   }
 }
 
@@ -819,9 +818,9 @@ void Material::calculate_xs(Particle& p) const
   p.macro_xs().fission = 0.0;
   p.macro_xs().nu_fission = 0.0;
 
-  if (p.type() == ParticleType::neutron) {
+  if (p.type().is_neutron()) {
     this->calculate_neutron_xs(p);
-  } else if (p.type() == ParticleType::photon) {
+  } else if (p.type().is_photon()) {
     this->calculate_photon_xs(p);
   }
 }
@@ -829,7 +828,7 @@ void Material::calculate_xs(Particle& p) const
 void Material::calculate_neutron_xs(Particle& p) const
 {
   // Find energy index on energy grid
-  int neutron = static_cast<int>(ParticleType::neutron);
+  int neutron = ParticleType::neutron().transport_index();
   int i_grid =
     std::log(p.E() / data::energy_min[neutron]) / simulation::log_spacing;
 
@@ -968,6 +967,11 @@ void Material::set_id(int32_t id)
 
 void Material::set_density(double density, const std::string& units)
 {
+  if (!settings::run_CE) {
+    throw std::runtime_error {
+      "Setting material density is not supported in multigroup mode."};
+  }
+
   assert(density >= 0.0);
 
   if (nuclide_.empty()) {
@@ -979,7 +983,7 @@ void Material::set_density(double density, const std::string& units)
     density_ = density;
 
     // Determine normalized atom percents
-    double sum_percent = xt::sum(atom_density_)();
+    double sum_percent = atom_density_.sum();
     atom_density_ /= sum_percent;
 
     // Recalculate nuclide atom densities based on given density
@@ -991,7 +995,7 @@ void Material::set_density(double density, const std::string& units)
     for (int i = 0; i < nuclide_.size(); ++i) {
       int i_nuc = nuclide_[i];
       double awr = data::nuclides[i_nuc]->awr_;
-      int z = settings::run_CE ? data::nuclides[i_nuc]->Z_ : 0.0;
+      int z = data::nuclides[i_nuc]->Z_;
       density_gpcc_ += atom_density_(i) * awr * MASS_NEUTRON / N_AVOGADRO;
       charge_density_ += atom_density_(i) * z;
     }
@@ -1014,13 +1018,18 @@ void Material::set_density(double density, const std::string& units)
 void Material::set_densities(
   const vector<std::string>& name, const vector<double>& density)
 {
+  if (!settings::run_CE) {
+    throw std::runtime_error {
+      "Setting nuclide densities is not supported in multigroup mode."};
+  }
+
   auto n = name.size();
   assert(n > 0);
   assert(n == density.size());
 
   if (n != nuclide_.size()) {
     nuclide_.resize(n);
-    atom_density_ = xt::zeros<double>({n});
+    atom_density_ = tensor::zeros<double>({n});
     if (settings::photon_transport)
       element_.resize(n);
   }
@@ -1031,7 +1040,7 @@ void Material::set_densities(
     if (data::nuclide_map.find(nuc) == data::nuclide_map.end()) {
       int err = openmc_load_nuclide(nuc.c_str(), nullptr, 0);
       if (err < 0)
-        throw std::runtime_error {openmc_err_msg};
+        throw std::runtime_error {get_errmsg()};
     }
 
     nuclide_[i] = data::nuclide_map.at(nuc);
@@ -1150,6 +1159,11 @@ void Material::import_properties_hdf5(hid_t group)
 
 void Material::add_nuclide(const std::string& name, double density)
 {
+  if (!settings::run_CE) {
+    throw std::runtime_error {
+      "Adding nuclides is not supported in multigroup mode."};
+  }
+
   // Check if nuclide is already in material
   for (int i = 0; i < nuclide_.size(); ++i) {
     int i_nuc = nuclide_[i];
@@ -1166,7 +1180,7 @@ void Material::add_nuclide(const std::string& name, double density)
   // If nuclide wasn't found, extend nuclide/density arrays
   int err = openmc_load_nuclide(name.c_str(), nullptr, 0);
   if (err < 0)
-    throw std::runtime_error {openmc_err_msg};
+    throw std::runtime_error {get_errmsg()};
 
   // Append new nuclide/density
   int i_nuc = data::nuclide_map[name];
@@ -1181,8 +1195,8 @@ void Material::add_nuclide(const std::string& name, double density)
   auto n = nuclide_.size();
 
   // Create copy of atom_density_ array with one extra entry
-  xt::xtensor<double, 1> atom_density = xt::zeros<double>({n});
-  xt::view(atom_density, xt::range(0, n - 1)) = atom_density_;
+  tensor::Tensor<double> atom_density = tensor::zeros<double>({n});
+  atom_density.slice(tensor::range(0, n - 1)) = atom_density_;
   atom_density(n - 1) = density;
   atom_density_ = atom_density;
 
@@ -1377,6 +1391,7 @@ extern "C" int openmc_material_add_nuclide(
     try {
       model::materials[index]->add_nuclide(name, density);
     } catch (const std::runtime_error& e) {
+      set_errmsg(e.what());
       return OPENMC_E_DATA;
     }
   } else {

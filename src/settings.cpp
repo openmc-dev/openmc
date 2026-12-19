@@ -1,8 +1,9 @@
 #include "openmc/settings.h"
 #include "openmc/random_ray/flat_source_domain.h"
 
-#include <cmath>  // for ceil, pow
-#include <limits> // for numeric_limits
+#include <cmath>   // for ceil, pow
+#include <cstring> // for strcmp
+#include <limits>  // for numeric_limits
 #include <string>
 #include <algorithm>
 #include <cctype>
@@ -21,6 +22,7 @@
 #include "openmc/distribution_spatial.h"
 #include "openmc/eigenvalue.h"
 #include "openmc/error.h"
+#include "openmc/field.h"
 #include "openmc/file_utils.h"
 #include "openmc/mcpl_interface.h"
 #include "openmc/mesh.h"
@@ -57,13 +59,15 @@ bool create_fission_neutrons {true};
 bool delayed_photon_scaling {true};
 bool entropy_on {false};
 bool event_based {false};
-bool ifp_on {false};
+bool ifp_delayed_group_on {false};
+bool ifp_lifetime_on {false};
 bool legendre_to_tabular {true};
 bool material_cell_offsets {true};
 bool output_summary {true};
 bool output_tallies {true};
 bool particle_restart_run {false};
 bool photon_transport {false};
+bool atomic_relaxation {true};
 bool reduce_tallies {true};
 bool res_scat_on {false};
 bool restart_run {false};
@@ -74,9 +78,9 @@ bool source_write {true};
 bool source_mcpl_write {false};
 bool surf_source_write {false};
 bool surf_mcpl_write {false};
-bool surf_source_read {false};
 bool survival_biasing {false};
 bool survival_normalization {false};
+bool temperature_field_on {false};
 bool temperature_multipole {false};
 bool trigger_on {false};
 bool trigger_predict {false};
@@ -84,6 +88,7 @@ bool uniform_source_sampling {false};
 bool ufs_on {false};
 bool urr_ptables_on {true};
 bool use_decay_photons {false};
+bool use_shared_secondary_bank {false};
 bool weight_windows_on {false};
 bool weight_window_checkpoint_surface {false};
 bool weight_window_checkpoint_collision {true};
@@ -96,8 +101,8 @@ std::string path_output;
 std::string path_particle_restart;
 std::string path_sourcepoint;
 std::string path_statepoint;
-const char* path_statepoint_c {path_statepoint.c_str()};
 std::string weight_windows_file;
+std::string properties_file;
 
 int32_t n_inactive {0};
 int32_t max_lost_particles {10};
@@ -113,7 +118,6 @@ ElectronTreatment electron_treatment {ElectronTreatment::TTB};
 array<double, 4> energy_cutoff {0.0, 1000.0, 0.0, 0.0};
 array<double, 4> time_cutoff {INFTY, INFTY, INFTY, INFTY};
 int ifp_n_generation {-1};
-IFPParameter ifp_parameter {IFPParameter::None};
 int legendre_to_tabular_points {C_NONE};
 int max_order {0};
 int n_log_bins {8000};
@@ -138,6 +142,8 @@ int64_t ssw_max_particles;
 int64_t ssw_max_files;
 int64_t ssw_cell_id {C_NONE};
 SSWCellType ssw_cell_type {SSWCellType::None};
+double surface_grazing_cutoff {0.001};
+double surface_grazing_ratio {0.5};
 TemperatureMethod temperature_method {TemperatureMethod::NEAREST};
 double temperature_tolerance {10.0};
 double temperature_default {293.6};
@@ -147,7 +153,7 @@ int trace_gen;
 int64_t trace_particle;
 vector<array<int, 3>> track_identifiers;
 int trigger_batch_interval {1};
-int verbosity {7};
+int verbosity {-1};
 double weight_cutoff {0.25};
 double weight_survive {1.0};
 
@@ -218,6 +224,15 @@ void get_run_parameters(pugi::xml_node node_base)
     if (check_for_node(node_base, "generations_per_batch")) {
       gen_per_batch =
         std::stoi(get_node_value(node_base, "generations_per_batch"));
+
+      // The random ray solver runs a single generation per batch. The rest of
+      // the code has to see that, since overall_generation() strides by
+      // gen_per_batch while only one generation per batch is ever recorded.
+      if (gen_per_batch != 1 && solver_type == SolverType::RANDOM_RAY) {
+        warning("The 'generations_per_batch' setting does not apply to the "
+                "random ray solver and is ignored.");
+        gen_per_batch = 1;
+      }
     }
 
     // Preallocate space for keff and entropy by generation
@@ -278,8 +293,9 @@ void get_run_parameters(pugi::xml_node node_base)
     } else {
       fatal_error("Specify random ray inactive distance in settings XML");
     }
-    if (check_for_node(random_ray_node, "source")) {
-      xml_node source_node = random_ray_node.child("source");
+    if (check_for_node(random_ray_node, "ray_source")) {
+      xml_node ray_source_node = random_ray_node.child("ray_source");
+      xml_node source_node = ray_source_node.child("source");
       // Get point to list of <source> elements and make sure there is at least
       // one
       RandomRay::ray_source_ = Source::create(source_node);
@@ -296,6 +312,14 @@ void get_run_parameters(pugi::xml_node node_base)
         FlatSourceDomain::volume_estimator_ = RandomRayVolumeEstimator::NAIVE;
       } else if (temp_str == "hybrid") {
         FlatSourceDomain::volume_estimator_ = RandomRayVolumeEstimator::HYBRID;
+      } else if (temp_str == "adaptive") {
+        FlatSourceDomain::volume_estimator_ =
+          RandomRayVolumeEstimator::ADAPTIVE;
+      } else if (temp_str == "strict_adaptive") {
+        FlatSourceDomain::volume_estimator_ =
+          RandomRayVolumeEstimator::STRICT_ADAPTIVE;
+      } else if (temp_str == "auto") {
+        FlatSourceDomain::volume_estimator_ = RandomRayVolumeEstimator::AUTO;
       } else {
         fatal_error("Unrecognized volume estimator: " + temp_str);
       }
@@ -318,8 +342,12 @@ void get_run_parameters(pugi::xml_node node_base)
         get_node_value_bool(random_ray_node, "volume_normalized_flux_tallies");
     }
     if (check_for_node(random_ray_node, "adjoint")) {
-      FlatSourceDomain::adjoint_ =
+      FlatSourceDomain::adjoint_requested_ =
         get_node_value_bool(random_ray_node, "adjoint");
+    }
+    if (check_for_node(random_ray_node, "source_gradient_limiter")) {
+      FlatSourceDomain::source_gradient_limiter_ =
+        get_node_value_bool(random_ray_node, "source_gradient_limiter");
     }
     if (check_for_node(random_ray_node, "sample_method")) {
       std::string temp_str =
@@ -328,6 +356,8 @@ void get_run_parameters(pugi::xml_node node_base)
         RandomRay::sample_method_ = RandomRaySampleMethod::PRNG;
       } else if (temp_str == "halton") {
         RandomRay::sample_method_ = RandomRaySampleMethod::HALTON;
+      } else if (temp_str == "s2") {
+        RandomRay::sample_method_ = RandomRaySampleMethod::S2;
       } else {
         fatal_error("Unrecognized sample method: " + temp_str);
       }
@@ -365,6 +395,13 @@ void get_run_parameters(pugi::xml_node node_base)
                     "between 0 and 1");
       }
     }
+    if (check_for_node(random_ray_node, "adjoint_source")) {
+      pugi::xml_node adj_source_node = random_ray_node.child("adjoint_source");
+      for (pugi::xml_node source_node : adj_source_node.children("source")) {
+        // Find any local adjoint sources
+        model::adjoint_sources.push_back(Source::create(source_node));
+      }
+    }
   }
 }
 
@@ -398,8 +435,10 @@ void read_settings_xml()
   xml_node root = doc.document_element();
 
   // Verbosity
-  if (check_for_node(root, "verbosity")) {
+  if (check_for_node(root, "verbosity") && verbosity == -1) {
     verbosity = std::stoi(get_node_value(root, "verbosity"));
+  } else if (verbosity == -1) {
+    verbosity = 7;
   }
 
   // To this point, we haven't displayed any output since we didn't know what
@@ -547,6 +586,20 @@ void read_settings_xml(pugi::xml_node root)
     } else if (rel_max_lost_particles <= 0.0 || rel_max_lost_particles >= 1.0) {
       fatal_error("Relative max lost particles must be between zero and one.");
     }
+
+    // Check for user value for the number of generation of the Iterated Fission
+    // Probability (IFP) method
+    if (check_for_node(root, "ifp_n_generation")) {
+      ifp_n_generation = std::stoi(get_node_value(root, "ifp_n_generation"));
+      if (ifp_n_generation <= 0) {
+        fatal_error("'ifp_n_generation' must be greater than 0.");
+      }
+      // Avoid tallying 0 if IFP logs are not complete when active cycles start
+      if (ifp_n_generation > n_inactive) {
+        fatal_error("'ifp_n_generation' must be lower than or equal to the "
+                    "number of inactive cycles.");
+      }
+    }
   }
 
   // Copy plotting random number seed if specified
@@ -582,11 +635,11 @@ void read_settings_xml(pugi::xml_node root)
   // Check for photon transport
   if (check_for_node(root, "photon_transport")) {
     photon_transport = get_node_value_bool(root, "photon_transport");
+  }
 
-    if (!run_CE && photon_transport) {
-      fatal_error("Photon transport is not currently supported in "
-                  "multigroup mode");
-    }
+  // Check for atomic relaxation
+  if (check_for_node(root, "atomic_relaxation")) {
+    atomic_relaxation = get_node_value_bool(root, "atomic_relaxation");
   }
 
   // Number of bins for logarithmic grid
@@ -616,7 +669,12 @@ void read_settings_xml(pugi::xml_node root)
 
   // Check if the user has specified to read surface source
   if (check_for_node(root, "surf_source_read")) {
-    surf_source_read = true;
+    if (mpi::master)
+      warning("The <surf_source_read> element has been deprecated. Use a file "
+              "source instead, i.e., <source type=\"file\" "
+              "file=\"surface_source.h5\"/>, which additionally supports a "
+              "source strength and source constraints.");
+
     // Get surface source read node
     xml_node node_ssr = root.child("surf_source_read");
 
@@ -661,6 +719,14 @@ void read_settings_xml(pugi::xml_node root)
   if (check_for_node(root, "free_gas_threshold")) {
     free_gas_threshold = std::stod(get_node_value(root, "free_gas_threshold"));
   }
+
+  // Surface grazing
+  if (check_for_node(root, "surface_grazing_cutoff"))
+    surface_grazing_cutoff =
+      std::stod(get_node_value(root, "surface_grazing_cutoff"));
+  if (check_for_node(root, "surface_grazing_ratio"))
+    surface_grazing_ratio =
+      std::stod(get_node_value(root, "surface_grazing_ratio"));
 
   // Survival biasing
   if (check_for_node(root, "survival_biasing")) {
@@ -716,6 +782,18 @@ void read_settings_xml(pugi::xml_node root)
     }
     if (check_for_node(node_cutoff, "time_positron")) {
       time_cutoff[3] = std::stod(get_node_value(node_cutoff, "time_positron"));
+    }
+  }
+
+  // read properties from file
+  if (check_for_node(root, "properties_file")) {
+    if (!run_CE) {
+      fatal_error("The properties_file setting is not supported in multigroup "
+                  "mode.");
+    }
+    properties_file = get_node_value(root, "properties_file");
+    if (!file_exists(properties_file)) {
+      fatal_error(fmt::format("File '{}' does not exist.", properties_file));
     }
   }
 
@@ -781,6 +859,70 @@ void read_settings_xml(pugi::xml_node root)
         "it by specifying its ID in an <entropy_mesh> element.");
     }
   }
+
+  // Temperature field
+  if (check_for_node(root, "temperature_field")) {
+    if (!run_CE) {
+      throw std::runtime_error(
+        "Temperature fields are not supported in multi-group mode.");
+    }
+
+    // The random ray solver does not apply temperature fields. Leave the flag
+    // off here so that every consumer of the field -- cross section loading,
+    // transport, plotting -- agrees that it is not in use, rather than each
+    // one having to exclude the solver on its own. The field is still parsed
+    // so that malformed input is still reported.
+    if (solver_type == SolverType::RANDOM_RAY) {
+      warning("Temperature fields are not supported with the random ray "
+              "solver. It will be ignored during this simulation.");
+    } else {
+      temperature_field_on = true;
+    }
+
+    // Get pointer to temperature_field node
+    auto node_tf = root.child("temperature_field");
+
+    // Mesh parameter
+    Mesh* tf_mesh_ptr;
+    if (check_for_node(node_tf, "mesh")) {
+      int temp = std::stoi(get_node_value(node_tf, "mesh"));
+      if (model::mesh_map.find(temp) == model::mesh_map.end()) {
+        throw std::runtime_error(fmt::format(
+          "Mesh {} specified for the temperature field does not exist.", temp));
+      }
+      tf_mesh_ptr = model::meshes[model::mesh_map.at(temp)].get();
+      if (!dynamic_cast<RegularMesh*>(tf_mesh_ptr) &&
+          !dynamic_cast<RectilinearMesh*>(tf_mesh_ptr)) {
+        throw std::runtime_error(
+          "Temperature fields are only supported on regular and rectilinear "
+          "meshes.");
+      }
+    } else {
+      throw std::runtime_error(
+        "A mesh should be given for the temperature field.");
+    }
+
+    // Values parameter
+    vector<double> tf_values;
+    if (check_for_node(node_tf, "values")) {
+      auto temp = get_node_array<double>(node_tf, "values");
+      if (temp.size() != tf_mesh_ptr->n_bins()) {
+        throw std::runtime_error(
+          "Inconsistency in the temperature field: the number of "
+          "values must be equal to the number of bins in the mesh.");
+      }
+      for (const auto& b : temp) {
+        tf_values.push_back(b);
+      }
+    } else {
+      throw std::runtime_error(
+        "Temperature values should be given for the temperature field.");
+    }
+
+    // Instantiate the temperature field
+    simulation::temperature_field = TemperatureField(tf_mesh_ptr, tf_values);
+  }
+
   // Uniform fission source weighting mesh
   if (check_for_node(root, "ufs_mesh")) {
     auto temp = std::stoi(get_node_value(root, "ufs_mesh"));
@@ -948,7 +1090,7 @@ void read_settings_xml(pugi::xml_node root)
     if (check_for_node(node_ct, "reactions")) {
       auto temp = get_node_array<std::string>(node_ct, "reactions");
       for (const auto& b : temp) {
-        int reaction_int = reaction_type(b);
+        int reaction_int = reaction_mt(b);
         if (reaction_int > 0) {
           collision_track_config.mt_numbers.insert(reaction_int);
         }
@@ -1132,20 +1274,6 @@ void read_settings_xml(pugi::xml_node root)
     temperature_range[1] = range.at(1);
   }
 
-  // Check for user value for the number of generation of the Iterated Fission
-  // Probability (IFP) method
-  if (check_for_node(root, "ifp_n_generation")) {
-    ifp_n_generation = std::stoi(get_node_value(root, "ifp_n_generation"));
-    if (ifp_n_generation <= 0) {
-      fatal_error("'ifp_n_generation' must be greater than 0.");
-    }
-    // Avoid tallying 0 if IFP logs are not complete when active cycles start
-    if (ifp_n_generation > n_inactive) {
-      fatal_error("'ifp_n_generation' must be lower than or equal to the "
-                  "number of inactive cycles.");
-    }
-  }
-
   // Check for tabular_legendre options
   if (check_for_node(root, "tabular_legendre")) {
     // Get pointer to tabular_legendre node
@@ -1211,6 +1339,7 @@ void read_settings_xml(pugi::xml_node root)
   // read weight windows from file
   if (check_for_node(root, "weight_windows_file")) {
     weight_windows_file = get_node_value(root, "weight_windows_file");
+    weight_windows_on = true;
   }
 
   // read settings for weight windows value, this will override
@@ -1249,6 +1378,16 @@ void read_settings_xml(pugi::xml_node root)
         break;
       }
     }
+    // If any weight window generators have local FW-CADIS target tallies,
+    // user-defined adjoint sources cannot be used at the same time.
+    if (!model::adjoint_sources.empty()) {
+      for (const auto& wwg : variance_reduction::weight_windows_generators) {
+        if (!wwg->targets_.empty()) {
+          fatal_error("Cannot use both user-defined adjoint sources and "
+                      "FW-CADIS target tallies at the same time.");
+        }
+      }
+    }
   }
 
   // Set up weight window checkpoints
@@ -1264,9 +1403,37 @@ void read_settings_xml(pugi::xml_node root)
     }
   }
 
+  if (weight_windows_on) {
+    if (!weight_window_checkpoint_surface &&
+        !weight_window_checkpoint_collision)
+      fatal_error(
+        "Weight Windows are enabled but there are no valid checkpoints.");
+  }
+
   if (check_for_node(root, "use_decay_photons")) {
     settings::use_decay_photons =
       get_node_value_bool(root, "use_decay_photons");
+  }
+
+  // If weight windows are on, also enable shared secondary bank (unless
+  // explicitly disabled by user).
+  if (check_for_node(root, "shared_secondary_bank")) {
+    bool val = get_node_value_bool(root, "shared_secondary_bank");
+    if (val && run_mode == RunMode::EIGENVALUE) {
+      warning(
+        "Shared secondary bank is not supported in eigenvalue calculations. "
+        "Setting will be ignored.");
+    } else {
+      settings::use_shared_secondary_bank = val;
+    }
+  } else if (settings::weight_windows_on) {
+    if (run_mode == RunMode::EIGENVALUE) {
+      warning(
+        "Shared secondary bank is not supported in eigenvalue calculations. "
+        "Particle local secondary banks will be used instead.");
+    } else if (run_mode == RunMode::FIXED_SOURCE) {
+      settings::use_shared_secondary_bank = true;
+    }
   }
 }
 
@@ -1276,11 +1443,207 @@ void free_memory_settings()
   settings::sourcepoint_batch.clear();
   settings::source_write_surf_id.clear();
   settings::res_scat_nuclides.clear();
+  settings::track_identifiers.clear();
+  settings::ifp_delayed_group_on = false;
+  settings::ifp_lifetime_on = false;
 }
 
 //==============================================================================
 // C API functions
 //==============================================================================
+
+namespace {
+
+int invalid_setting(const char* type, const char* name)
+{
+  set_errmsg(fmt::format("Unknown {} setting '{}'.", type, name));
+  return OPENMC_E_INVALID_ARGUMENT;
+}
+
+bool* bool_setting(const char* name)
+{
+  if (std::strcmp(name, "cmfd_run") == 0) {
+    return &settings::cmfd_run;
+  } else if (std::strcmp(name, "entropy_on") == 0) {
+    return &settings::entropy_on;
+  } else if (std::strcmp(name, "event_based") == 0) {
+    return &settings::event_based;
+  } else if (std::strcmp(name, "need_depletion_rx") == 0) {
+    return &simulation::need_depletion_rx;
+  } else if (std::strcmp(name, "photon_transport") == 0) {
+    return &settings::photon_transport;
+  } else if (std::strcmp(name, "output_summary") == 0) {
+    return &settings::output_summary;
+  } else if (std::strcmp(name, "reduce_tallies") == 0) {
+    return &settings::reduce_tallies;
+  } else if (std::strcmp(name, "restart_run") == 0) {
+    return &settings::restart_run;
+  } else if (std::strcmp(name, "run_ce") == 0) {
+    return &settings::run_CE;
+  } else if (std::strcmp(name, "trigger_on") == 0) {
+    return &settings::trigger_on;
+  } else if (std::strcmp(name, "weight_windows_on") == 0) {
+    return &settings::weight_windows_on;
+  }
+  return nullptr;
+}
+
+} // namespace
+
+extern "C" int openmc_setting_get_bool(const char* name, bool* value)
+{
+  if (!name || !value) {
+    set_errmsg("Setting name and output pointer must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  bool* setting = bool_setting(name);
+  if (!setting)
+    return invalid_setting("boolean", name);
+
+  *value = *setting;
+  return 0;
+}
+
+extern "C" int openmc_setting_set_bool(const char* name, bool value)
+{
+  if (!name) {
+    set_errmsg("Setting name must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  bool* setting = bool_setting(name);
+  if (!setting)
+    return invalid_setting("boolean", name);
+
+  *setting = value;
+  return 0;
+}
+
+extern "C" int openmc_setting_get_int32(const char* name, int32_t* value)
+{
+  if (!name || !value) {
+    set_errmsg("Setting name and output pointer must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "gen_per_batch") == 0) {
+    *value = settings::gen_per_batch;
+  } else if (std::strcmp(name, "max_lost_particles") == 0) {
+    *value = settings::max_lost_particles;
+  } else if (std::strcmp(name, "max_write_lost_particles") == 0) {
+    *value = settings::max_write_lost_particles;
+  } else if (std::strcmp(name, "n_inactive") == 0) {
+    *value = settings::n_inactive;
+  } else if (std::strcmp(name, "run_mode") == 0) {
+    *value = static_cast<int32_t>(settings::run_mode);
+  } else if (std::strcmp(name, "verbosity") == 0) {
+    *value = settings::verbosity;
+  } else {
+    return invalid_setting("int32", name);
+  }
+  return 0;
+}
+
+extern "C" int openmc_setting_set_int32(const char* name, int32_t value)
+{
+  if (!name) {
+    set_errmsg("Setting name must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "gen_per_batch") == 0) {
+    settings::gen_per_batch = value;
+  } else if (std::strcmp(name, "max_lost_particles") == 0) {
+    settings::max_lost_particles = value;
+  } else if (std::strcmp(name, "max_write_lost_particles") == 0) {
+    settings::max_write_lost_particles = value;
+  } else if (std::strcmp(name, "n_inactive") == 0) {
+    settings::n_inactive = value;
+  } else if (std::strcmp(name, "run_mode") == 0) {
+    if (value < static_cast<int32_t>(RunMode::UNSET) ||
+        value > static_cast<int32_t>(RunMode::VOLUME)) {
+      set_errmsg(fmt::format("Invalid run mode: {}.", value));
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
+    settings::run_mode = static_cast<RunMode>(value);
+  } else if (std::strcmp(name, "verbosity") == 0) {
+    settings::verbosity = value;
+  } else {
+    return invalid_setting("int32", name);
+  }
+  return 0;
+}
+
+extern "C" int openmc_setting_get_int64(const char* name, int64_t* value)
+{
+  if (!name || !value) {
+    set_errmsg("Setting name and output pointer must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "n_particles") != 0)
+    return invalid_setting("int64", name);
+
+  *value = settings::n_particles;
+  return 0;
+}
+
+extern "C" int openmc_setting_set_int64(const char* name, int64_t value)
+{
+  if (!name) {
+    set_errmsg("Setting name must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "n_particles") != 0)
+    return invalid_setting("int64", name);
+
+  settings::n_particles = value;
+  return 0;
+}
+
+extern "C" int openmc_setting_get_double(const char* name, double* value)
+{
+  if (!name || !value) {
+    set_errmsg("Setting name and output pointer must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "rel_max_lost_particles") != 0)
+    return invalid_setting("double", name);
+
+  *value = settings::rel_max_lost_particles;
+  return 0;
+}
+
+extern "C" int openmc_setting_set_double(const char* name, double value)
+{
+  if (!name) {
+    set_errmsg("Setting name must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "rel_max_lost_particles") != 0)
+    return invalid_setting("double", name);
+
+  settings::rel_max_lost_particles = value;
+  return 0;
+}
+
+extern "C" int openmc_setting_get_string(const char* name, const char** value)
+{
+  if (!name || !value) {
+    set_errmsg("Setting name and output pointer must not be null.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  if (std::strcmp(name, "path_statepoint") != 0)
+    return invalid_setting("string", name);
+
+  *value = settings::path_statepoint.c_str();
+  return 0;
+}
 
 extern "C" int openmc_set_n_batches(
   int32_t n_batches, bool set_max_batches, bool add_statepoint_batch)

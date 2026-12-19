@@ -344,7 +344,7 @@ class StatePoint:
 
     @property
     def path(self):
-        return self._f.attrs['path'].decode()
+        return self._f.attrs.get('path', b'').decode()
 
     @property
     def photon_transport(self):
@@ -723,7 +723,7 @@ class StatePoint:
                     cell = cells[cell_id]
                     if not cell._paths:
                         summary.geometry.determine_paths()
-                    tally_filter.paths = cell.paths
+                    tally_filter._paths = cell.paths
 
         self._summary = summary
 

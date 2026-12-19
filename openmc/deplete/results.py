@@ -1,12 +1,17 @@
+from __future__ import annotations
+
 import numbers
 import bisect
 import math
 from collections.abc import Iterable
+from typing import Literal
 from warnings import warn
 
 import h5py
 import numpy as np
 
+import openmc
+from .chain import Chain, _get_chain
 from .stepresult import StepResult, VERSION_RESULTS
 import openmc.checkvalue as cv
 from openmc.data import atomic_mass, AVOGADRO
@@ -103,7 +108,8 @@ class Results(list):
         mat: Material | str,
         units: str = "Bq/cm3",
         by_nuclide: bool = False,
-        volume: float | None = None
+        volume: float | None = None,
+        chain_file: Literal[False] | None | PathLike | Chain = None
     ) -> tuple[np.ndarray, np.ndarray | list[dict]]:
         """Get activity of material over time.
 
@@ -113,24 +119,33 @@ class Results(list):
         ----------
         mat : openmc.Material, str
             Material object or material id to evaluate
-        units : {'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3'}
+        units : {'Bq', 'Bq/g', 'Bq/kg', 'Bq/cm3', 'Bq/m3'}
             Specifies the type of activity to return, options include total
-            activity [Bq], specific [Bq/g, Bq/kg] or volumetric activity [Bq/cm3].
+            activity [Bq], specific [Bq/g, Bq/kg] or volumetric activity
+            [Bq/cm3].
         by_nuclide : bool
             Specifies if the activity should be returned for the material as a
             whole or per nuclide. Default is False.
         volume : float, optional
             Volume of the material. If not passed, defaults to using the
             :attr:`Material.volume` attribute.
+        chain_file : False, None, PathLike, or openmc.deplete.Chain, optional
+            Source of half-life values. If ``False``, only ENDF/B-VIII.0 data is
+            used. If ``None``, the chain specified by
+            ``openmc.config['chain_file']`` is used when available. If a path or
+            :class:`openmc.deplete.Chain` is given, that chain is used. For
+            ``None`` or an explicit chain, nuclides absent from the chain fall
+            back to ENDF/B-VIII.0 data.
+
+            .. versionadded:: 0.16.0
 
         Returns
         -------
         times : numpy.ndarray
             Array of times in [s]
         activities : numpy.ndarray or List[dict]
-            Array of total activities if by_nuclide = False (default)
-            or list of dictionaries of activities by nuclide if
-            by_nuclide = True.
+            Array of total activities if by_nuclide = False (default) or list of
+            dictionaries of activities by nuclide if by_nuclide = True.
 
         """
         if isinstance(mat, Material):
@@ -139,6 +154,13 @@ class Results(list):
             mat_id = mat
         else:
             raise TypeError('mat should be of type openmc.Material or str')
+
+        if chain_file is not False:
+            if chain_file is None:
+                if openmc.config.get('chain_file') is not None:
+                    chain_file = _get_chain(None)
+            else:
+                chain_file = _get_chain(chain_file)
 
         times = np.empty_like(self, dtype=float)
         if by_nuclide:
@@ -149,7 +171,8 @@ class Results(list):
         # Evaluate activity for each depletion time
         for i, result in enumerate(self):
             times[i] = result.time[0]
-            activities[i] = result.get_material(mat_id).get_activity(units, by_nuclide, volume)
+            activities[i] = result.get_material(mat_id).get_activity(
+                units, by_nuclide, volume, chain_file=chain_file)
 
         return times, activities
 
@@ -231,7 +254,7 @@ class Results(list):
         ----------
         mat : openmc.Material, str
             Material object or material id to evaluate.
-        units : {'W', 'W/g', 'W/kg', 'W/cm3'}
+        units : {'W', 'W/g', 'W/kg', 'W/cm3', 'W/m3'}
             Specifies the units of decay heat to return. Options include total
             heat [W], specific [W/g, W/kg] or volumetric heat [W/cm3].
         by_nuclide : bool
@@ -349,7 +372,21 @@ class Results(list):
         rates : numpy.ndarray
             Array of reaction rates
 
+        Raises
+        ------
+        ValueError
+            If reaction rate data is unavailable in the results.
+
         """
+        # Check if reaction rate data is not available
+        if self and self[0].rates.size == 0:
+            raise ValueError(
+                'Reaction rate data is not available in these depletion '
+                'results. Rerun the depletion simulation with '
+                'integrator.integrate(write_rates=True) to save reaction '
+                'rates.'
+            )
+
         times = np.empty_like(self, dtype=float)
         rates = np.empty_like(self, dtype=float)
 
@@ -552,33 +589,46 @@ class Results(list):
         nuc_with_data: Iterable[str] | None = None,
         path: PathLike = 'materials.xml'
     ) -> Materials:
-        """Return openmc.Materials object based on results at a given step
+        """Return materials with compositions updated from a depletion step.
 
         .. versionadded:: 0.12.1
 
         Parameters
         ----------
-        burn_index : int
-            Index of burnup step to evaluate. See also: get_step_where for
-            obtaining burnup step indices from other data such as the time.
+        burnup_index : int
+            Index of the depletion step. Use :meth:`get_step_where` to find
+            the index for a given time.
         nuc_with_data : Iterable of str, optional
-            Nuclides to include in resulting materials.
-            This can be specified if not all nuclides appearing in
-            depletion results have associated neutron cross sections, and
-            as such cannot be used in subsequent transport calculations.
-            If not provided, nuclides from the cross_sections element of
-            materials.xml will be used. If that element is not present,
-            nuclides from openmc.config['cross_sections'] will be used.
+            Nuclide names eligible for updates from the depletion results.
+            By default, the method uses nuclides listed in neutron entries in
+            the :ref:`cross section listing <io_cross_sections>` at
+            ``openmc.config['cross_sections']``, which is initialized from
+            :envvar:`OPENMC_CROSS_SECTIONS`. A listing path specified by the
+            input materials takes precedence.
         path : PathLike
-            Path to materials XML file to read. Defaults to 'materials.xml'.
+            Path to the XML file containing the original materials. Defaults
+            to ``'materials.xml'``.
 
             .. versionadded:: 0.13.3
 
         Returns
         -------
-        mat_file : Materials
-            A modified Materials instance containing depleted material data
-            and original isotopic compositions of non-depletable materials
+        openmc.Materials
+            Materials from ``path`` with updated compositions for material IDs
+            found in the depletion results.
+
+        Notes
+        -----
+        The method adds or updates eligible nuclides that have a positive atom
+        count at the selected step. By default, decay-only nuclides that lack
+        neutron cross sections are excluded from these updates. Any nuclide
+        already present in an input material keeps its original atom density
+        if the method does not update it.
+
+        To obtain all nuclides with positive atom counts for a material,
+        including decay-only nuclides, use
+        :meth:`~openmc.deplete.StepResult.get_material` on
+        ``results[burnup_index]``.
         """
         result = self[burnup_index]
 

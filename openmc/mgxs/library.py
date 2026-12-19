@@ -13,6 +13,8 @@ import openmc.checkvalue as cv
 from openmc.checkvalue import PathLike
 from ..tallies import ESTIMATOR_TYPES
 
+ROOM_TEMPERATURE_KELVIN = 294.0
+
 
 class Library:
     """A multi-energy-group and multi-delayed-group cross section library for
@@ -34,8 +36,13 @@ class Library:
         A geometry which has been initialized with a root universe
     by_nuclide : bool
         If true, computes cross sections for each nuclide in each domain
+    particle_type : {'neutron', 'photon'}, optional
+        Particle type for which cross sections are computed. If not specified,
+        tallies are not filtered by particle type. Selecting photons sets
+        :attr:`correction` to None.
     mgxs_types : Iterable of str
-        The types of cross sections in the library (e.g., ['total', 'scatter'])
+        Cross section types to include, such as ``['total', 'scatter']``.
+        See :data:`~openmc.mgxs.MGXS_TYPES` for standard type names.
     name : str, optional
         Name of the multi-group cross section library. Used as a label to
         identify tallies in OpenMC 'tallies.xml' file.
@@ -46,6 +53,9 @@ class Library:
         An geometry which has been initialized with a root universe
     by_nuclide : bool
         If true, computes cross sections for each nuclide in each domain
+    particle_type : openmc.ParticleType or None
+        Particle type for which cross sections are computed. Setting this to
+        ``'photon'`` also sets :attr:`correction` to None.
     mgxs_types : Iterable of str
         The types of cross sections in the library (e.g., ['total', 'scatter'])
     domain_type : {'material', 'cell', 'distribcell', 'universe', 'mesh'}
@@ -101,12 +111,14 @@ class Library:
     """
 
     def __init__(self, geometry, by_nuclide=False,
-                 mgxs_types=None, name=''):
+                 mgxs_types=None, name='', particle_type=None):
 
         self._name = ''
         self._geometry = None
         self._by_nuclide = None
+        self._particle_type = None
         self._mgxs_types = []
+        self._mgxs_types_all = False
         self._domain_type = None
         self._domains = 'all'
         self._energy_groups = None
@@ -128,6 +140,8 @@ class Library:
         self.name = name
         self.geometry = geometry
         self.by_nuclide = by_nuclide
+        if particle_type is not None:
+            self.particle_type = particle_type
 
         if mgxs_types is not None:
             self.mgxs_types = mgxs_types
@@ -141,7 +155,9 @@ class Library:
             clone._name = self.name
             clone._geometry = self.geometry
             clone._by_nuclide = self.by_nuclide
-            clone._mgxs_types = self.mgxs_types
+            clone._particle_type = self.particle_type
+            clone._mgxs_types = self._mgxs_types
+            clone._mgxs_types_all = self._mgxs_types_all
             clone._domain_type = self.domain_type
             clone._domains = copy.deepcopy(self.domains)
             clone._correction = self.correction
@@ -158,6 +174,7 @@ class Library:
             clone._sp_filename = self._sp_filename
             clone._keff = self._keff
             clone._sparse = self.sparse
+            clone._estimator = self.estimator
 
             clone._all_mgxs = {}
             for domain in self.domains:
@@ -194,6 +211,12 @@ class Library:
 
     @property
     def mgxs_types(self):
+        if self._mgxs_types_all:
+            if self.particle_type == openmc.ParticleType.PHOTON:
+                return ('total', 'absorption', 'nu-scatter matrix')
+            return openmc.mgxs.MGXS_TYPES + openmc.mgxs.MDGXS_TYPES + \
+                openmc.mgxs.ARBITRARY_VECTOR_TYPES + \
+                openmc.mgxs.ARBITRARY_MATRIX_TYPES
         return self._mgxs_types
 
     @mgxs_types.setter
@@ -202,11 +225,13 @@ class Library:
             openmc.mgxs.ARBITRARY_VECTOR_TYPES + \
             openmc.mgxs.ARBITRARY_MATRIX_TYPES
         if mgxs_types == 'all':
-            self._mgxs_types = all_mgxs_types
+            self._mgxs_types_all = True
+            self._mgxs_types = []
         else:
             cv.check_iterable_type('mgxs_types', mgxs_types, str)
             for mgxs_type in mgxs_types:
                 cv.check_value('mgxs_type', mgxs_type, all_mgxs_types)
+            self._mgxs_types_all = False
             self._mgxs_types = mgxs_types
 
     @property
@@ -222,6 +247,20 @@ class Library:
                              'mesh domain')
 
         self._by_nuclide = by_nuclide
+
+    @property
+    def particle_type(self):
+        return self._particle_type
+
+    @particle_type.setter
+    def particle_type(self, particle_type):
+        particle_type = openmc.ParticleType(particle_type)
+        cv.check_value('particle type', particle_type,
+                       (openmc.ParticleType.NEUTRON,
+                        openmc.ParticleType.PHOTON))
+        self._particle_type = particle_type
+        if particle_type == openmc.ParticleType.PHOTON:
+            self._correction = None
 
     @property
     def domain_type(self):
@@ -501,6 +540,9 @@ class Library:
 
         """
 
+        if self.particle_type == openmc.ParticleType.PHOTON:
+            self._validate_photon_configuration()
+
         # Initialize MGXS for each domain and mgxs type and store in dictionary
         for domain in self.domains:
             self.all_mgxs[domain.id] = {}
@@ -508,17 +550,20 @@ class Library:
                 if mgxs_type in openmc.mgxs.MDGXS_TYPES:
                     mgxs = openmc.mgxs.MDGXS.get_mgxs(
                         mgxs_type, name=self.name, num_polar=self.num_polar,
-                        num_azimuthal=self.num_azimuthal)
+                        num_azimuthal=self.num_azimuthal,
+                        particle_type=self.particle_type)
                 else:
                     mgxs = openmc.mgxs.MGXS.get_mgxs(
                         mgxs_type, name=self.name, num_polar=self.num_polar,
-                        num_azimuthal=self.num_azimuthal)
+                        num_azimuthal=self.num_azimuthal,
+                        particle_type=self.particle_type)
 
                 mgxs.domain = domain
                 mgxs.domain_type = self.domain_type
                 mgxs.energy_groups = self.energy_groups
                 mgxs.by_nuclide = self.by_nuclide
-                if self.estimator is not None:
+                if self.estimator is not None and not isinstance(
+                        mgxs, openmc.mgxs.PhotonTransferMatrixXS):
                     mgxs.estimator = self.estimator
 
                 if mgxs_type in openmc.mgxs.MDGXS_TYPES:
@@ -954,7 +999,7 @@ class Library:
             return pickle.load(f)
 
     def get_xsdata(self, domain, xsdata_name, nuclide='total', xs_type='macro',
-                   subdomain=None, apply_domain_chi=False):
+                   subdomain=None, apply_domain_chi=False, temperature=ROOM_TEMPERATURE_KELVIN):
         """Generates an openmc.XSdata object describing a multi-group cross section
         dataset for writing to an openmc.MGXSLibrary object.
 
@@ -990,6 +1035,9 @@ class Library:
             downstream multigroup solvers that precompute a material-specific
             chi before the transport solve provides group-wise fluxes. Defaults
             to False.
+        temperature : float, optional
+            The temperature to set in the XSdata object. Defaults to 294 K
+            (room temperature).
 
         Returns
         -------
@@ -1036,6 +1084,7 @@ class Library:
         else:
             representation = 'isotropic'
         xsdata = openmc.XSdata(name, self.energy_groups,
+                               temperatures=[temperature],
                                representation=representation)
         xsdata.num_delayed_groups = self.num_delayed_groups
         if self.num_polar > 1 or self.num_azimuthal > 1:
@@ -1053,45 +1102,61 @@ class Library:
         # Now get xs data itself
         if 'nu-transport' in self.mgxs_types and self.correction == 'P0':
             mymgxs = self.get_mgxs(domain, 'nu-transport')
-            xsdata.set_total_mgxs(mymgxs, xs_type=xs_type, nuclide=[nuclide],
+            xsdata.set_total_mgxs(mymgxs, temperature=temperature,
+                                  xs_type=xs_type,
+                                  nuclide=[nuclide],
                                   subdomain=subdomain)
 
         elif 'transport' in self.mgxs_types and self.correction == 'P0':
             mymgxs = self.get_mgxs(domain, 'transport')
-            xsdata.set_total_mgxs(mymgxs, xs_type=xs_type, nuclide=[nuclide],
+            xsdata.set_total_mgxs(mymgxs, temperature=temperature,
+                                  xs_type=xs_type,
+                                  nuclide=[nuclide],
                                   subdomain=subdomain)
 
         elif 'total' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'total')
-            xsdata.set_total_mgxs(mymgxs, xs_type=xs_type, nuclide=[nuclide],
+            xsdata.set_total_mgxs(mymgxs, temperature=temperature,
+                                  xs_type=xs_type,
+                                  nuclide=[nuclide],
                                   subdomain=subdomain)
 
         if 'absorption' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'absorption')
-            xsdata.set_absorption_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_absorption_mgxs(mymgxs,
+                                       temperature=temperature,
+                                       xs_type=xs_type,
                                        nuclide=[nuclide],
                                        subdomain=subdomain)
 
         if 'fission' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'fission')
-            xsdata.set_fission_mgxs(mymgxs, xs_type=xs_type,
-                                    nuclide=[nuclide], subdomain=subdomain)
+            xsdata.set_fission_mgxs(mymgxs, temperature=temperature,
+                                    xs_type=xs_type,
+                                    nuclide=[nuclide],
+                                    subdomain=subdomain)
 
         if 'kappa-fission' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'kappa-fission')
-            xsdata.set_kappa_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_kappa_fission_mgxs(mymgxs,
+                                          temperature=temperature,
+                                          xs_type=xs_type,
                                           nuclide=[nuclide],
                                           subdomain=subdomain)
 
         if 'inverse-velocity' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'inverse-velocity')
-            xsdata.set_inverse_velocity_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_inverse_velocity_mgxs(mymgxs,
+                                             temperature=temperature,
+                                             xs_type=xs_type,
                                              nuclide=[nuclide],
                                              subdomain=subdomain)
 
         if 'nu-fission matrix' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'nu-fission matrix')
-            xsdata.set_nu_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_nu_fission_mgxs(mymgxs,
+                                       temperature=temperature,
+                                       xs_type=xs_type,
                                        nuclide=[nuclide],
                                        subdomain=subdomain)
 
@@ -1101,7 +1166,9 @@ class Library:
                 nuc = "sum"
             else:
                 nuc = nuclide
-            xsdata.set_chi_mgxs(mymgxs, xs_type=xs_type, nuclide=[nuc],
+            xsdata.set_chi_mgxs(mymgxs, temperature=temperature,
+                                xs_type=xs_type,
+                                nuclide=[nuc],
                                 subdomain=subdomain)
 
         if 'chi-prompt' in self.mgxs_types:
@@ -1110,8 +1177,10 @@ class Library:
                 nuc = "sum"
             else:
                 nuc = nuclide
-            xsdata.set_chi_prompt_mgxs(mymgxs, xs_type=xs_type,
-                                       nuclide=[nuc], subdomain=subdomain)
+            xsdata.set_chi_prompt_mgxs(mymgxs, temperature=temperature,
+                                       xs_type=xs_type,
+                                       nuclide=[nuc],
+                                       subdomain=subdomain)
 
         if 'chi-delayed' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'chi-delayed')
@@ -1119,53 +1188,101 @@ class Library:
                 nuc = "sum"
             else:
                 nuc = nuclide
-            xsdata.set_chi_delayed_mgxs(mymgxs, xs_type=xs_type,
-                                        nuclide=[nuc], subdomain=subdomain)
+            xsdata.set_chi_delayed_mgxs(mymgxs, temperature=temperature,
+                                        xs_type=xs_type,
+                                        nuclide=[nuc],
+                                        subdomain=subdomain)
 
         if 'nu-fission' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'nu-fission')
-            xsdata.set_nu_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_nu_fission_mgxs(mymgxs, temperature=temperature,
+                                       xs_type=xs_type,
                                        nuclide=[nuclide],
                                        subdomain=subdomain)
 
         if 'prompt-nu-fission' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'prompt-nu-fission')
-            xsdata.set_prompt_nu_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_prompt_nu_fission_mgxs(mymgxs, temperature=temperature,
+                                              xs_type=xs_type,
                                               nuclide=[nuclide],
                                               subdomain=subdomain)
 
         if 'prompt-nu-fission matrix' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'prompt-nu-fission matrix')
-            xsdata.set_prompt_nu_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_prompt_nu_fission_mgxs(mymgxs, temperature=temperature,
+                                              xs_type=xs_type,
                                               nuclide=[nuclide],
                                               subdomain=subdomain)
 
         if 'delayed-nu-fission' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'delayed-nu-fission')
-            xsdata.set_delayed_nu_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_delayed_nu_fission_mgxs(mymgxs, temperature=temperature,
+                                               xs_type=xs_type,
                                                nuclide=[nuclide],
                                                subdomain=subdomain)
 
         if 'delayed-nu-fission matrix' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'delayed-nu-fission matrix')
-            xsdata.set_delayed_nu_fission_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_delayed_nu_fission_mgxs(mymgxs, temperature=temperature,
+                                               xs_type=xs_type,
                                                nuclide=[nuclide],
                                                subdomain=subdomain)
 
         if 'beta' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'beta')
-            xsdata.set_beta_mgxs(mymgxs, xs_type=xs_type, nuclide=[nuclide],
-                                 subdomain=subdomain)
+            xsdata.set_beta_mgxs(mymgxs, temperature=temperature, xs_type=xs_type,
+                                 nuclide=[nuclide], subdomain=subdomain)
 
         if 'decay-rate' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'decay-rate')
-            xsdata.set_decay_rate_mgxs(mymgxs, xs_type=xs_type, nuclide=[nuclide],
-                                subdomain=subdomain)
+            xsdata.set_decay_rate_mgxs(mymgxs, temperature=temperature, xs_type=xs_type,
+                                       nuclide=[nuclide], subdomain=subdomain)
+
+        # Photon nu-scatter includes both the surviving primary photon and all
+        # banked secondary photons. Store this complete production operator as
+        # scatter and use a row-constant multiplicity so that multigroup Monte
+        # Carlo recovers the physical scattering rate while NU_SCATTER remains
+        # the complete operator used by deterministic solvers.
+        if self.particle_type == openmc.ParticleType.PHOTON:
+            production = self.get_mgxs(domain, 'nu-scatter matrix')
+            xsdata.set_scatter_matrix_mgxs(
+                production, temperature=temperature, xs_type=xs_type,
+                nuclide=[nuclide], subdomain=subdomain)
+            i = xsdata._temperature_index(temperature)
+            total = xsdata.total[i]
+            absorption = xsdata.absorption[i]
+            production = xsdata.scatter_matrix[i][:, :, 0]
+            if not all(np.all(np.isfinite(x))
+                       for x in (total, absorption, production)):
+                raise ValueError('Photon MGXS data contains non-finite values.')
+
+            scatter = total - absorption
+            production_sum = np.sum(production, axis=1)
+            active = (scatter > 0.0) & (production_sum > 0.0)
+            empty = (scatter == 0.0) & (production_sum == 0.0)
+            missing = (scatter > 0.0) & (production_sum == 0.0)
+            if np.any(missing):
+                groups = (np.flatnonzero(missing) + 1).tolist()
+                raise ValueError(
+                    f'Photon MGXS data for {xsdata_name} has positive scatter '
+                    f'but no production in groups {groups}. Increase the '
+                    'particle count or check the outgoing energy bounds.')
+            if not np.all(active | empty):
+                raise ValueError(
+                    'Photon MGXS data has inconsistent total, absorption, and '
+                    'production cross sections.')
+
+            multiplicity = np.ones_like(production)
+            multiplicity[active, :] = (
+                production_sum[active] / scatter[active])[:, np.newaxis]
+            xsdata.set_multiplicity_matrix(multiplicity, temperature)
+            using_multiplicity = False
 
         # If multiplicity matrix is available, prefer that
-        if 'multiplicity matrix' in self.mgxs_types:
+        elif 'multiplicity matrix' in self.mgxs_types:
             mymgxs = self.get_mgxs(domain, 'multiplicity matrix')
-            xsdata.set_multiplicity_matrix_mgxs(mymgxs, xs_type=xs_type,
+            xsdata.set_multiplicity_matrix_mgxs(mymgxs, temperature=temperature,
+                                                xs_type=xs_type,
                                                 nuclide=[nuclide],
                                                 subdomain=subdomain)
             using_multiplicity = True
@@ -1176,6 +1293,7 @@ class Library:
             scatt_mgxs = self.get_mgxs(domain, 'scatter matrix')
             nuscatt_mgxs = self.get_mgxs(domain, 'nu-scatter matrix')
             xsdata.set_multiplicity_matrix_mgxs(nuscatt_mgxs, scatt_mgxs,
+                                                temperature=temperature,
                                                 xs_type=xs_type,
                                                 nuclide=[nuclide],
                                                 subdomain=subdomain)
@@ -1188,6 +1306,7 @@ class Library:
             nuscatt_mgxs = \
                 self.get_mgxs(domain, 'consistent nu-scatter matrix')
             xsdata.set_multiplicity_matrix_mgxs(nuscatt_mgxs, scatt_mgxs,
+                                                temperature=temperature,
                                                 xs_type=xs_type,
                                                 nuclide=[nuclide],
                                                 subdomain=subdomain)
@@ -1196,13 +1315,16 @@ class Library:
         else:
             using_multiplicity = False
 
-        if using_multiplicity:
+        if self.particle_type == openmc.ParticleType.PHOTON:
+            pass
+        elif using_multiplicity:
             if 'nu-scatter matrix' in self.mgxs_types:
                 nuscatt_mgxs = self.get_mgxs(domain, 'nu-scatter matrix')
             else:
                 nuscatt_mgxs = \
                     self.get_mgxs(domain, 'consistent nu-scatter matrix')
-            xsdata.set_scatter_matrix_mgxs(nuscatt_mgxs, xs_type=xs_type,
+            xsdata.set_scatter_matrix_mgxs(nuscatt_mgxs, temperature=temperature,
+                                           xs_type=xs_type,
                                            nuclide=[nuclide],
                                            subdomain=subdomain)
         else:
@@ -1213,7 +1335,8 @@ class Library:
                 else:
                     nuscatt_mgxs = \
                         self.get_mgxs(domain, 'consistent nu-scatter matrix')
-                xsdata.set_scatter_matrix_mgxs(nuscatt_mgxs, xs_type=xs_type,
+                xsdata.set_scatter_matrix_mgxs(nuscatt_mgxs, temperature=temperature,
+                                               xs_type=xs_type,
                                                nuclide=[nuclide],
                                                subdomain=subdomain)
 
@@ -1253,14 +1376,23 @@ class Library:
                       'are ignored since multiplicity or nu-scatter matrices '\
                       'were not tallied for ' + xsdata_name
                 warn(msg, RuntimeWarning)
-                xsdata.set_scatter_matrix_mgxs(scatt_mgxs, xs_type=xs_type,
+
+                if 'scatter matrix' in self.mgxs_types:
+                    scatt_mgxs = self.get_mgxs(domain, 'scatter matrix')
+                elif 'consistent scatter matrix' in self.mgxs_types:
+                    scatt_mgxs = self.get_mgxs(domain, 'consistent scatter matrix')
+                else:
+                    raise ValueError(f'No scatter matrix found for {xsdata_name}.')
+
+                xsdata.set_scatter_matrix_mgxs(scatt_mgxs, temperature=temperature,
+                                               xs_type=xs_type,
                                                nuclide=[nuclide],
                                                subdomain=subdomain)
 
         return xsdata
 
     def create_mg_library(self, xs_type='macro', xsdata_names=None,
-                          apply_domain_chi=False):
+                          apply_domain_chi=False, temperature=ROOM_TEMPERATURE_KELVIN):
         """Creates an openmc.MGXSLibrary object to contain the MGXS data for the
         Multi-Group mode of OpenMC.
 
@@ -1286,6 +1418,9 @@ class Library:
             downstream multigroup solvers that precompute a material-specific
             chi before the transport solve provides group-wise fluxes. Defaults
             to False.
+        temperature : float, optional
+            The temperature to set in the MGXSLibrary object. Defaults to 294 K
+            (room temperature).
 
         Returns
         -------
@@ -1320,7 +1455,8 @@ class Library:
 
         # Initialize file
         mgxs_file = openmc.MGXSLibrary(
-            self.energy_groups, num_delayed_groups=self.num_delayed_groups)
+            self.energy_groups, num_delayed_groups=self.num_delayed_groups,
+            particle_type=self.particle_type)
 
         if self.domain_type == 'mesh':
             # Create the xsdata objects and add to the mgxs_file
@@ -1336,7 +1472,7 @@ class Library:
                     else:
                         xsdata_name = xsdata_names[i]
 
-                    # Create XSdata and Macroscopic for this domain
+                    # Create XSdata for this domain
                     xsdata = self.get_xsdata(domain, xsdata_name,
                                              subdomain=subdomain)
                     mgxs_file.add_xsdata(xsdata)
@@ -1454,23 +1590,22 @@ class Library:
             geometry.root_universe = root
             materials = openmc.Materials()
 
-            for i, subdomain in enumerate(self.domains[0].indices):
+            for i, _ in enumerate(self.domains[0].indices):
                 xsdata = mgxs_file.xsdatas[i]
 
                 # Build the macroscopic and assign it to the cell of
                 # interest
-                macroscopic = openmc.Macroscopic(name=xsdata.name)
 
                 # Create Material and add to collection
                 material = openmc.Material(name=xsdata.name)
-                material.add_macroscopic(macroscopic)
+                material.add_macroscopic(xsdata.name)
                 materials.append(material)
 
                 # Set the materials for each of the universes
                 cells[i].fill = materials[i]
 
         else:
-            # Create a copy of the Geometry for these Macroscopics
+            # Create a copy of the Geometry for these materials
             geometry = copy.deepcopy(self.geometry)
             materials = openmc.Materials()
 
@@ -1480,12 +1615,9 @@ class Library:
             # Create the xsdata object and add it to the mgxs_file
             for i, domain in enumerate(self.domains):
                 xsdata = mgxs_file.xsdatas[i]
-
-                macroscopic = openmc.Macroscopic(name=xsdata.name)
-
                 # Create Material and add to collection
                 material = openmc.Material(name=xsdata.name)
-                material.add_macroscopic(macroscopic)
+                material.add_macroscopic(xsdata.name)
                 materials.append(material)
 
                 # Differentiate Geometry with new Material
@@ -1499,12 +1631,42 @@ class Library:
                     for cell in all_cells:
                         if not isinstance(cell.fill, openmc.Material):
                             warn('If the library domain includes a lattice or universe cell '
-                            'in conjunction with a consituent cell of that lattice/universe, '
-                            'the multi-group simulation will fail')
+                                 'in conjunction with a consituent cell of that lattice/universe, '
+                                 'the multi-group simulation will fail')
                         if cell.id == domain.id:
                             cell.fill = material
 
         return mgxs_file, materials, geometry
+
+    def _validate_photon_configuration(self, require_complete=False):
+        """Validate settings supported by photon MGXS generation."""
+        errors = []
+        supported_types = {'total', 'absorption', 'nu-scatter matrix'}
+        unsupported = set(self.mgxs_types) - supported_types
+        if unsupported:
+            errors.append(f'unsupported MGXS types: {sorted(unsupported)}')
+        if self.by_nuclide:
+            errors.append('by_nuclide must be False')
+        if self.correction is not None:
+            errors.append('correction must be None')
+        if self.num_polar != 1 or self.num_azimuthal != 1:
+            errors.append('num_polar and num_azimuthal must both be one')
+        if self.estimator not in (None, 'tracklength'):
+            errors.append('estimator must be None or "tracklength"')
+        if self.scatter_format != 'legendre':
+            errors.append('scatter_format must be "legendre"')
+        if self.legendre_order != 0:
+            errors.append('legendre_order must be zero')
+        if self.histogram_bins != 16:
+            errors.append('histogram_bins must retain its default value of 16')
+        if require_complete:
+            missing = supported_types - set(self.mgxs_types)
+            if missing:
+                errors.append(f'missing required MGXS types: {sorted(missing)}')
+
+        if errors:
+            raise ValueError(
+                'Invalid photon MGXS configuration: ' + '; '.join(errors))
 
     def check_library_for_openmc_mgxs(self):
         """This routine will check the MGXS Types within a Library
@@ -1535,6 +1697,10 @@ class Library:
         """
 
         error_flag = False
+
+        if self.particle_type == openmc.ParticleType.PHOTON:
+            self._validate_photon_configuration(require_complete=True)
+            return
 
         # if correction is 'P0', then transport must be provided
         # otherwise total must be provided
@@ -1570,7 +1736,7 @@ class Library:
         if 'nu-scatter matrix' not in self.mgxs_types and \
             'consistent nu-scatter matrix' not in self.mgxs_types and \
             'scatter matrix' not in self.mgxs_types and \
-            'consistent scatter matrix' not in self.mgxs_types:
+                'consistent scatter matrix' not in self.mgxs_types:
             error_flag = True
             warn('A "nu-scatter matrix", "consistent nu-scatter matrix", '
                  '"scatter matrix", or "consistent scatter matrix" MGXS '

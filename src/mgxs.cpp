@@ -356,12 +356,8 @@ Mgxs::Mgxs(const std::string& in_name, const vector<double>& mat_kTs,
           if ((micros[m]->kTs[k] <= temp_desired) &&
               (temp_desired < micros[m]->kTs[k + 1])) {
             micro_t[m] = k;
-            if (k == 0) {
-              micro_t_interp[m] = (temp_desired - micros[m]->kTs[k]) /
-                                  (micros[m]->kTs[k + 1] - micros[m]->kTs[k]);
-            } else {
-              micro_t_interp[m] = 1.;
-            }
+            micro_t_interp[m] = (temp_desired - micros[m]->kTs[k]) /
+                                (micros[m]->kTs[k + 1] - micros[m]->kTs[k]);
           }
         }
       } // end switch

@@ -1340,8 +1340,17 @@ def test_convert_to_multigroup_cell_wise_generation_model(
     Path('ce.xml').touch()
     model.materials.cross_sections = 'ce.xml'
     model.settings.run_mode = 'fixed source'
-    model.settings.source = openmc.IndependentSource(
-        constraints={'domains': [water]})
+    # A MeshSource can be constrained itself as well as through its element
+    # sources, and both need remapping
+    mesh = openmc.RegularMesh()
+    mesh.lower_left = (-3.0, -3.0, -3.0)
+    mesh.upper_right = (3.0, 3.0, 3.0)
+    mesh.dimension = (1, 1, 1)
+    element = openmc.IndependentSource(constraints={'domains': [water]})
+    model.settings.source = [
+        openmc.IndependentSource(constraints={'domains': [water]}),
+        openmc.MeshSource(mesh, [element], constraints={'domains': [water]}),
+    ]
 
     captured = {}
 
@@ -1359,8 +1368,10 @@ def test_convert_to_multigroup_cell_wise_generation_model(
     assert gen_model.materials.cross_sections == Path('ce.xml')
     water_clones = sorted([cells[1].fill.id, cells[2].fill.id])
     assert water.id not in water_clones
-    for source in (model.settings.source[0], gen_model.settings.source[0]):
-        assert sorted(source.constraints['domain_ids']) == water_clones
+    for sources in (model.settings.source, gen_model.settings.source):
+        independent, mesh_source = sources
+        for source in (independent, mesh_source, mesh_source.sources[0]):
+            assert sorted(source.constraints['domain_ids']) == water_clones
 
 
 def test_convert_to_multigroup_validation(run_in_tmpdir):

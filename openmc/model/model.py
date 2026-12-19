@@ -3098,11 +3098,13 @@ class Model:
 
                 # Point source domain constraints on an original material at
                 # all of its clones, in both the model's sources and the
-                # sources of the generation run
+                # sources of the generation run. A MeshSource can have its own
+                # constraints as well as those on its element sources
                 for source in [*self.settings.source, *settings.source]:
-                    inner = source.sources if isinstance(
-                        source, openmc.MeshSource) else [source]
-                    for src in inner:
+                    srcs = [source]
+                    if isinstance(source, openmc.MeshSource):
+                        srcs.extend(source.sources)
+                    for src in srcs:
                         constraints = src._constraints
                         if constraints.get('domain_type') != 'material':
                             continue

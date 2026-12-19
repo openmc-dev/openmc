@@ -334,6 +334,22 @@ def test_tabular():
     assert np.all(weights != 1.0)
 
 
+@pytest.mark.parametrize('heights', [
+    (1.0, 1.0 + 2.0**-50), (1.0, 1.0 - 2.0**-50),
+    (1.0, 1.0), (0.0, 2.0), (2.0, 0.0),
+])
+def test_tabular_linear_linear_quantiles(heights):
+    d = openmc.stats.Tabular([0.0, 1.0], heights, 'linear-linear')
+    x, weights = d.sample(32, seed=17)
+
+    # Integrating the linear PDF up to each sample recovers the uniform draw.
+    left, right = heights
+    cdf = (2.0*left*x + (right - left)*x**2) / (left + right)
+    uniform = np.random.RandomState(17).random_sample(x.size)
+    np.testing.assert_allclose(cdf, uniform, rtol=0.0, atol=2e-14)
+    np.testing.assert_array_equal(weights, np.ones_like(x))
+
+
 def test_tabular_from_xml():
     x = np.array([0.0, 5.0, 7.0, 10.0])
     p = np.array([10.0, 20.0, 5.0, 6.0])

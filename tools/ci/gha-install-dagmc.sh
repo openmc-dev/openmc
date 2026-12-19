@@ -1,4 +1,3 @@
-
 #!/bin/bash
 set -ex
 
@@ -6,6 +5,8 @@ set -ex
 DAGMC_BRANCH='develop'
 DAGMC_REPO='https://github.com/svalinn/dagmc'
 DAGMC_INSTALL_DIR=$HOME/DAGMC/
+
+CURRENT_DIR=$(pwd)
 
 # DAGMC Install
 pushd $HOME

@@ -567,7 +567,7 @@ def decay_particle_energy(nuclide: str, particle: str) -> Univariate | None:
     for the first time, you need to ensure that a depletion chain has been
     specified in openmc.config['chain_file'].
 
-    .. versionadded:: 0.15.1
+    .. versionadded:: 0.16.1
 
     Parameters
     ----------
@@ -639,7 +639,7 @@ def decay_neutron_energy(nuclide: str) -> Univariate | None:
     for the first time, you need to ensure that a depletion chain has been
     specified in openmc.config['chain_file'].
 
-    .. versionadded:: 0.15.1
+    .. versionadded:: 0.16.1
 
     Parameters
     ----------

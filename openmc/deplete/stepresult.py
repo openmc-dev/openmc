@@ -247,6 +247,46 @@ class StepResult:
         material.volume = vol
         return material
 
+    def _use_parallel_hdf5(self, filename, step):
+        """Determine whether all processes write to the file in parallel
+
+        HDF5 does not support independent parallel writes to compressed
+        datasets, so a file with compressed datasets has to be written by the
+        root process only.
+
+        Parameters
+        ----------
+        filename : str
+            The filename to write to
+        step : int
+            What step is this?
+
+        Returns
+        -------
+        bool
+            Whether to write in parallel (same value on all processes)
+
+        """
+        if not h5py.get_config().mpi or comm.size == 1:
+            return False
+
+        compressed = self.hdf5_compression is not None
+        if comm.rank == 0 and step > 0:
+            # Compression is fixed when a dataset is created, so an existing
+            # file takes precedence over the requested compression
+            try:
+                with h5py.File(filename, 'r') as handle:
+                    if "number" in handle:
+                        compressed = any(
+                            dset.id.get_create_plist().get_nfilters() > 0
+                            for dset in handle.values()
+                            if isinstance(dset, h5py.Dataset))
+            except Exception:
+                # File doesn't exist or can't be read. Don't raise here since
+                # the other processes are waiting for the broadcast below.
+                pass
+        return not comm.bcast(compressed)
+
     def export_to_hdf5(self, filename, step, write_rates: bool = False):
         """Export results to an HDF5 file
 
@@ -263,20 +303,13 @@ class StepResult:
         # Write new file if first time step, else add to existing file
         kwargs = {'mode': "w" if step == 0 else "a"}
 
-        if h5py.get_config().mpi and comm.size > 1:
-            # Write results in parallel — compression not supported
-            saved_compression = self.hdf5_compression
-            if self.hdf5_compression is not None:
-                if comm.rank == 0 and step == 0:
-                    warnings.warn("HDF5 compression is not supported with "
-                                  "parallel I/O; writing without compression")
-                self.hdf5_compression = None
+        if self._use_parallel_hdf5(filename, step):
+            # Write results in parallel
             kwargs['driver'] = 'mpio'
             kwargs['comm'] = comm
             with h5py.File(filename, **kwargs) as handle:
                 self._to_hdf5(handle, step, parallel=True,
                               write_rates=write_rates)
-            self.hdf5_compression = saved_compression
         else:
             # Gather results at root process
             all_results = comm.gather(self)
@@ -618,12 +651,15 @@ class StepResult:
 
             .. versionadded:: 0.14.0
         hdf5_dtype : str, optional
-            dtype for number and reaction rate datasets, float32 or float64
+            dtype for number and reaction rate datasets, float32 or float64.
+            Has no effect when adding to an existing file.
 
             .. versionadded:: 0.15.4
         hdf5_compression : str, optional
             Compression for number and reaction rate datasets.
-            Accepted values are 'gzip' and 'lzf'. Ignored with parallel HDF5.
+            Accepted values are 'gzip' and 'lzf'. Compressed files are written
+            by a single process, even if parallel HDF5 is available. Has no
+            effect when adding to an existing file.
 
             .. versionadded:: 0.15.4
         """

@@ -928,11 +928,14 @@ class Integrator(ABC):
             .. versionadded:: 0.15.3
         hdf5_dtype : str, optional
             dtype for number and reaction rate datasets, float32 or float64.
+            Has no effect when adding to an existing file.
 
             .. versionadded:: 0.15.4
         hdf5_compression : str, optional
             Compression for number and reaction rate datasets.
-            Accepted values are 'gzip' and 'lzf'. Ignored with parallel HDF5.
+            Accepted values are 'gzip' and 'lzf'. Compressed files are written
+            by a single process, even if parallel HDF5 is available. Has no
+            effect when adding to an existing file.
 
             .. versionadded:: 0.15.4
         """
@@ -1404,11 +1407,14 @@ class SIIntegrator(Integrator):
             .. versionadded:: 0.15.3
         hdf5_dtype : str, optional
             dtype for number and reaction rate datasets, float32 or float64.
+            Has no effect when adding to an existing file.
 
             .. versionadded:: 0.15.4
         hdf5_compression : str, optional
             Compression for number and reaction rate datasets.
-            Accepted values are 'gzip' and 'lzf'. Ignored with parallel HDF5.
+            Accepted values are 'gzip' and 'lzf'. Compressed files are written
+            by a single process, even if parallel HDF5 is available. Has no
+            effect when adding to an existing file.
 
             .. versionadded:: 0.15.4
         """

@@ -1,5 +1,6 @@
 #include "openmc/random_ray/random_ray.h"
 
+#include "openmc/cell.h"
 #include "openmc/constants.h"
 #include "openmc/geometry.h"
 #include "openmc/message_passing.h"
@@ -9,11 +10,11 @@
 #include "openmc/search.h"
 #include "openmc/settings.h"
 #include "openmc/simulation.h"
-
 #include <numeric>
 
 #include "openmc/distribution_spatial.h"
 #include "openmc/random_dist.h"
+#include "openmc/random_ray/decomposition_map.h"
 #include "openmc/source.h"
 
 namespace openmc {
@@ -239,6 +240,7 @@ double RandomRay::distance_inactive_;
 double RandomRay::distance_active_;
 unique_ptr<Source> RandomRay::ray_source_;
 RandomRaySourceShape RandomRay::source_shape_ {RandomRaySourceShape::FLAT};
+RandomRayGeomDim RandomRay::geom_dim_ {RandomRayGeomDim::THREE_DIM};
 RandomRaySampleMethod RandomRay::sample_method_ {RandomRaySampleMethod::PRNG};
 
 RandomRay::RandomRay()
@@ -261,12 +263,15 @@ RandomRay::RandomRay(uint64_t ray_id, FlatSourceDomain* domain) : RandomRay()
 uint64_t RandomRay::transport_history_based_single_ray()
 {
   using namespace openmc;
+  int n_start = n_event();
+
   while (alive()) {
     event_advance_ray();
+
     if (!alive())
       break;
     event_cross_surface();
-    // If ray has too many events, display warning and kill it
+
     if (n_event() >= settings::max_particle_events) {
       warning("Ray " + std::to_string(id()) +
               " underwent maximum number of events, terminating ray.");
@@ -274,7 +279,8 @@ uint64_t RandomRay::transport_history_based_single_ray()
     }
   }
 
-  return n_event();
+  int delta_n = n_event() - n_start;
+  return delta_n;
 }
 
 // Transports ray across a single source region
@@ -288,11 +294,40 @@ void RandomRay::event_advance_ray()
   boundary() = distance_to_boundary(*this);
   double distance = boundary().distance();
 
+#ifdef OPENMC_MPI
+  // Only consumed by calculate_rank_load(), which runs during the load
+  // balancing window; past it these atomics would be pure contention on a
+  // counter nobody reads.
+  if (mpi::n_procs > 1 && simulation::current_batch <= ITER_LOAD_BALANCE) {
+    // If domain decomposition is being used, update counter for
+    // ray trace operations in source region for load estimation
+    int64_t sr = domain_->lookup_base_source_region_idx(*this);
+    for (int i = 0; i < n_coord(); i++) {
+      Cell& c {*model::cells[coord(i).cell()]};
+      // Threads routinely transport rays through the same base source region,
+      // so this counter is shared and must be updated atomically
+#pragma omp atomic
+      mpi::decomp_map.num_base_source_region_RT_[sr] += c.n_surfaces();
+    }
+  }
+#endif
+
   if (distance < 0.0) {
     mark_as_lost("Negative transport distance detected for particle " +
                  std::to_string(id()));
     return;
   }
+
+  // Record the state of the ray on entry to this cell. If the ray leaves this
+  // MPI rank's subdomain part way through the cell (between two bins of a
+  // source region mesh), it is handed over in this state, and the next rank
+  // traces the cell again and skips the segments attenuated here. Every
+  // segment is then the same as without domain decomposition, which would not
+  // be the case if the next rank started a new ray trace from a point inside
+  // the cell.
+  entry_distance_travelled_ = distance_travelled_;
+  entry_is_active_ = is_active_;
+  n_segments_done_ = 0;
 
   if (is_active_) {
     // If the ray is in the active length, need to check if it has
@@ -304,8 +339,8 @@ void RandomRay::event_advance_ray()
       wgt() = 0.0;
     }
 
-    distance_travelled_ += distance;
     attenuate_flux(distance, true);
+    distance_travelled_ += distance;
   } else {
     // If the ray is still in the dead zone, need to check if it
     // has entered the active phase. If so, split into two segments (one
@@ -313,9 +348,14 @@ void RandomRay::event_advance_ray()
     // first part of the active length) and attenuate each. Otherwise, if the
     // full length of the segment is within the dead zone, attenuate as normal.
     if (distance_travelled_ + distance >= distance_inactive_) {
-      is_active_ = true;
       double distance_dead = distance_inactive_ - distance_travelled_;
       attenuate_flux(distance_dead, false);
+      is_active_ = true;
+      distance_travelled_ = 0.0;
+
+      if (has_left_subdomain()) {
+        return;
+      }
 
       double distance_alive = distance - distance_dead;
 
@@ -328,10 +368,14 @@ void RandomRay::event_advance_ray()
       attenuate_flux(distance_alive, true, distance_dead);
       distance_travelled_ = distance_alive;
     } else {
-      distance_travelled_ += distance;
       attenuate_flux(distance, false);
+      distance_travelled_ += distance;
     }
   }
+
+  // The ray has crossed the whole cell, so there is nothing to skip in the
+  // next one
+  n_segments_to_skip_ = 0;
 
   // Advance particle
   for (int j = 0; j < n_coord(); ++j) {
@@ -351,8 +395,13 @@ void RandomRay::attenuate_flux(double distance, bool is_active, double offset)
   if (mesh_idx == C_NONE) {
     // If there's no mesh being applied to this cell, then
     // we just attenuate the flux as normal, and set
-    // the mesh bin to 0
-    attenuate_flux_inner(distance, is_active, sr, 0, r());
+    // the mesh bin to 0 (unless the rank this ray came from already did so)
+    if (n_segments_done_ >= n_segments_to_skip_) {
+      attenuate_flux_inner(distance, is_active, sr, 0, r());
+    }
+    if (!has_left_subdomain()) {
+      n_segments_done_++;
+    }
   } else {
     // If there is a mesh being applied to this cell, then
     // we loop over all the bin crossings and attenuate
@@ -375,10 +424,45 @@ void RandomRay::attenuate_flux(double distance, bool is_active, double offset)
     // Loop over all mesh bins and attenuate flux
     for (int b = 0; b < mesh_bins_.size(); b++) {
       double physical_length = reduced_distance * mesh_fractional_lengths_[b];
+
+#ifdef OPENMC_MPI
+      if (mpi::n_procs > 1 && simulation::current_batch <= ITER_LOAD_BALANCE) {
+        // Shared across threads; see the note in event_advance_ray()
+#pragma omp atomic
+        mpi::decomp_map.num_mesh_bin_RT_[sr] += 1;
+      }
+#endif
+
+      // Skip the segments that the rank this ray came from already attenuated
+      // the ray over. They are still counted above, because this rank has ray
+      // traced them again and that is part of its load.
+      if (n_segments_done_ < n_segments_to_skip_) {
+        start += physical_length * u();
+        n_segments_done_++;
+        continue;
+      }
+
       attenuate_flux_inner(
         physical_length, is_active, sr, mesh_bins_[b], start);
+
+      // If the ray has left the MPI subdomain, stop transport here
+      if (has_left_subdomain()) {
+        break;
+      }
+
       start += physical_length * u();
+      n_segments_done_++;
     }
+  }
+
+  // If the ray has left my subdomain, buffer it in the state it had on entry
+  // to this cell. The receiving rank skips the first n_segments_done_ segments.
+  if (has_left_subdomain()) {
+#ifdef OPENMC_DAGMC_ENABLED
+    history().rollback_last_intersection();
+#endif
+    pack_ray_for_buffer(entry_distance_travelled_, entry_is_active_);
+    wgt() = 0.0;
   }
 }
 
@@ -386,6 +470,23 @@ void RandomRay::attenuate_flux_inner(
   double distance, bool is_active, int64_t sr, int mesh_bin, Position r)
 {
   SourceRegionKey sr_key {sr, mesh_bin};
+
+#ifdef OPENMC_MPI
+  if (mpi::n_procs > 1) {
+    // Check which rank owns the source region at the current position
+    Position midpoint = r + u() * (distance / 2.0);
+    int owner = mpi::decomp_map.find_owner(SourceRegionKey(sr, mesh_bin),
+      midpoint, domain_->discovered_source_regions_);
+
+    // If current rank is not the owner return and mark as not local.
+    if (owner != mpi::rank) {
+      is_local_ = false;
+      owner_rank_ = owner;
+      return;
+    }
+  }
+#endif
+
   SourceRegionHandle srh;
   srh = domain_->get_subdivided_source_region_handle(sr_key, r, u());
   if (srh.is_numerical_fp_artifact_) {
@@ -450,6 +551,7 @@ void RandomRay::attenuate_flux_flat_source(
 
   // If ray is in the active phase (not in dead zone), make contributions to
   // source region bookkeeping
+  Position midpoint = r + u() * (distance / 2.0);
 
   // Aquire lock for source region
   srh.lock();
@@ -464,6 +566,7 @@ void RandomRay::attenuate_flux_flat_source(
     // Accomulate volume (ray distance) into this iteration's estimate
     // of the source region's volume
     srh.volume() += distance;
+    srh.centroid_iteration() += midpoint * distance;
 
     srh.n_hits() += 1;
   }
@@ -471,7 +574,6 @@ void RandomRay::attenuate_flux_flat_source(
   // Tally valid position inside the source region (e.g., midpoint of
   // the ray) if not done already
   if (!srh.position_recorded()) {
-    Position midpoint = r + u() * (distance / 2.0);
     srh.position() = midpoint;
     srh.position_recorded() = 1;
   }
@@ -487,11 +589,11 @@ void RandomRay::attenuate_flux_flat_source_void(
   // The number of geometric intersections is counted for reporting purposes
   n_event()++;
 
-  int material = srh.material();
-
   // If ray is in the active phase (not in dead zone), make contributions to
   // source region bookkeeping
   if (is_active) {
+
+    Position midpoint = r + u() * (distance / 2.0);
 
     // Aquire lock for source region
     srh.lock();
@@ -505,13 +607,13 @@ void RandomRay::attenuate_flux_flat_source_void(
     // Accomulate volume (ray distance) into this iteration's estimate
     // of the source region's volume
     srh.volume() += distance;
+    srh.centroid_iteration() += midpoint * distance;
     srh.volume_sq() += distance * distance;
     srh.n_hits() += 1;
 
     // Tally valid position inside the source region (e.g., midpoint of
     // the ray) if not done already
     if (!srh.position_recorded()) {
-      Position midpoint = r + u() * (distance / 2.0);
       srh.position() = midpoint;
       srh.position_recorded() = 1;
     }
@@ -642,6 +744,14 @@ void RandomRay::attenuate_flux_linear_source(
     moment_matrix_estimate *= distance;
     srh.mom_matrix() += moment_matrix_estimate;
 
+    // With the source gradient limiter enabled, grow the region's sampled
+    // bounding box with this segment's endpoints, which lie on the region
+    // boundary (or inside it, where the ray starts or ends).
+    if (FlatSourceDomain::source_gradient_limiter_) {
+      srh.extent().expand(r);
+      srh.extent().expand(r + distance * u());
+    }
+
     srh.n_hits() += 1;
   }
 
@@ -768,13 +878,128 @@ void RandomRay::attenuate_flux_linear_source_void(
   }
 }
 
+void RandomRay::restart_ray(FlatSourceDomain* domain, RayExchangeData& data,
+  float* angular_flux, LocalCoord* coord, int* cell_last_data)
+{
+
+  domain_ = domain;
+  distance_travelled_ = data.distance_travelled;
+  owner_rank_ = mpi::rank;
+  n_transfers_ = data.n_transfers;
+
+  // A restarted ray is local again. This is correct today only because
+  // RayBank rebuilds my_ray_list_ from value-initialized objects every
+  // round; set it explicitly so that reusing the list in place cannot
+  // silently re-buffer the ray immediately.
+  is_local_ = true;
+
+  // A ray that keeps being handed between ranks without ever depositing is
+  // a sign that two ranks disagree about who owns a region. Terminate it
+  // rather than letting it hang every rank in the job.
+  if (n_transfers_ > MAX_RAY_TRANSFERS) {
+    warning("Ray " + std::to_string(data.ray_id) +
+            " was transferred between "
+            "MPI ranks " +
+            std::to_string(n_transfers_) + " times, terminating ray.");
+    wgt() = 0.0;
+    return;
+  }
+  ntemperature_ = domain->ntemperature_;
+
+  // Restore particle event counter from the transmitted ray
+  // This preserves the event count across MPI rank boundaries
+  n_event() = data.n_event;
+
+  is_active_ = data.is_active;
+  n_segments_to_skip_ = data.n_segments_done;
+
+  wgt() = 1.0;
+
+  // set identifier for particle
+  id() = data.ray_id;
+
+  // Restore GeometryState scalar fields
+  n_coord() = data.n_coord;
+  cell_instance() = data.cell_instance;
+  n_coord_last() = data.n_coord_last;
+  material() = data.material;
+  material_last() = data.material_last;
+  sqrtkT() = data.sqrtkT;
+  sqrtkT_last() = data.sqrtkT_last;
+  surface() = data.surface;
+
+  // Restore LocalCoord vector data (coord_)
+  // The vectors were already sized to model::n_coord_levels in the
+  // GeometryState constructor LocalCoord is POD so we can just copy the entire
+  // structure
+  const int n_coord_max = model::n_coord_levels;
+  for (int i = 0; i < n_coord_max; i++) {
+    this->coord(i) = coord[i];
+    cell_last(i) = cell_last_data[i];
+  }
+
+  u() = data.direction;
+
+  // The ray is now back at the point where it entered the cell it was in when
+  // it left the previous subdomain. It is not moved to the point where it left:
+  // event_advance_ray() traces that cell again and skips the segments that the
+  // previous rank attenuated the ray over.
+
+#ifdef OPENMC_DAGMC_ENABLED
+  // Restore DAGMC fields
+  // Restore last_dir and rebuild the history by adding entities in reverse
+  // order
+  last_dir() = data.last_dir;
+  for (int i = data.n_handles - 1; i >= 0; i--) {
+    history().add_entity(data.handles[i]);
+  }
+#endif
+
+  // Set particle type and energy (for random ray, these are not actually used)
+  type() = ParticleType::neutron();
+  E() = 0.0;
+
+  // No need to call exhaustive_find_cell() since we have the full geometry
+  // state! Just verify we have valid cell information
+  if (lowest_coord().cell() == C_NONE) {
+    this->mark_as_lost("Received particle " + std::to_string(id()) +
+                       " with invalid cell information");
+  }
+
+  // Set birth cell attribute if not set
+  if (cell_born() == C_NONE)
+    cell_born() = lowest_coord().cell();
+
+  // Restore the angular flux carried by a ray already in transport.
+  if (!data.needs_initial_flux) {
+    for (int g = 0; g < negroups_; g++) {
+      angular_flux_[g] = angular_flux[g];
+    }
+  }
+  // Initialize ray's starting angular flux to starting location's isotropic
+  // source
+  else {
+    SourceRegionKey sr_key = domain_->lookup_source_region_key(*this);
+    SourceRegionHandle srh =
+      domain_->get_subdivided_source_region_handle(sr_key, r(), u());
+
+    if (!srh.is_numerical_fp_artifact_) {
+      for (int g = 0; g < negroups_; g++) {
+        angular_flux_[g] = srh.source(g);
+      }
+    }
+  }
+}
+
 void RandomRay::initialize_ray(uint64_t ray_id, FlatSourceDomain* domain)
 {
   domain_ = domain;
+  owner_rank_ = mpi::rank;
   ntemperature_ = domain->ntemperature_;
 
   // Reset particle event counter
   n_event() = 0;
+  n_transfers_ = 0;
 
   is_active_ = (distance_inactive_ <= 0.0);
 
@@ -807,6 +1032,7 @@ void RandomRay::initialize_ray(uint64_t ray_id, FlatSourceDomain* domain)
     if (!exhaustive_find_cell(*this)) {
       this->mark_as_lost(
         "Could not find the cell containing particle " + std::to_string(id()));
+      return;
     }
 
     // Set birth cell attribute
@@ -815,11 +1041,27 @@ void RandomRay::initialize_ray(uint64_t ray_id, FlatSourceDomain* domain)
   }
 
   SourceRegionKey sr_key = domain_->lookup_source_region_key(*this);
+
+#ifdef OPENMC_MPI
+  if (mpi::n_procs > 1) {
+    // Check if ray sampling site belongs to subdomain
+    owner_rank_ = mpi::decomp_map.find_owner(
+      sr_key, r(), domain_->discovered_source_regions_);
+
+    if (owner_rank_ != mpi::rank) {
+      for (int g = 0; g < negroups_; g++) {
+        angular_flux_[g] = 0.0;
+      }
+      pack_ray_for_buffer(0.0, is_active_, true);
+      is_local_ = false;
+      return;
+    }
+  }
+#endif
+
   SourceRegionHandle srh =
     domain_->get_subdivided_source_region_handle(sr_key, r(), u());
 
-  // Initialize ray's starting angular flux to starting location's isotropic
-  // source
   if (!srh.is_numerical_fp_artifact_) {
     for (int g = 0; g < negroups_; g++) {
       angular_flux_[g] = srh.source(g);
@@ -875,6 +1117,70 @@ SourceSite RandomRay::sample_halton()
   site.u.z = std::sin(azi) * c;
 
   return site;
+}
+
+bool RandomRay::has_left_subdomain()
+{
+  return !is_local_;
+}
+
+void RandomRay::pack_ray_for_buffer(
+  double distance_travelled, bool is_active, bool needs_initial_flux)
+{
+  // Recorded for diagnostics only; the receiving rank takes the position from
+  // the buffered geometry state (see restart_ray)
+  exchange_data_.position = r();
+  exchange_data_.n_transfers = ++n_transfers_;
+  exchange_data_.direction = u();
+  exchange_data_.angular_flux = angular_flux_;
+  exchange_data_.distance_travelled = distance_travelled;
+  exchange_data_.n_segments_done = n_segments_done_;
+  exchange_data_.surface = surface();
+  exchange_data_.is_active = is_active;
+  exchange_data_.needs_initial_flux = needs_initial_flux;
+  exchange_data_.ray_id = id();
+  exchange_data_.n_event = n_event();
+
+  // Pack GeometryState scalar fields
+  exchange_data_.n_coord = n_coord();
+  exchange_data_.cell_instance = cell_instance();
+  exchange_data_.n_coord_last = n_coord_last();
+  exchange_data_.material = material();
+  exchange_data_.material_last = material_last();
+  exchange_data_.sqrtkT = sqrtkT();
+  exchange_data_.sqrtkT_last = sqrtkT_last();
+
+  // Pack GeometryState vector fields
+  // LocalCoord is POD, so we can just copy the entire vector
+  // We always pack model::n_coord_levels elements to ensure consistent sizes
+  const int n_coord_max = model::n_coord_levels;
+
+  exchange_data_.coord.resize(n_coord_max);
+  exchange_data_.cell_last.resize(n_coord_max);
+
+  for (int i = 0; i < n_coord_max; i++) {
+    exchange_data_.coord[i] = coord(i);
+    exchange_data_.cell_last[i] = cell_last(i);
+  }
+
+#ifdef OPENMC_DAGMC_ENABLED
+  // Pack DAGMC fields
+  // Extract up to MAX_N_HANDLES from the ray history by rolling back
+  exchange_data_.last_dir = last_dir();
+  exchange_data_.n_handles = 0;
+
+  for (int i = 0; i < MAX_N_HANDLES; i++) {
+    moab::EntityHandle handle;
+    if (history().get_last_intersection(handle) == moab::MB_SUCCESS) {
+      exchange_data_.handles[i] = handle;
+      exchange_data_.n_handles++;
+      history().rollback_last_intersection();
+    } else {
+      // No more handles in history
+      break;
+    }
+  }
+#endif
 }
 
 SourceSite RandomRay::sample_s2()

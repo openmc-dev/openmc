@@ -7,6 +7,7 @@
 #include "openmc/random_ray/parallel_map.h"
 #include "openmc/random_ray/source_region.h"
 #include "openmc/source.h"
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -61,6 +62,36 @@ inline bool is_adaptive_family(RandomRayVolumeEstimator e)
   return e == RandomRayVolumeEstimator::ADAPTIVE ||
          e == RandomRayVolumeEstimator::STRICT_ADAPTIVE;
 }
+
+// Struct to hold a final-batch snapshot of the naive volume treatment,
+// partitioned by mutually exclusive cause (the cause counts sum to n_naive),
+// for end-of-simulation reporting. The two demote-only decisions made from the
+// running accumulated flux (a strong accumulated feed and a negative
+// accumulated flux) are counted with first priority, so their counts equal the
+// decisions settled by the final batch. The per-batch strong-source test and
+// hit-starved causes count the remainder.
+struct DemotionStats {
+  int64_t n_naive {0};
+  int64_t n_latch {0};   // strong source, from the accumulated feed
+  int64_t n_strong {0};  // strong source, from the per-batch test
+  int64_t n_sign {0};    // negative accumulated flux
+  int64_t n_small {0};   // hit-starved
+  int64_t n_chronic {0}; // chronic negativity (strict adaptive)
+  // Final-batch counts of the strict adaptive estimator's non-negativity
+  // enforcement: regions whose negative batch flux was recomputed with the
+  // batch volume (rescued), and regions floored at the previous iterate
+  // after the rescue was insufficient or unavailable.
+  int64_t n_rescued {0}; // rescued (batch volume)
+  int64_t n_floored {0}; // floored (previous flux)
+};
+
+// DemotionStats is summed over MPI ranks as a flat int64_t array, so every
+// member must be int64_t. The assertion conducts a basic check of the size but
+// it does not guarantee that every member is int64_t.
+static_assert(sizeof(DemotionStats) % sizeof(int64_t) == 0 &&
+                std::has_unique_object_representations_v<DemotionStats>,
+  "All fields of DemotionStats must be int64_t. Any other types must be "
+  "handled separately. ");
 
 /*
  * The FlatSourceDomain class encompasses data and methods for storing
@@ -165,25 +196,8 @@ public:
   int64_t n_external_source_regions_ {0}; // Total number of source regions with
                                           // non-zero external source terms
 
-  // Final-batch snapshot of the naive volume treatment, partitioned by
-  // mutually exclusive cause (the cause counts sum to n_final_naive_), for
-  // end-of-simulation reporting. The two demote-only decisions made from the
-  // running accumulated flux (a strong accumulated feed and a negative
-  // accumulated flux) are counted with first priority, so their counts equal
-  // the decisions settled by the final batch. The per-batch strong-source
-  // test and hit-starved causes count the remainder.
-  int64_t n_final_naive_ {0};
-  int64_t n_final_latch_ {0};   // strong source, from the accumulated feed
-  int64_t n_final_strong_ {0};  // strong source, from the per-batch test
-  int64_t n_final_sign_ {0};    // negative accumulated flux
-  int64_t n_final_small_ {0};   // hit-starved
-  int64_t n_final_chronic_ {0}; // chronic negativity (strict adaptive)
-  // Final-batch counts of the strict adaptive estimator's non-negativity
-  // enforcement: regions whose negative batch flux was recomputed with the
-  // batch volume (rescued), and regions floored at the previous iterate
-  // after the rescue was insufficient or unavailable.
-  int64_t n_final_rescued_ {0};
-  int64_t n_final_floored_ {0};
+  DemotionStats final_demotion_stats_; // Final-batch snapshot of the naive
+                                       // volume treatment.
   bool final_stats_valid_ {false};
 
   // 1D array representing source region starting offset for each OpenMC Cell

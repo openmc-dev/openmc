@@ -746,14 +746,14 @@ int64_t FlatSourceDomain::add_source_to_scalar_flux()
   // Store the final-iteration treatment snapshot for reporting (adaptive only;
   // the other estimators do not produce a by-cause naive-treatment breakdown)
   if (final_iteration && is_adaptive) {
-    n_final_naive_ = n_naive;
-    n_final_latch_ = n_latch;
-    n_final_strong_ = n_strong;
-    n_final_sign_ = n_sign;
-    n_final_small_ = n_small;
-    n_final_chronic_ = n_chronic;
-    n_final_rescued_ = n_rescued;
-    n_final_floored_ = n_floored;
+    final_demotion_stats_.n_naive = n_naive;
+    final_demotion_stats_.n_latch = n_latch;
+    final_demotion_stats_.n_strong = n_strong;
+    final_demotion_stats_.n_sign = n_sign;
+    final_demotion_stats_.n_small = n_small;
+    final_demotion_stats_.n_chronic = n_chronic;
+    final_demotion_stats_.n_rescued = n_rescued;
+    final_demotion_stats_.n_floored = n_floored;
     final_stats_valid_ = true;
   }
 

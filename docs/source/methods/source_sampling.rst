@@ -370,18 +370,21 @@ with
     b_4 &= G(\alpha)-2D\cos\alpha.
     \end{aligned}
 
-Their product is a sum of six separable terms
-:math:`\sum_{k=0}^5 w_k(q)g_k(\alpha)`, where
+Their product is a cubic in :math:`q`. Collecting its terms by cubic Bernstein
+polynomial gives a sum of four separable terms
+:math:`\sum_{k=0}^3 w_k(q)g_k(\alpha)`, where
 
 .. math::
 
     \begin{aligned}
-    (g_0,g_1,g_2,g_3,g_4,g_5)
-      &= (b_0b_3,b_1b_3,b_2b_3,b_0b_4,b_1b_4,b_2b_4), \\
-    (w_0,w_1,w_2,w_3,w_4,w_5)
-      &= ((1-q)^3,\,2q(1-q)^2,\,q^2(1-q), \\
-      &\qquad q(1-q)^2,\,2q^2(1-q),\,q^3).
+    w_0 &= (1-q)^3, & g_0 &= b_0b_3, \\
+    w_1 &= 3q(1-q)^2, & g_1 &= \tfrac13(2b_1b_3+b_0b_4), \\
+    w_2 &= 3q^2(1-q), & g_2 &= \tfrac13(2b_1b_4+b_2b_3), \\
+    w_3 &= q^3, & g_3 &= b_2b_4.
     \end{aligned}
+
+Each :math:`g_k` is nonnegative because it is a positive combination of
+products of the nonnegative coefficients :math:`b_j`.
 
 Define :math:`I_k=\int_0^\pi g_k(\alpha)\,d\alpha` and scaled integrals
 :math:`\widehat I_k=I_k/(\pi c_0)`. Analytic integration gives
@@ -390,14 +393,12 @@ Define :math:`I_k=\int_0^\pi g_k(\alpha)\,d\alpha` and scaled integrals
 
     \begin{aligned}
     \widehat I_0 &= 1+\epsilon D, \\
-    \widehat I_1 &= 1+\epsilon D-\tfrac{3}{16}c_1\epsilon, \\
-    \widehat I_2 &= 1-\tfrac38 c_1\epsilon, \\
-    \widehat I_3 &= 1+\epsilon D, \\
-    \widehat I_4 &= 1+\tfrac12\epsilon D-\tfrac{3}{16}c_1\epsilon, \\
-    \widehat I_5 &= 1-\epsilon D-\tfrac38 c_1\epsilon.
+    \widehat I_1 &= 1+\epsilon D-\tfrac18 c_1\epsilon, \\
+    \widehat I_2 &= 1+\tfrac13\epsilon D-\tfrac14 c_1\epsilon, \\
+    \widehat I_3 &= 1-\epsilon D-\tfrac38 c_1\epsilon.
     \end{aligned}
 
-Consequently, the conditional PDF on :math:`[0,\pi]` is a mixture of the six
+Consequently, the conditional PDF on :math:`[0,\pi]` is a mixture of the four
 normalized densities :math:`g_k/I_k`, with component probabilities
 :math:`w_k(q)I_k/\sum_j w_j(q)I_j`. The implementation tabulates each component
 using ``n_alpha`` points and samples its tabulated CDF after component

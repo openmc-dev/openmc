@@ -321,6 +321,9 @@ class StepResult:
                         res._to_hdf5(handle, step, parallel=False,
                                      write_rates=write_rates)
 
+            # Wait for the root process, so that the file is complete on return
+            comm.barrier()
+
     def _write_hdf5_metadata(self, handle, write_rates):
         """Writes result metadata in HDF5 file
 

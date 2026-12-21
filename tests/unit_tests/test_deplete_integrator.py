@@ -115,7 +115,6 @@ def test_results_save(run_in_tmpdir, dtype, compression):
     StepResult.save(op, x1, op_result1, t1, 0, 0, write_rates=True,
                     hdf5_dtype=dtype, hdf5_compression=compression)
     StepResult.save(op, x2, op_result2, t2, 0, 1, write_rates=True)
-    comm.barrier()  # with MPI, the root process may still be writing
 
     with h5py.File("depletion_results.h5", "r") as handle:
         for name in ("number", "reaction rates"):

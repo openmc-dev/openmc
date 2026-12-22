@@ -13,7 +13,7 @@
     </material>
   </materials>
   <geometry>
-    <dagmc_universe id="1" filename="/home/pshriwise/soft/openmc/openmc/tests/regression_tests/cad_geom/common/external/pincell.h5m"/>
+    <dagmc_universe id="1" filename="pincell.h5m"/>
   </geometry>
   <settings>
     <run_mode>eigenvalue</run_mode>

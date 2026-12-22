@@ -14,7 +14,7 @@
   </materials>
   <geometry>
     <mesh id="1" type="unstructured" library="moab" interface="xdg">
-      <filename>/home/pshriwise/soft/openmc/openmc/tests/regression_tests/cad_geom/common/external/pincell.h5m</filename>
+      <filename>pincell.h5m</filename>
     </mesh>
     <xdg_universe id="1" mesh="1" type="surface_mesh"/>
   </geometry>

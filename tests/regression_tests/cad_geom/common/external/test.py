@@ -115,12 +115,12 @@ def model(h5m_pincell_path, exodus_pincell_path):
         outside.temperature = 300
 
         if interface == 'dagmc':
-            cad_univ = openmc.DAGMCUniverse(h5m_pincell_path)
+            cad_univ = openmc.DAGMCUniverse(h5m_pincell_path.name)
         if 'xdg' in interface:
             if 'moab' in interface:
-                xdg_mesh = openmc.UnstructuredMesh(h5m_pincell_path)
+                xdg_mesh = openmc.UnstructuredMesh(h5m_pincell_path.name)
             else:
-                xdg_mesh = openmc.UnstructuredMesh(exodus_pincell_path)
+                xdg_mesh = openmc.UnstructuredMesh(exodus_pincell_path.name)
             xdg_mesh.interface = 'xdg'
             cad_univ = openmc.XDGUniverse(xdg_mesh)
 

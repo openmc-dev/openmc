@@ -14,7 +14,7 @@
   </materials>
   <geometry>
     <mesh id="1" type="unstructured" library="libmesh" interface="xdg">
-      <filename>/home/pshriwise/soft/openmc/openmc/tests/regression_tests/cad_geom/common/external/pincell-implicit.exo</filename>
+      <filename>pincell-implicit.exo</filename>
     </mesh>
     <xdg_universe id="1" mesh="1" type="surface_mesh"/>
   </geometry>

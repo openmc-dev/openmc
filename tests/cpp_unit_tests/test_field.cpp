@@ -260,8 +260,8 @@ TEST_CASE("Test settings declaration exceptions for a temperature field",
         </mesh>
       </settings>
       )",
-      "Temperature fields are only supported on regular and rectilinear "
-      "meshes."},
+      "Temperature fields are only supported on regular, rectilinear, "
+      "or XDG meshes."},
     {// Negative temperature value -> error
       R"(
       <settings>

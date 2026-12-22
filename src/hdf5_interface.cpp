@@ -217,7 +217,8 @@ hid_t open_group(hid_t group_id, const std::string& name)
 
 void file_close(hid_t file_id)
 {
-  H5Fclose(file_id);
+  if (H5Fclose(file_id) < 0)
+    fatal_error("Failed to close HDF5 file");
 }
 
 void get_name(hid_t obj_id, std::string& name)
@@ -461,7 +462,7 @@ void read_dataset_lowlevel(hid_t obj_id, const char* name, hid_t mem_type_id,
   }
 
   if (name)
-    H5Dclose(dset);
+    close_dataset(dset);
 }
 
 template<>
@@ -634,7 +635,7 @@ void write_dataset_lowlevel(hid_t group_id, int ndim, const hsize_t* dims,
   }
 
   // Free resources
-  H5Dclose(dset);
+  close_dataset(dset);
   H5Sclose(dspace);
 }
 
@@ -716,7 +717,7 @@ bool using_mpio_device(hid_t obj_id)
 
   // Free resources
   H5Pclose(fapl_id);
-  H5Fclose(file_id);
+  file_close(file_id);
 
   return driver == H5FD_MPIO;
 }

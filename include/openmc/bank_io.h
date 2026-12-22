@@ -3,6 +3,7 @@
 
 #include "hdf5.h"
 
+#include "openmc/hdf5_interface.h"
 #include "openmc/message_passing.h"
 #include "openmc/span.h"
 #include "openmc/vector.h"
@@ -47,7 +48,7 @@ void write_bank_dataset(
 
   H5Sclose(dspace);
   H5Sclose(memspace);
-  H5Dclose(dset);
+  close_dataset(dset);
   H5Pclose(plist);
 #else
   if (mpi::master) {
@@ -83,7 +84,7 @@ void write_bank_dataset(
       H5Sclose(dspace_rank);
     }
 
-    H5Dclose(dset);
+    close_dataset(dset);
 
 #ifdef OPENMC_MPI
     std::copy(temp_bank.begin(), temp_bank.end(), bank.begin());

@@ -1,0 +1,20 @@
+set(filename "test_hdf5_close_${MODE}.h5")
+execute_process(COMMAND "${TEST_EXE}" "${MODE}" "${filename}"
+  RESULT_VARIABLE result ERROR_VARIABLE error TIMEOUT 30)
+file(REMOVE "${filename}")
+
+if(MODE STREQUAL "roundtrip")
+  if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "HDF5 round trip failed (${result}): ${error}")
+  endif()
+  return()
+endif()
+
+if(MODE STREQUAL "file")
+  set(expected "Failed to close HDF5 file")
+else()
+  set(expected "Failed to close dataset")
+endif()
+if(NOT result MATCHES "^-?[0-9]+$" OR result EQUAL 0 OR NOT error MATCHES "${expected}")
+  message(FATAL_ERROR "Expected '${expected}' and a nonzero exit, got ${result}: ${error}")
+endif()

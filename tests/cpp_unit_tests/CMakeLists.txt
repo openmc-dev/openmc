@@ -33,3 +33,16 @@ endforeach()
 if(OPENMC_USE_XDG)
   target_compile_definitions(test_mesh PRIVATE OPENMC_XDG_ENABLED)
 endif()
+
+# fatal_error terminates the process and calls MPI_Abort in MPI builds.
+if(NOT OPENMC_USE_MPI)
+  add_executable(test_hdf5_close test_hdf5_close.cpp)
+  target_link_libraries(test_hdf5_close libopenmc_test)
+  foreach(mode file dataset roundtrip)
+    add_test(NAME test_hdf5_close_${mode}
+      COMMAND ${CMAKE_COMMAND}
+        -DTEST_EXE=$<TARGET_FILE:test_hdf5_close>
+        -DMODE=${mode}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/check_hdf5_close.cmake)
+  endforeach()
+endif()

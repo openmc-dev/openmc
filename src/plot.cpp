@@ -1191,7 +1191,7 @@ void voxel_write_slice(
 
 void voxel_finalize(hid_t dspace, hid_t dset, hid_t memspace)
 {
-  H5Dclose(dset);
+  close_dataset(dset);
   H5Sclose(dspace);
   H5Sclose(memspace);
 }

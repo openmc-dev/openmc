@@ -410,3 +410,132 @@ TEST_CASE("Test regular mesh ray tracing from outside")
   REQUIRE(lengths[0] == Catch::Approx(1.0 / 6.0));
   REQUIRE(lengths[1] == Catch::Approx(1.0 / 6.0));
 }
+
+TEST_CASE("Test cylindrical mesh surface_bins_crossed incoming faces")
+{
+  // Surface bin layout per element (12 bins):
+  //   4*k + 0: min outward, 4*k + 1: min inward,
+  //   4*k + 2: max outward, 4*k + 3: max inward
+  // with k = 0 (r), 1 (phi), 2 (z).
+  std::string xml_string = R"(
+        <mesh id="1" type="cylindrical">
+            <r_grid>0.0 0.2286 0.4572</r_grid>
+            <phi_grid>0.0 6.283185307179586</phi_grid>
+            <z_grid>-1.0 1.0</z_grid>
+            <origin>0 0 0</origin>
+        </mesh>
+    )";
+
+  pugi::xml_document doc;
+  REQUIRE(doc.load_string(xml_string.c_str()));
+  auto mesh = CylindricalMesh(doc.child("mesh"));
+  const Direction ux {1.0, 0.0, 0.0};
+
+  vector<int> bins;
+
+  // Outside entry, misses inner shell:
+  //   e2 (bin 1): r-max in (15), r-max out (14)
+  mesh.surface_bins_crossed(
+    Position {-2.0, 0.35, 0.0}, Position {2.0, 0.35, 0.0}, ux, bins);
+  REQUIRE(bins == vector<int> {15, 14});
+
+  // Outside entry, crosses inner shell (bin 0):
+  //   e2 r-max in (15), e2 r-min out (12), e1 r-max in (3),
+  //   e1 r-max out (2), e2 r-min in (13), e2 r-max out (14)
+  bins.clear();
+  mesh.surface_bins_crossed(
+    Position {-2.0, 0.10, 0.0}, Position {2.0, 0.10, 0.0}, ux, bins);
+  REQUIRE(bins == vector<int> {15, 12, 3, 2, 13, 14});
+
+  // Starts inside e2, crosses inner shell:
+  bins.clear();
+  mesh.surface_bins_crossed(
+    Position {-0.35, 0.05, 0.0}, Position {2.0, 0.05, 0.0}, ux, bins);
+  REQUIRE(bins == vector<int> {12, 3, 2, 13, 14});
+
+  // Starts inside e2, misses inner shell:
+  bins.clear();
+  mesh.surface_bins_crossed(
+    Position {-0.30, 0.25, 0.0}, Position {2.0, 0.25, 0.0}, ux, bins);
+  REQUIRE(bins == vector<int> {14});
+
+  // Unreachable phi faces after entry (Q2 -> Q1 along +x):
+  // Neither phi face of Q1 is reachable again, so both return INFTY.
+  std::string phi_xml = R"(
+        <mesh id="2" type="cylindrical">
+            <r_grid>0.0 2.0</r_grid>
+            <phi_grid>0.0 1.5707963267948966 3.141592653589793 4.71238898038469 6.283185307179586</phi_grid>
+            <z_grid>-1.0 1.0</z_grid>
+            <origin>0 0 0</origin>
+        </mesh>
+    )";
+  REQUIRE(doc.load_string(phi_xml.c_str()));
+  auto phi_mesh = CylindricalMesh(doc.child("mesh"));
+
+  // Q2 (bin 1) phi-min out (16), Q1 (bin 0) phi-max in (7), r-max out (2)
+  bins.clear();
+  phi_mesh.surface_bins_crossed(
+    Position {-0.5, 0.5, 0.0}, Position {3.0, 0.5, 0.0}, ux, bins);
+  REQUIRE(bins == vector<int> {16, 7, 2});
+
+  // Periodic wrap Q4 (bin 3) -> Q1 (bin 0) moving +y across phi = 0 / 2*pi:
+  //   Q4 phi-max out (42) -> Q1 phi-min in (5) -> r-max out (2)
+  bins.clear();
+  phi_mesh.surface_bins_crossed(Position {0.5, -0.5, 0.0},
+    Position {0.5, 3.0, 0.0}, Direction {0.0, 1.0, 0.0}, bins);
+  REQUIRE(bins == vector<int> {42, 5, 2});
+}
+
+TEST_CASE("Test cylindrical mesh surface_bins_crossed hollow bore entry")
+{
+  // Entry from inside an inner void bore (r < r_min) crosses r-min inward.
+  std::string xml_string = R"(
+        <mesh id="1" type="cylindrical">
+            <r_grid>0.5 1.0</r_grid>
+            <phi_grid>0.0 6.283185307179586</phi_grid>
+            <z_grid>-1.0 1.0</z_grid>
+            <origin>0 0 0</origin>
+        </mesh>
+    )";
+  pugi::xml_document doc;
+  REQUIRE(doc.load_string(xml_string.c_str()));
+  auto mesh = CylindricalMesh(doc.child("mesh"));
+
+  vector<int> bins;
+  mesh.surface_bins_crossed(Position {0.0, 0.0, 0.0}, Position {2.0, 0.0, 0.0},
+    Direction {1.0, 0.0, 0.0}, bins);
+  // r-min in (1), r-max out (2)
+  REQUIRE(bins == vector<int> {1, 2});
+}
+
+TEST_CASE("Test spherical mesh surface_bins_crossed incoming faces")
+{
+  std::string xml_string = R"(
+        <mesh id="1" type="spherical">
+            <r_grid>0.0 0.5 1.0</r_grid>
+            <theta_grid>0.0 0.7853981633974483 1.5707963267948966 3.141592653589793</theta_grid>
+            <phi_grid>0.0 6.283185307179586</phi_grid>
+            <origin>0 0 0</origin>
+        </mesh>
+    )";
+  pugi::xml_document doc;
+  REQUIRE(doc.load_string(xml_string.c_str()));
+  auto mesh = SphericalMesh(doc.child("mesh"));
+  const Direction ux {1.0, 0.0, 0.0};
+
+  // Element (r=2, theta=2, phi=1): bin = 1*2 + 1 = 3.
+  // Outside chord missing inner shell: r-max in (39), r-max out (38).
+  vector<int> bins;
+  mesh.surface_bins_crossed(
+    Position {-2.0, 0.75, 0.0}, Position {2.0, 0.75, 0.0}, ux, bins);
+  REQUIRE(bins == vector<int> {39, 38});
+
+  // Cone double-crossing: starts in (r=2, theta=2) [bin 3], crosses theta=pi/4
+  // into (r=2, theta=1) [bin 1], and exits back through theta=pi/4 into bin 3.
+  //   bin 3 theta-min out (40), bin 1 theta-max in (19),
+  //   bin 1 theta-max out (18), bin 3 theta-min in (41), bin 3 r-max out (38)
+  bins.clear();
+  mesh.surface_bins_crossed(
+    Position {-0.7, 0.2, 0.6}, Position {2.0, 0.2, 0.6}, ux, bins);
+  REQUIRE(bins == vector<int> {40, 19, 18, 41, 38});
+}

@@ -1,0 +1,62 @@
+<?xml version='1.0' encoding='utf-8'?>
+<model>
+  <materials>
+    <material id="2" depletable="true">
+      <density value="5.0" units="g/cm3"/>
+      <nuclide name="U235" ao="0.2"/>
+      <nuclide name="U238" ao="0.8"/>
+      <nuclide name="O16" ao="1.999242"/>
+      <nuclide name="O17" ao="0.000758"/>
+      <nuclide name="H1" ao="3.99937704"/>
+      <nuclide name="H2" ao="0.00062296"/>
+      <sab name="c_H_in_H2O"/>
+    </material>
+  </materials>
+  <geometry>
+    <cell id="3" material="2" region="-14 13 -16 15 -18 17" universe="2"/>
+    <cell id="4" material="2" region="19 -20 21 -22 23 -24 (14 | -13 | 16 | -15 | 18 | -17)" temperature="250.0" universe="2"/>
+    <surface id="13" type="x-plane" coeffs="0.0"/>
+    <surface id="14" type="x-plane" coeffs="5.0"/>
+    <surface id="15" type="y-plane" coeffs="0.0"/>
+    <surface id="16" type="y-plane" coeffs="5.0"/>
+    <surface id="17" type="z-plane" coeffs="0.0"/>
+    <surface id="18" type="z-plane" coeffs="5.0"/>
+    <surface id="19" type="x-plane" boundary="periodic" coeffs="-5.0" periodic_surface_id="20"/>
+    <surface id="20" type="x-plane" boundary="periodic" coeffs="10.0" periodic_surface_id="19"/>
+    <surface id="21" type="y-plane" boundary="periodic" coeffs="-5.0" periodic_surface_id="22"/>
+    <surface id="22" type="y-plane" boundary="periodic" coeffs="10.0" periodic_surface_id="21"/>
+    <surface id="23" type="z-plane" boundary="periodic" coeffs="-5.0" periodic_surface_id="24"/>
+    <surface id="24" type="z-plane" boundary="periodic" coeffs="10.0" periodic_surface_id="23"/>
+  </geometry>
+  <settings>
+    <run_mode>eigenvalue</run_mode>
+    <particles>200</particles>
+    <batches>20</batches>
+    <source type="independent" strength="1.0" particle="neutron">
+      <space type="box">
+        <parameters>-5.0 -5.0 -5.0 10.0 10.0 10.0</parameters>
+      </space>
+      <constraints>
+        <fissionable>true</fissionable>
+      </constraints>
+    </source>
+    <temperature_field>
+      <mesh>2</mesh>
+      <values>294.0 394.0 494.0 594.0 694.0 794.0 894.0 994.0</values>
+    </temperature_field>
+    <mesh id="2" type="unstructured" library="libmesh" interface="xdg">
+      <filename>../../field_test_mesh.e</filename>
+    </mesh>
+    <temperature_multipole>true</temperature_multipole>
+    <temperature_tolerance>1000</temperature_tolerance>
+  </settings>
+  <tallies>
+    <filter id="2" type="mesh">
+      <bins>2</bins>
+    </filter>
+    <tally id="2" name="total reaction rate">
+      <filters>2</filters>
+      <scores>total</scores>
+    </tally>
+  </tallies>
+</model>

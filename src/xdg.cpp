@@ -223,7 +223,7 @@ MeshCrossing XDGMesh::next_mesh_crossing(
   dist *= scale;
   if (next_elem_id == xdg::ID_NONE) {
     // Track is leaving the mesh.
-    return {dist, C_NONE};
+    return {INFTY, C_NONE};
   }
 
   return {dist, mesh_id_to_bin(next_elem_id)};

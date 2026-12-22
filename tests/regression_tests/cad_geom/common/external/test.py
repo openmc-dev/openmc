@@ -75,57 +75,71 @@ def cpp_driver(request):
 
 
 @pytest.fixture
-def model():
-    openmc.reset_auto_ids()
-    model = openmc.model.Model()
-    # Settings
-    model.settings.batches = 5
-    model.settings.inactive = 0
-    model.settings.particles = 100
-    source_box = openmc.stats.Box([-4, -4, -4],
-                                  [ 4,  4,  4])
-    source = openmc.IndependentSource(space=source_box)
-    model.settings.source = source
-    model.settings.temperature['default'] = 293
+def model(h5m_pincell_path, exodus_pincell_path):
 
-    # Materials
-    u235 = openmc.Material(name="fuel")
-    u235.add_nuclide('U235', 1.0, 'ao')
-    u235.set_density('g/cc', 11)
-    u235.id = 40
+    def _model(interface):
+        openmc.reset_auto_ids()
+        model = openmc.model.Model()
+        # Settings
+        model.settings.batches = 5
+        model.settings.inactive = 0
+        model.settings.particles = 100
+        source_box = openmc.stats.Box([-4, -4, -4],
+                                    [ 4,  4,  4])
+        source = openmc.IndependentSource(space=source_box)
+        model.settings.source = source
+        model.settings.temperature['default'] = 293
 
-    water = openmc.Material(name="water")
-    water.add_nuclide('H1', 2.0, 'ao')
-    water.add_nuclide('O16', 1.0, 'ao')
-    water.set_density('g/cc', 1.0)
-    water.add_s_alpha_beta('c_H_in_H2O')
-    water.id = 41
-    mats = openmc.Materials([u235, water])
-    model.materials = mats
+        # Materials
+        u235 = openmc.Material(name="fuel")
+        u235.add_nuclide('U235', 1.0, 'ao')
+        u235.set_density('g/cc', 11)
+        u235.id = 40
 
-    # Geometry (dummy geometry to be replaced by external CAD geometry)
-    # this geometry is never used, but is required to make sure nuclear data
-    # is loaded correctly for the CAD geometry that is eventually used.
-    surface = openmc.Sphere(r=10, boundary_type='vacuum')
-    inside = openmc.Cell(region=-surface, fill=u235)
-    inside.temperature = 300
-    outside = openmc.Cell(region=+surface, fill=water)
-    outside.temperature = 300
+        water = openmc.Material(name="water")
+        water.add_nuclide('H1', 2.0, 'ao')
+        water.add_nuclide('O16', 1.0, 'ao')
+        water.set_density('g/cc', 1.0)
+        water.add_s_alpha_beta('c_H_in_H2O')
+        water.id = 41
+        mats = openmc.Materials([u235, water])
+        model.materials = mats
 
-    model.geometry = openmc.Geometry([inside, outside])
+        # Geometry (dummy geometry to be replaced by external CAD geometry)
+        # this geometry is never used, but is required to make sure nuclear data
+        # is loaded correctly for the CAD geometry that is eventually used.
+        surface = openmc.Sphere(r=10, boundary_type='vacuum')
+        inside = openmc.Cell(region=-surface, fill=u235)
+        inside.temperature = 300
+        outside = openmc.Cell(region=+surface, fill=water)
+        outside.temperature = 300
 
-    # Tallies
-    tally = openmc.Tally()
-    tally.scores = ['total']
-    tally.filters = [openmc.CellFilter(1)]
-    model.tallies = [tally]
+        if interface == 'dagmc':
+            cad_univ = openmc.DAGMCUniverse(h5m_pincell_path)
+        if 'xdg' in interface:
+            if 'moab' in interface:
+                xdg_mesh = openmc.UnstructuredMesh(h5m_pincell_path)
+            else:
+                xdg_mesh = openmc.UnstructuredMesh(exodus_pincell_path)
+            xdg_mesh.interface = 'xdg'
+            cad_univ = openmc.XDGUniverse(xdg_mesh)
 
-    return model
+        model.geometry = openmc.Geometry(cad_univ)
+
+        # Tallies
+        tally = openmc.Tally()
+        tally.scores = ['total']
+        tally.filters = [openmc.CellFilter(1)]
+        model.tallies = [tally]
+
+        return model
+
+    return _model
 
 
 class ExternalDAGMCTest(PyAPITestHarness):
-    def __init__(self, executable, statepoint_name, model):
-        super().__init__(statepoint_name, model)
+    def __init__(self, executable, statepoint_name, model, inputs_true):
+        super().__init__(statepoint_name, model, inputs_true=inputs_true)
         self.executable = executable
 
     def _run_openmc(self):
@@ -139,7 +153,7 @@ class ExternalDAGMCTest(PyAPITestHarness):
         """
         if config['update']:
             # Generate the results file with internal python API
-            openmc.run(openmc_exec=self.executable, event_based=config['event'])
+            openmc.run(openmc_exec=config['exe'], event_based=config['event'])
         elif config['mpi']:
             mpi_args = [config['mpiexec'], '-n', config['mpi_np']]
             # Run main cpp executable with MPI
@@ -153,9 +167,14 @@ class ExternalDAGMCTest(PyAPITestHarness):
 
 
 @pytest.mark.parametrize("interface", ['dagmc', 'xdg-moab', 'xdg-libmesh'])
-def test_external_dagmc(cpp_driver, model, interface, h5m_pincell_path, exodus_pincell_path):
+def test_external_dagmc(cpp_driver, model, interface):
     if not openmc.lib.feature_enabled(interface):
         pytest.skip(f"{interface} not enabled in OpenMC")
+    test_model = model(interface)
+    inputs = f'inputs_true_{interface.replace("-", "_")}.dat'
     with cpp_driver(interface) as driver:
-        harness = ExternalDAGMCTest(driver, 'statepoint.5.h5', model)
+        harness = ExternalDAGMCTest(driver,
+                                    'statepoint.5.h5',
+                                    test_model,
+                                    inputs_true=inputs)
         harness.main()

@@ -13,9 +13,10 @@
     </material>
   </materials>
   <geometry>
-    <cell id="1" material="40" region="-1" temperature="300" universe="1"/>
-    <cell id="2" material="41" region="1" temperature="300" universe="1"/>
-    <surface id="1" type="sphere" boundary="vacuum" coeffs="0.0 0.0 0.0 10"/>
+    <mesh id="1" type="unstructured" library="libmesh" interface="xdg">
+      <filename>/home/pshriwise/soft/openmc/openmc/tests/regression_tests/cad_geom/common/external/pincell-implicit.exo</filename>
+    </mesh>
+    <xdg_universe id="1" mesh="1" type="surface_mesh"/>
   </geometry>
   <settings>
     <run_mode>eigenvalue</run_mode>

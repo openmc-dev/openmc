@@ -32,7 +32,7 @@
       <values>294.0 394.0 494.0 594.0 694.0 794.0 894.0 994.0</values>
     </temperature_field>
     <mesh id="2" type="unstructured" library="libmesh" interface="xdg">
-      <filename>../../field_test_mesh.e</filename>
+      <filename>field_test_mesh.e</filename>
     </mesh>
     <temperature_multipole>true</temperature_multipole>
     <temperature_tolerance>1000</temperature_tolerance>

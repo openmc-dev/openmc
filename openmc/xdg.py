@@ -150,7 +150,10 @@ class XDGUniverse(openmc.UniverseBase):
 
     @background_material.setter
     def background_material(self, val):
-        cv.check_type('XDG background material', val, (openmc.Material, Integral))
+        cv.check_type('XDG background material',
+                      val,
+                      (openmc.Material, Integral),
+                      none_ok=True)
         self._background_material = val
 
     def create_xml_subelement(self, xml_element, memo=None):

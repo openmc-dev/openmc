@@ -713,12 +713,12 @@ void XDGMeshUniverse::create_cells(pugi::xml_node node)
 
   // create a cell for the exterior of the mesh
   if (check_for_node(node, "background_material")) {
+    std::string bg_mat_str = get_node_value(node, "background_material");
     // get ID of outer material, set to VOID by default
-    int32_t outer_material_idx =
-      match_material(get_node_value(node, "background_material"));
+    int32_t outer_material_idx = match_material(to_lower(bg_mat_str));
     if (outer_material_idx == MATERIAL_INVALID) {
-      fatal_error(fmt::format("Background material '{}' not found",
-        get_node_value(node, "background_material")));
+      fatal_error(
+        fmt::format("Background material '{}' not found", bg_mat_str));
     }
     if (outer_material_idx != MATERIAL_VOID) {
       outer_material_ = outer_material_idx;
@@ -799,6 +799,7 @@ void XDGMeshUniverse::next_cell(Particle& p) const
   // update material and temperature
   p.material_last() = p.material();
   p.sqrtkT_last() = p.sqrtkT();
+  p.density_mult_last() = p.density_mult();
   // set previous bin
   coord.mesh_cell_index() = next_mesh_idx;
   coord.cell() = next_cell_idx;
@@ -1090,7 +1091,7 @@ NextMeshCell XDGMesh::distance_to_bin_boundary(GeometryState& g) const
   auto mesh_id = bin_to_mesh_id(bin);
   auto dist = xdg_->next_element(mesh_id, {r.x, r.y, r.z}, {u.x, u.y, u.z});
   if (length_multiplier_ > 0.0) {
-    dist.first *= length_multiplier_;
+    dist.second *= length_multiplier_;
   }
   return {dist.second, {mesh_id_to_bin(dist.first), 0, 0}};
 }

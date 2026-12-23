@@ -248,3 +248,58 @@ def test_properties_file_load(tmp_path, mpi_intracomm):
             assert mat.get_density('atom/b-cm') == pytest.approx(
                 orig_density * density_factor, rel=1e-5
             )
+
+
+def test_execution_control_xml():
+    settings = openmc.Settings()
+    assert settings.execution_control == {}
+    assert settings.to_xml_element().find('execution_control') is None
+    settings.execution_control = {
+        'stop_file': Path('openmc.stop'),
+        'max_walltime': 3600,
+        'checkpoint_interval': 600,
+        'keep_statepoints': 2,
+    }
+    restored = openmc.Settings.from_xml_element(settings.to_xml_element())
+    assert restored.execution_control == settings.execution_control
+    assert restored.execution_control['stop_file'] == 'openmc.stop'
+
+
+def test_execution_control_xml_comments(tmp_path):
+    path = tmp_path / 'settings.xml'
+    path.write_text('''<settings>
+      <run_mode>fixed source</run_mode>
+      <batches>6</batches>
+      <particles>1000</particles>
+      <execution_control>
+        <!-- Walltime limit -->
+        <max_walltime>60</max_walltime>
+      </execution_control>
+    </settings>''')
+    settings = openmc.Settings.from_xml(path)
+    assert settings.execution_control == {'max_walltime': 60.0}
+
+
+@pytest.mark.parametrize('options', [
+    {'unknown': 1},
+    {'max_walltime': -1},
+    {'max_walltime': float('inf')},
+    {'checkpoint_interval': float('nan')},
+    {'checkpoint_interval': True},
+    {'keep_statepoints': -1},
+    {'keep_statepoints': 2**31},
+    {'keep_statepoints': True},
+])
+def test_execution_control_invalid_value(options):
+    with pytest.raises(ValueError):
+        openmc.Settings().execution_control = options
+
+
+@pytest.mark.parametrize('options', [
+    {'stop_file': 1},
+    {'max_walltime': '3600'},
+    {'keep_statepoints': 1.5},
+])
+def test_execution_control_invalid_type(options):
+    with pytest.raises(TypeError):
+        openmc.Settings().execution_control = options

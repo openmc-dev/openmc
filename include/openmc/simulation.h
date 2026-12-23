@@ -16,6 +16,7 @@ namespace openmc {
 constexpr int STATUS_EXIT_NORMAL {0};
 constexpr int STATUS_EXIT_MAX_BATCH {1};
 constexpr int STATUS_EXIT_ON_TRIGGER {2};
+constexpr int STATUS_EXIT_EXTERNAL {3};
 
 //==============================================================================
 // Global variable declarations

@@ -362,7 +362,9 @@ attributes/sub-elements:
 
   :type:
     The type of mesh. This can be either "regular", "rectilinear",
-    "cylindrical", "spherical", or "unstructured".
+    "cylindrical", "spherical", "unstructured", "angular_pointset", or
+    "angular_triangular". The two angular mesh types discretize the unit
+    sphere of directions rather than space.
 
   :dimension:
     The number of mesh cells in each direction. (For regular mesh only.)
@@ -418,6 +420,19 @@ attributes/sub-elements:
   :filename:
     The name of the mesh file to be loaded at runtime. (For unstructured mesh
     only.)
+
+  :points:
+    The x-, y-, and z-components of each unit vector in the pointset (For 
+    angular_pointset mesh only.)
+
+  :vertices:
+    The x-, y-, and z-components of the three unit-vector vertices of each
+    spherical triangle, listed in counterclockwise order for each triangle 
+    (as viewed from outside the unit sphere). For angular_triangular mesh only.
+
+  :areas:
+    The area (solid angle) of each spherical triangle. Each entry must be
+    positive. For angular_triangular mesh only.
 
   .. note::
       One of ``<upper_right>`` or ``<width>`` must be specified, but not both

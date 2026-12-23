@@ -121,6 +121,9 @@ private:
     char* buf, size_t bytes, int receiver, vector<MPI_Request>& requests) const;
 #endif
 
+  // Bytes per transferred source region
+  size_t sr_record_bytes(bool needs_angular_flux) const;
+
   //----------------------------------------------------------------------------
   // Private data members
   SpatialBox* spatial_box_ = nullptr;
@@ -147,6 +150,7 @@ private:
   // Miscellaneous
   uint64_t n_base_sr_;
   int negroups_;
+  int nangles_ {1};
   double max_domain_length_;
   bool is_linear_;
   bool is_adaptive_;

@@ -30,6 +30,7 @@ DecompositionMap::DecompositionMap() {}
 void DecompositionMap::initialize()
 {
   negroups_ = data::mg.num_energy_groups_;
+  nangles_ = FlatSourceDomain::nangles_;
   estimated_rank_load_fractions_.resize(mpi::n_procs, 0.0);
   measured_rank_load_fractions_.resize(mpi::n_procs, 0.0);
   estimated_rank_load_totals_.resize(mpi::n_procs, 0.0);
@@ -545,12 +546,20 @@ void DecompositionMap::exchange_sr_info(
 //
 // A source region is moved as one fixed-size record of raw bytes (the scalar
 // fields, then the group-wise arrays in a fixed order). The record layout and
-// size depend only on run-wide settings (energy groups, linear source, source
-// gradient limiter, adaptive volume estimator, fixed source mode), so sender
-// and receiver agree on it without any metadata. When adding a per-region
-// field, add it to ScalarSourceRegionFields (carried automatically) or to
-// process_sr_fields() (and allocate it in the SourceRegion constructors).
+// size depend on run-wide settings (energy groups, linear source, source
+// gradient limiter, adaptive volume estimator, fixed source mode) except for 
+// angular flux storage, which varies by region.
+// DecompositionMap::sr_record_bytes(...) determines the expected size of the 
+// record accordingly. When adding a per-region field, add it to
+// ScalarSourceRegionFields (carried automatically) or to process_sr_fields()
+// (and allocate it in the SourceRegion constructors).
 //==============================================================================
+
+size_t DecompositionMap::sr_record_bytes(bool needs_angular_flux) const
+{
+  return sr_record_bytes_ +
+         (needs_angular_flux ? negroups_ * nangles_ * sizeof(double) : 0);
+}
 
 // Start receiving `bytes` bytes from rank `sender` into `buf`, as messages of
 // at most MAX_MPI_MESSAGE_BYTES. The sender splits its buffer the same way
@@ -636,13 +645,22 @@ size_t DecompositionMap::process_sr_fields(
   if (is_adaptive_)
     process_array(sr.scalar_flux_t_, ng, buf, offset, mode);
 
+  // Angular flux is variable-length and present only for regions flagged for
+  // angular flux tallying.
+  if (sr.scalars_.needs_angular_flux_) {
+    size_t na = ng * nangles_;
+    if (mode == SRProcessMode::UNPACK)
+      sr.angular_flux_new_.assign(na, 0.0);
+    process_array(sr.angular_flux_new_, na, buf, offset, mode);
+  }
+
   // The size of the record in bytes
   return offset;
 }
 
 void DecompositionMap::send_sr_data(int receiver, SourceRegion& sr_send)
 {
-  vector<char> buf(sr_record_bytes_);
+  vector<char> buf(sr_record_bytes(sr_send.scalars_.needs_angular_flux_));
   process_sr_fields(sr_send, buf.data(), SRProcessMode::PACK);
   MPI_Send(buf.data(), static_cast<int>(buf.size()), MPI_BYTE, receiver, 1,
     mpi::intracomm);
@@ -650,10 +668,17 @@ void DecompositionMap::send_sr_data(int receiver, SourceRegion& sr_send)
 
 void DecompositionMap::receive_sr_data(int sender, SourceRegion& sr_recv)
 {
-  vector<char> buf(sr_record_bytes_);
-  MPI_Recv(buf.data(), static_cast<int>(buf.size()), MPI_BYTE, sender, 1,
-    mpi::intracomm, MPI_STATUS_IGNORE);
-  process_sr_fields(sr_recv, buf.data(), SRProcessMode::UNPACK);
+  // Take the size from the message itself
+  MPI_Status status;
+  MPI_Probe(sender, 1, mpi::intracomm, &status);
+  int n;
+  MPI_Get_count(&status, MPI_BYTE, &n);
+  vector<char> buf(n);
+  MPI_Recv(buf.data(), n, MPI_BYTE, sender, 1, mpi::intracomm,
+    MPI_STATUS_IGNORE);
+  if (process_sr_fields(sr_recv, buf.data(), SRProcessMode::UNPACK) != n) {
+    fatal_error("Received source region record has an unexpected size.");
+  }
 }
 
 int DecompositionMap::find_owner(SourceRegionKey sr_key, Position r,
@@ -1133,7 +1158,20 @@ void DecompositionMap::redistribute_source_regions(FlatSourceDomain* domain)
     fatal_error("Rank sends source regions to itself. Rank should not "
                 "receive source regions from itself.");
   }
-  const size_t record = sr_record_bytes_;
+
+  // Records are variable length due to angular flux storage variability, so
+  // each rank first tells every other rank how many bytes it will send it
+  vector<int64_t> send_bytes(mpi::n_procs, 0);
+  vector<int64_t> recv_bytes(mpi::n_procs, 0);
+  for (auto& [receiver, sr_indices] : sr_send_list) {
+    for (int sr_idx : sr_indices) {
+      send_bytes[receiver] +=
+        sr_record_bytes(domain->source_regions_.needs_angular_flux(sr_idx));
+    }
+  }
+  MPI_Alltoall(send_bytes.data(), 1, MPI_INT64_T, recv_bytes.data(), 1,
+    MPI_INT64_T, mpi::intracomm);
+
   vector<MPI_Request> requests;
 
   // Post receives
@@ -1141,7 +1179,7 @@ void DecompositionMap::redistribute_source_regions(FlatSourceDomain* domain)
   for (int sender = 0; sender < mpi::n_procs; sender++) {
     if (num_sr_receiving[sender] == 0)
       continue;
-    recv_buffers[sender].resize(num_sr_receiving[sender] * record);
+    recv_buffers[sender].resize(recv_bytes[sender]);
     start_chunked_receive(recv_buffers[sender].data(),
       recv_buffers[sender].size(), sender, requests);
   }
@@ -1150,14 +1188,13 @@ void DecompositionMap::redistribute_source_regions(FlatSourceDomain* domain)
   vector<vector<char>> send_buffers;
   send_buffers.reserve(sr_send_list.size());
   for (auto& pair : sr_send_list) {
-    int receiver = pair.first;             // destination rank
-    vector<int>& sr_indices = pair.second; // vector of source region indices
-    send_buffers.emplace_back(sr_indices.size() * record);
+    int receiver = pair.first;
+    vector<int>& sr_indices = pair.second;
+    send_buffers.emplace_back(send_bytes[receiver]);
     char* p = send_buffers.back().data();
     for (int sr_idx : sr_indices) {
       SourceRegion sr(domain->source_regions_.get_source_region_handle(sr_idx));
-      process_sr_fields(sr, p, SRProcessMode::PACK);
-      p += record;
+      p += process_sr_fields(sr, p, SRProcessMode::PACK);
     }
     start_chunked_send(send_buffers.back().data(), send_buffers.back().size(),
       receiver, requests);
@@ -1177,8 +1214,7 @@ void DecompositionMap::redistribute_source_regions(FlatSourceDomain* domain)
     char* p = recv_buffers[sender].data();
     for (int i = 0; i < num_sr_receiving[sender]; ++i) {
       SourceRegion sr_recv(negroups_, is_linear_);
-      process_sr_fields(sr_recv, p, SRProcessMode::UNPACK);
-      p += record;
+      p += process_sr_fields(sr_recv, p, SRProcessMode::UNPACK);
       source_regions_new.push_back(sr_recv);
     }
     vector<char>().swap(recv_buffers[sender]);

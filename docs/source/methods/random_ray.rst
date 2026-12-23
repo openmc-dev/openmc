@@ -870,6 +870,111 @@ By default, the unnormalized flux values (units of cm) will be reported. If the
 user wishes to received volume normalized flux tallies, then an option for this
 is available, as described in the :ref:`User Guide<usersguide_flux_norm>`.
 
+.. _methods_random_ray_angular:
+
+~~~~~~~~~~~~~~~~~~~~
+Angular Flux Tallies
+~~~~~~~~~~~~~~~~~~~~
+
+Although random ray iterates only on the scalar flux, every ray transports 
+an angular flux along a known direction. This allows the angular flux to be
+tallied as well, binned by direction with a :class:`openmc.MeshAngularFilter`.
+The filter partitions the surface of the unit sphere according to a set of 
+:math:`N_\Omega` reference directions :math:`\mathbf{p}_a` (constituting a 
+:class:`openmc.UnitSpherePointset`). Each bin :math:`\Omega_a` is the 
+spherical Voronoi cell corresponding to the point :math:`a`, i.e., the set
+of directions closer to :math:`\mathbf{p}_a` than to any other point:
+
+.. math::
+    :label: angular_bin
+
+    \Omega_a = \left\{ \mathbf{\Omega} : \mathbf{\Omega} \cdot \mathbf{p}_a \geq
+    \mathbf{\Omega} \cdot \mathbf{p}_b \text{ for all } b \right\}.
+
+The tallied quantity for bin :math:`a` is the angular flux integrated over the
+bin's solid angle,
+
+.. math::
+    :label: angular_flux_bin
+
+    \psi_{i,g,a} = \frac{\int_{V_i} \int_{\Omega_a} \psi(\mathbf{r},
+    \mathbf{\Omega}) d\Omega d\mathbf{r}}{\int_{V_i} d\mathbf{r}},
+
+so that, by Equation :eq:`integral`, the bins of a source region sum to its
+scalar flux, :math:`\sum_a \psi_{i,g,a} = \phi_{i,g}`. Note that
+:math:`\psi_{i,g,a}` is not an angular flux per unit solid angle; dividing by 
+the solid angle of :math:`\Omega_a` gives the bin-averaged angular flux.
+
+The estimator follows directly from Equation :eq:`scalar_four_vols`. The
+transport term of the scalar flux is a sum of contributions
+:math:`\Delta \psi_r` from all ray segments crossing the region. Splitting that
+sum by the bin of each segment's direction :math:`\mathbf{\Omega}_r` gives
+
+.. math::
+    :label: angular_flux_estimate
+
+    \psi_{i,g,a} = w_a \frac{Q_{i,g}}{\Sigma_{t,i,g}} + \frac{1}{\Sigma_{t,i,g}
+    V_i} \sum\limits_{r \,:\, \mathbf{\Omega}_r \in \Omega_a} \Delta \psi_{r,g} ,
+
+where the weights :math:`w_a` sum to unity. A ray's bin only changes when its
+direction does, so it is looked up once at the first time the ray traverses a 
+region where angular flux is tallying. The bin is then cached on the ray for 
+all subsequent region-crossings until it reaches any reflective, white, or 
+rotationally periodic boundary which changes its direction. In adjoint mode, a 
+ray's direction is reversed before binning, so that the tallied adjoint angular 
+flux is indexed by the direction of the forward particle whose importance it 
+represents.
+
+As random ray currently supports only isotropic scattering and isotropic fixed
+sources, the source :math:`Q_{i,g}` is isotropic, and the aforementioned weight 
+:math:`w_a` of bin :math:`a` is its fraction of the unit sphere, i.e. 
+:math:`w_a = |\Omega_a| / 4\pi`. OpenMC currently approximates this by 
+splitting the source term evenly across all angular bins, such that 
+:math:`w_a = 1 / N_\Omega`. This is exact for pointsets whose
+Voronoi cells all subtend the same solid angle, such as the six axis directions,
+the level-symmetric S\ :sub:`2` and S\ :sub:`4` sets, and the vertices or face
+centroids of a spherical icosahedron (:func:`openmc.model.icosphere_sn` with
+:math:`\nu = 1`). For other pointsets, this biases the source term of each bin:
+the ratio of the implemented share to the exact share is
+:math:`4\pi / (N_\Omega |\Omega_a|)`, so bins with smaller than average solid
+angles will receive more of the source and larger bins less than the true 
+amount. The bias is most significant in optically thick regions, where the 
+source term dominates the transport term. For example, the Voronoi cells of the 
+level-symmetric S\ :sub:`16` set range from 0.6 to 1.7 times the mean solid 
+angle, so this ratio ranges from about 1.7 to 0.6. Nonetheless, the angular 
+bins will always sum to the scalar flux in each group.
+
+Since only the angular flux estimate from the current iteration is stored (to 
+minimize memory burden), the same even split is also used wherever the angular 
+flux of a region is not estimated from its own rays in an iteration:
+
+- When a source region is missed in an iteration, its scalar flux is set as
+  described in :ref:`What Happens When a Source Region is Missed?
+  <methods_random_ray_vol>`.The resulting scalar flux is split evenly across
+  the angular bins to set the angular flux.
+- When the strict adaptive volume estimator floors a negative flux at the
+  previous iteration's value, the angular flux of that region and group is
+  likewise reset to an even split of the floored scalar flux. When the
+  estimator instead rescues the flux by rescaling the transport term to the
+  iteration's volume, the same rescaling is applied to each angular bin.
+- When diagonal stabilization adjusts the scalar flux of a region with a
+  negative within-group scattering cross section (see `Gunow <Gunow-2018_>`_),
+  the change in the scalar flux is spread evenly across the angular bins.
+  Applying the stabilization formula to each bin individually would require the
+  previous iteration's angular flux, which is not stored; substituting an even 
+  split of the previous scalar flux instead would damp the anisotropic component 
+  of the angular flux even when the stabilized scalar flux matches the estimate 
+  from the previous iteration, in which case no correction should be applied.
+
+To limit memory use, angular flux is stored only in source regions that fall 
+within the spatial filters (cell, cell instance, distribcell, material, mesh, 
+or universe) of at least one angularly resolved tally. If such a tally has no 
+spatial filters, the groupwise angular flux will be accumulated all source 
+regions, though this practice is not recommended when avoidable as its memory 
+requirements may be significant. Each such region stores :math:`N_\Omega` 
+values per energy group, and the number of its tally tasks is multiplied by 
+:math:`N_\Omega`.
+
 --------------
 Linear Sources
 --------------

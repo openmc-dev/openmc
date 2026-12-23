@@ -3,7 +3,7 @@
 #include <cmath>
 #include <string>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/cell.h"
 #include "openmc/error.h"

@@ -1,4 +1,7 @@
 #include "openmc/bank.h"
+
+#include <fmt/format.h>
+
 #include "openmc/capi.h"
 #include "openmc/error.h"
 #include "openmc/ifp.h"

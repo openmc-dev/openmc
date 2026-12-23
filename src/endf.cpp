@@ -5,6 +5,8 @@
 #include <iterator>  // for back_inserter
 #include <stdexcept> // for runtime_error
 
+#include <fmt/format.h>
+
 #include "openmc/tensor.h"
 
 #include "openmc/array.h"

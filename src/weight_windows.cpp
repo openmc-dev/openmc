@@ -28,7 +28,7 @@
 #include "openmc/tallies/tally.h"
 #include "openmc/xml_interface.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 namespace openmc {
 

@@ -3,7 +3,7 @@
 #include <algorithm> // for is_sorted
 #include <stdexcept> // for runtime_error
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/search.h"
 #include "openmc/xml_interface.h"

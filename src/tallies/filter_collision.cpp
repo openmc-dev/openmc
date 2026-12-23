@@ -1,6 +1,6 @@
 #include "openmc/tallies/filter_collision.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/search.h"

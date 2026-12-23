@@ -1,7 +1,5 @@
 #include "openmc/tallies/filter_reaction.h"
 
-#include <fmt/core.h>
-
 #include "openmc/capi.h"
 #include "openmc/endf.h"
 #include "openmc/error.h"

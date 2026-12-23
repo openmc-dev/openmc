@@ -28,7 +28,7 @@
 #include "openmc/thermal.h"
 #include "openmc/weight_windows.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/tensor.h"
 #include <algorithm> // for max, min, max_element

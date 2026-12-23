@@ -1,5 +1,7 @@
 #include "openmc/random_ray/random_ray_simulation.h"
 
+#include <fmt/format.h>
+
 #include "openmc/capi.h"
 #include "openmc/constants.h"
 #include "openmc/eigenvalue.h"

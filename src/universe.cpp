@@ -2,6 +2,8 @@
 
 #include <set>
 
+#include <fmt/format.h>
+
 #include "openmc/hdf5_interface.h"
 #include "openmc/particle.h"
 

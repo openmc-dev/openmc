@@ -4,7 +4,7 @@
 #include <cmath>     // for round, sqrt, abs
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/constants.h"
 #include "openmc/endf.h"

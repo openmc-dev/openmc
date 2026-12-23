@@ -6,7 +6,7 @@
 #include <utility>   // for pair
 #include <vector>    // for vector
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #ifdef OPENMC_XDG_ENABLED
 #include "xdg/config.h"

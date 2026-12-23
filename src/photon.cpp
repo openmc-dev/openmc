@@ -17,7 +17,7 @@
 #include "openmc/tensor.h"
 
 #include <cmath>
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <limits>
 #include <stdexcept>
 #include <tuple> // for tie

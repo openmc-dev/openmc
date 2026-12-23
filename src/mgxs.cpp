@@ -6,7 +6,7 @@
 #include <sstream>
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/error.h"
 #include "openmc/math_functions.h"

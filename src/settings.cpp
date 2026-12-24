@@ -70,6 +70,7 @@ bool reduce_tallies {true};
 bool res_scat_on {false};
 bool restart_run {false};
 bool run_CE {true};
+bool secondary_birth_inheritance {false};
 bool source_latest {false};
 bool source_separate {false};
 bool source_write {true};
@@ -946,6 +947,13 @@ void read_settings_xml(pugi::xml_node root)
       "it by specifying its ID in a <ufs_mesh> element.");
   }
 
+  // Whether (n,xn) and split neutrons keep the birth position and cell of the
+  // neutron that produced them
+  if (check_for_node(root, "secondary_birth_inheritance")) {
+    secondary_birth_inheritance =
+      get_node_value_bool(root, "secondary_birth_inheritance");
+  }
+
   // Check if the user has specified to write state points
   if (check_for_node(root, "state_point")) {
 
@@ -1444,6 +1452,7 @@ void free_memory_settings()
   settings::track_identifiers.clear();
   settings::ifp_delayed_group_on = false;
   settings::ifp_lifetime_on = false;
+  settings::secondary_birth_inheritance = false;
 }
 
 //==============================================================================

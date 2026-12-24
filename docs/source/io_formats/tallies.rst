@@ -144,7 +144,8 @@ attributes/sub-elements:
     The type of the filter. Accepted options are "cell", "cellfrom",
     "cellborn", "surface", "material", "universe", "energy", "energyout",
     "mu", "polar", "azimuthal", "mesh", "distribcell", "delayedgroup",
-    "energyfunction", "particle", and "particleproduction".
+    "delayedgroupborn", "energyfunction", "particle", "particleproduction",
+    and "lifetimemoment".
 
   :bins:
      A description of the bins for each type of filter can be found in
@@ -162,6 +163,10 @@ attributes/sub-elements:
     function. The function is described by a piecewise linear-linear set of
     (energy, y) values. This entry specifies the y values. (Only used
     for ``energyfunction`` filters)
+
+  :order:
+    The highest order of a functional expansion filter. (Only used for
+    functional expansion filters such as ``lifetimemoment`` filters)
 
 .. _filter_types:
 
@@ -313,9 +318,53 @@ should be set to:
 
       <filter type="delayedgroup" bins="1 2 3 4 5 6" />
 
+:delayedgroupborn:
+  A list of distinct birth delayed groups of the scoring particle, each between
+  0 and the maximum number of delayed groups (8). The particle is binned by its
+  delayed group, which it takes from the source site it was started from and
+  which a neutron produced by an (n,xn) reaction or by splitting takes from the
+  neutron that it comes from: 0 for a neutron born prompt, or for an external
+  source particle or a secondary particle other than a neutron, e.g. a photon,
+  and :math:`g \ge 1` for a delayed neutron emitted by a precursor of delayed
+  group :math:`g` (see :ref:`usersguide_delayed_group_born`). For
+  instance, to separate prompt-born neutrons from the delayed neutrons of each
+  of the 6 delayed groups in the ENDF/B-VII.1 library the filter is specified
+  as:
+
+  .. code-block:: xml
+
+      <filter type="delayedgroupborn" bins="0 1 2 3 4 5 6" />
+
+  Unlike ``delayedgroup`` filters, which bin the delayed neutrons produced in
+  an event, ``delayedgroupborn`` filters can be used with any estimator and
+  with any score except ``pulse-height``, which accepts only ``cell`` and
+  ``energy`` filters.
+
 :energyfunction:
   ``energyfunction`` filters do not use the ``bins`` entry.  Instead
   they use ``energy`` and ``y``.
+
+:lifetimemoment:
+  ``lifetimemoment`` filters do not use the ``bins`` entry. Instead they use
+  ``order``, a non-negative integer :math:`N`, and have :math:`N + 1` bins.
+  Bin :math:`n` multiplies the score by :math:`\tau^n`, where :math:`\tau` is
+  the time since birth in seconds carried by the particle
+  (``Particle::lifetime()``). It is the time since the particle was started
+  from its source site, except that a neutron produced by an :math:`(n,xn)`
+  reaction or by weight-window splitting continues the clock of the neutron
+  that produced it, whether ``<secondary_birth_inheritance>`` is false or true
+  (see :ref:`usersguide_lifetime_moments`). For example, the zeroth, first,
+  and second moments are obtained with:
+
+  .. code-block:: xml
+
+      <filter id="1" type="lifetimemoment">
+        <order>2</order>
+      </filter>
+
+  A tally with this filter uses a collision estimator unless an analog
+  estimator is requested or required by another filter or score; a
+  track-length estimator cannot be used.
 
 :particle:
   A list of particle identifiers to tally, specified as strings (e.g.,

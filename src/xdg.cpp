@@ -176,6 +176,64 @@ void XDGMesh::bins_crossed(Position r0, Position r1, const Direction& u,
   }
 }
 
+MeshCrossing XDGMesh::next_mesh_crossing(
+  int current_bin, Position r, Direction u) const
+{
+  const double scale = length_multiplier_ > 0.0 ? length_multiplier_ : 1.0;
+  xdg::Position p {r.x, r.y, r.z};
+  p /= scale;
+  xdg::Position d {u.x, u.y, u.z};
+
+  xdg::MeshID current_elem = xdg::ID_NONE;
+  if (current_bin == C_NONE) {
+    // If the bin doesn't exist, attempt to find it. If we do find it, we can
+    // early out a distance of zero and the mesh element.
+    current_elem = xdg_->find_element(p);
+    if (current_elem != xdg::ID_NONE) {
+      return {0.0, mesh_id_to_bin(current_elem)};
+    }
+  } else {
+    current_elem = bin_to_mesh_id(current_bin);
+  }
+
+  // If the element is still ID_NONE after point location, we need to
+  // fire a ray exiting the IPC to find the next element.
+  if (current_elem == xdg::ID_NONE) {
+    std::vector<xdg::MeshID> hit_primitives;
+    auto [dist, surf] =
+      xdg_->ray_fire(xdg_->mesh_manager()->implicit_complement(), p, d,
+        xdg::INFTY, xdg::HitOrientation::EXITING, &hit_primitives);
+    dist *= scale;
+
+    if (surf == xdg::ID_NONE) {
+      // This track doesn't intersect the mesh.
+      return {INFTY, C_NONE};
+    } else {
+      const xdg::MeshID next_elem =
+        xdg_->mesh_manager()->get_boundary_face_element(hit_primitives.back());
+      if (next_elem != xdg::ID_NONE) {
+        return {dist, mesh_id_to_bin(next_elem)};
+      } else {
+        // Warning state in XDG. Don't know if we should throw a warning here or
+        // just leave it.
+        return {INFTY, C_NONE};
+      }
+    }
+  }
+
+  // If a current element exists, we can just use mesh adjacencies
+  // to fetch the next element.
+  auto [next_elem_id, dist] =
+    xdg_->mesh_manager()->next_element(current_elem, p, d);
+  dist *= scale;
+  if (next_elem_id == xdg::ID_NONE) {
+    // Track is leaving the mesh.
+    return {INFTY, C_NONE};
+  }
+
+  return {dist, mesh_id_to_bin(next_elem_id)};
+}
+
 int XDGMesh::get_bin(Position r) const
 {
   xdg::Position p {r.x, r.y, r.z};

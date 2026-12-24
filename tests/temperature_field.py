@@ -7,7 +7,7 @@ OUTER_LOWER_LEFT = (-5.0, -5.0, -5.0)
 OUTER_UPPER_RIGHT = (10.0, 10.0, 10.0)
 
 
-def _temperature_field_components(material_name=None):
+def _temperature_field_components(material_name=None, xdg_mesh_path=None):
     model = openmc.Model()
 
     material = openmc.Material(name=material_name)
@@ -19,10 +19,15 @@ def _temperature_field_components(material_name=None):
     material.add_s_alpha_beta("c_H_in_H2O")
     model.materials = [material]
 
-    mesh = openmc.RegularMesh()
-    mesh.lower_left = FIELD_LOWER_LEFT
-    mesh.upper_right = FIELD_UPPER_RIGHT
-    mesh.dimension = (2, 2, 2)
+    mesh = None
+    if xdg_mesh_path != None:
+        mesh = openmc.UnstructuredMesh(filename=xdg_mesh_path, library='libmesh')
+        mesh.interface = 'xdg'
+    else:
+        mesh = openmc.RegularMesh()
+        mesh.lower_left = FIELD_LOWER_LEFT
+        mesh.upper_right = FIELD_UPPER_RIGHT
+        mesh.dimension = (2, 2, 2)
     temperatures = [294.0 + 100.0 * i for i in range(8)]
 
     temperature_field = openmc.TemperatureField(mesh, temperatures)
@@ -60,8 +65,10 @@ def _box(lower_left, upper_right, **kwargs):
     )
 
 
-def csg_single_cube_reflective():
-    model, material, mesh, temperature_field = _temperature_field_components()
+def csg_single_cube_reflective(xdg_mesh_path=None):
+    model, material, mesh, temperature_field = _temperature_field_components(
+        xdg_mesh_path=xdg_mesh_path
+    )
     box = _box(FIELD_LOWER_LEFT, FIELD_UPPER_RIGHT, boundary_type="reflective")
     model.geometry = openmc.Geometry([openmc.Cell(fill=material, region=-box)])
     return _finish_model(
@@ -69,8 +76,10 @@ def csg_single_cube_reflective():
     )
 
 
-def csg_nested_cubes_periodic():
-    model, material, mesh, temperature_field = _temperature_field_components()
+def csg_nested_cubes_periodic(xdg_mesh_path=None):
+    model, material, mesh, temperature_field = _temperature_field_components(
+        xdg_mesh_path=xdg_mesh_path
+    )
     field_box = _box(FIELD_LOWER_LEFT, FIELD_UPPER_RIGHT)
     field_cell = openmc.Cell(fill=material, region=-field_box)
 
@@ -93,8 +102,10 @@ def csg_nested_cubes_periodic():
     )
 
 
-def lattice_nested_cubes_vacuum():
-    model, material, mesh, temperature_field = _temperature_field_components()
+def lattice_nested_cubes_vacuum(xdg_mesh_path=None):
+    model, material, mesh, temperature_field = _temperature_field_components(
+        xdg_mesh_path=xdg_mesh_path
+    )
     lattice_box = openmc.model.RectangularParallelepiped(
         -1.75, 1.75, -1.75, 1.75, -1.75, 1.75
     )
@@ -119,9 +130,10 @@ def lattice_nested_cubes_vacuum():
     )
 
 
-def dagmc_nested_cubes_reflective(filename):
+def dagmc_nested_cubes_reflective(filename,xdg_mesh_path=None):
     model, _, mesh, temperature_field = _temperature_field_components(
-        material_name="fuel"
+        material_name="fuel",
+        xdg_mesh_path=xdg_mesh_path
     )
     model.geometry = openmc.Geometry(
         openmc.DAGMCUniverse(filename=filename, auto_geom_ids=True)

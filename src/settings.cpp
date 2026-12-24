@@ -36,6 +36,9 @@
 #include "openmc/tallies/trigger.h"
 #include "openmc/volume_calc.h"
 #include "openmc/weight_windows.h"
+#ifdef OPENMC_XDG_ENABLED
+#include "openmc/xdg.h"
+#endif
 #include "openmc/xml_interface.h"
 
 namespace openmc {
@@ -891,9 +894,15 @@ void read_settings_xml(pugi::xml_node root)
       tf_mesh_ptr = model::meshes[model::mesh_map.at(temp)].get();
       if (!dynamic_cast<RegularMesh*>(tf_mesh_ptr) &&
           !dynamic_cast<RectilinearMesh*>(tf_mesh_ptr)) {
-        throw std::runtime_error(
-          "Temperature fields are only supported on regular and rectilinear "
-          "meshes.");
+        bool is_xdg = false;
+#ifdef OPENMC_XDG_ENABLED
+        is_xdg = dynamic_cast<XDGMesh*>(tf_mesh_ptr);
+#endif
+        if (!is_xdg) {
+          throw std::runtime_error(
+            "Temperature fields are only supported on regular, rectilinear, "
+            "or XDG meshes.");
+        }
       }
     } else {
       throw std::runtime_error(

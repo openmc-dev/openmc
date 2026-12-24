@@ -1571,7 +1571,8 @@ The ``<temperature_field>`` element specifies temperatures in a model in Kelvin
 using a temperature field based on a geometric mesh. Temperatures declared using
 a temperature field take precedence over all other temperature definition (cell,
 material, and global). Temperature fields are supported only in continuous-energy
-mode, using regular or rectilinear meshes. This element has the following
+mode, using regular, rectilinear, or unstructured meshes. Unstructured meshes must 
+use the XDG backend if provided to a temperature field. This element has the following 
 sub-elements:
 
   :mesh:

@@ -90,7 +90,8 @@ TEST_CASE("MCPL stat:sum field")
   {
     std::string filename = "test_empty.mcpl";
 
-    // Create empty particle bank
+    // Create empty particle bank. bank_index holds n_procs + 1 cumulative
+    // offsets, so a single rank with no particles is {0, 0}.
     std::vector<openmc::SourceSite> source_bank;
     std::vector<int64_t> bank_index = {0, 0};
 

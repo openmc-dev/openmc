@@ -114,3 +114,11 @@ def test_xml_serialization():
     new_filter = openmc.Filter.from_xml_element(elem, meshes=meshes)
     assert new_filter.bins == filter.bins
     np.testing.assert_equal(new_filter.translation, [2.0, 2.0, 2.0])
+
+
+def test_meshborn_filter_rejects_angular_mesh():
+    """MeshBornFilter bins birth locations in space, so it cannot use an 
+    angular mesh"""
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    with pytest.raises(TypeError):
+        openmc.MeshBornFilter(angular_mesh)

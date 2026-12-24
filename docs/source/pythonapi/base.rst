@@ -133,6 +133,7 @@ Constructing Tallies
    openmc.MeshBornFilter
    openmc.MeshMaterialFilter
    openmc.MeshSurfaceFilter
+   openmc.MeshAngularFilter
    openmc.EnergyFilter
    openmc.EnergyoutFilter
    openmc.ParticleProductionFilter
@@ -172,6 +173,7 @@ Meshes
    openmc.CylindricalMesh
    openmc.SphericalMesh
    openmc.UnstructuredMesh
+   openmc.UnitSpherePointset
 
 Fields
 ------

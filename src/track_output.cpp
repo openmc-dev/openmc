@@ -147,7 +147,7 @@ void finalize_particle_track(Particle& p)
     write_attribute(dset, "particles", particles);
 
     // Free resources
-    H5Dclose(dset);
+    close_dataset(dset);
     H5Sclose(dspace);
   }
 

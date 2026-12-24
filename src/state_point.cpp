@@ -762,7 +762,7 @@ void read_source_bank(
   H5Sclose(dspace);
   if (distribute)
     H5Sclose(memspace);
-  H5Dclose(dset);
+  close_dataset(dset);
   H5Tclose(banktype);
 
   if (legacy_particle_codes) {

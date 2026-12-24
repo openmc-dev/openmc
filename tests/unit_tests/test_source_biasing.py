@@ -274,3 +274,36 @@ def test_normal(run_in_tmpdir, model):
     weighted_energies = energies * weights
     assert_sample_mean(weighted_energies, mean_val)
     assert np.any(weights != 1.0)
+
+
+def biased_mesh_spatial():
+    """Two mesh elements with volumes in a 1:3 ratio."""
+    mesh = openmc.RectilinearMesh()
+    mesh.x_grid = [-1.0, 0.0, 3.0]
+    mesh.y_grid = [-1.0, 1.0]
+    mesh.z_grid = [-1.0, 1.0]
+    return openmc.stats.MeshSpatial(mesh, strengths=[0.9, 0.1], bias=[0.5, 0.5])
+
+
+def biased_point_cloud():
+    """Two points on either side of x=0."""
+    return openmc.stats.PointCloud([(-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)],
+                                   strengths=[0.75, 0.25], bias=[0.25, 0.75])
+
+
+@pytest.mark.flaky(reruns=1)
+@pytest.mark.parametrize('make_space', [biased_mesh_spatial, biased_point_cloud])
+def test_spatial_strengths(run_in_tmpdir, model, make_space):
+    """Test biased MeshSpatial and PointCloud sampling via C++ routines.
+
+    In both cases, the probability of x<0 is 0.75 and its biased probability is
+    0.25, so sites have a weight of 3 for x<0 and 1/3 for x>0.
+    """
+    model.settings.source[0].space = make_space()
+    particles = model.sample_external_source(10_000)
+    left = np.array([p.r[0] < 0.0 for p in particles])
+    weights = np.array([p.wgt for p in particles])
+
+    assert_sample_mean(left, 0.25)
+    assert_sample_mean(left * weights, 0.75)
+    np.testing.assert_allclose(weights, np.where(left, 3.0, 1/3))

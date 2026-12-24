@@ -99,8 +99,23 @@ int openmc_get_material_index(int32_t id, int32_t* index);
 int openmc_get_mesh_index(int32_t id, int32_t* index);
 int openmc_get_n_batches(int* n_batches, bool get_max_batches);
 int openmc_get_nuclide_index(const char name[], int* index);
+
+//! Add an unstructured mesh from a file.
+//!
+//! \param[in] filename Path to the mesh file
+//! \param[in] library Mesh library: "moab" or "libmesh"
+//! \param[in] interface Mesh interface: "native" or "xdg"
+//! \param[in] length_multiplier Coordinate scaling factor; 1.0 leaves unchanged
+//! \param[in] options Native spatial search options; null means none.
+//! Ignored by XDG.
+//! \param[in] id Unique mesh ID, or -1 for automatic assignment
+//! \param[out] index Zero-based index of the new mesh
+//! \return 0 on success; OPENMC_E_INVALID_ARGUMENT for an unsupported
+//! interface, library, or XDG backend
 int openmc_add_unstructured_mesh(const char filename[], const char library[],
-  double length_multiplier, const char options[], int32_t id, int32_t* index);
+  const char interface[], double length_multiplier, const char options[],
+  int32_t id, int32_t* index);
+
 int64_t openmc_get_seed();
 uint64_t openmc_get_stride();
 int openmc_get_tally_index(int32_t id, int32_t* index);
@@ -421,8 +436,10 @@ int openmc_cram_solve(int n, const int* indptr, const int* indices,
 
 //! Get whether an optional build feature is enabled.
 //!
-//! Supported feature names are ``dagmc``, ``libmesh``, ``strict_fp``, and
-//! ``uwuw``.
+//! Supported feature names are ``dagmc``, ``xdg``, ``libmesh``, ``strict_fp``,
+//! and ``uwuw``. To check for support of specific mesh libraries enabled for
+//! XDG, use the feature name ``xdg-<library>``, where ``<library>`` is the name
+//! of the specific mesh library.
 //! \param feature Name of the feature to query
 //! \param enabled Whether the feature is enabled
 //! \return Error code

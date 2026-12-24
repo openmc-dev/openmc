@@ -187,8 +187,8 @@ def param_ids(test_case):
 @pytest.mark.parametrize("test_opts", test_cases, ids=param_ids)
 def test_unstructured_mesh_tets(model, test_opts, tmp_path):
     # skip the test if appropriate libraries or interfaces are not enabled
-    if test_opts['interface'] == 'xdg' and not openmc.lib.feature_enabled('xdg'):
-        pytest.skip("XDG interface is not enabled in this build.")
+    if test_opts['interface'] == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{test_opts["library"]}'):
+        pytest.skip(f"XDG mesh interface for {test_opts['library']} not enabled in this build.")
     elif test_opts['interface'] == 'native':
         if test_opts['library'] == 'moab' and not openmc.lib.feature_enabled('dagmc'):
             pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
@@ -255,13 +255,12 @@ for lib, interface, estimator in product(*param_values):
 def test_unstructured_mesh_hexes(model, test_opts, tmp_path):
 
     library, interface, estimator = test_opts
-
+    if interface == 'xdg' and not openmc.lib.feature_enabled(f'xdg-{library}'):
+        pytest.skip(f"XDG mesh interface for {library} not enabled in this build.")
     if library == 'libmesh' and interface == 'native' and not openmc.lib.feature_enabled('libmesh'):
         pytest.skip("LibMesh is not enabled in this build.")
     if library == 'moab' and interface == 'native' and not openmc.lib.feature_enabled('dagmc'):
         pytest.skip("DAGMC (and MOAB) mesh not enabled in this build.")
-    if interface == 'xdg' and not openmc.lib.feature_enabled('xdg'):
-        pytest.skip("XDG interface is not enabled in this build.")
 
     regular_mesh_tally = model.tallies[0]
     regular_mesh_tally.estimator = estimator

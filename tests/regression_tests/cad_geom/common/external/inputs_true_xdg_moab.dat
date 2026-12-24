@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <model>
   <materials>
-    <material id="40" name="no-void fuel" depletable="true">
+    <material id="40" name="fuel" depletable="true">
       <density value="11" units="g/cc"/>
       <nuclide name="U235" ao="1.0"/>
     </material>
@@ -13,7 +13,10 @@
     </material>
   </materials>
   <geometry>
-    <dagmc_universe id="1" filename="dagmc.h5m"/>
+    <mesh id="1" type="unstructured" library="moab" interface="xdg">
+      <filename>pincell.h5m</filename>
+    </mesh>
+    <xdg_universe id="1" mesh="1" type="surface_mesh"/>
   </geometry>
   <settings>
     <run_mode>eigenvalue</run_mode>

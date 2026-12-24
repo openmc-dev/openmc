@@ -1,3 +1,4 @@
+import copy
 from math import pi
 from pathlib import Path
 import os
@@ -1087,6 +1088,97 @@ def test_convert_to_multigroup_preserves_material_names(run_in_tmpdir):
     assert len(set(macro)) == 2
 
 
+def test_convert_to_multigroup_cell_wise(run_in_tmpdir):
+    """cell_wise clones the material in each cell so two cells sharing one
+    material end up with distinct (spatially-resolved) cross sections rather than a
+    single shared set."""
+    water = openmc.Material(name="water")
+    water.add_element("H", 2.0)
+    water.add_element("O", 1.0)
+    water.set_density("g/cm3", 1.0)
+
+    s1 = openmc.Sphere(r=1.0)
+    s2 = openmc.Sphere(r=2.0, boundary_type="vacuum")
+    c1 = openmc.Cell(fill=water, region=-s1)
+    c2 = openmc.Cell(fill=water, region=+s1 & -s2)  # same material, distinct cell
+    model = openmc.Model(openmc.Geometry([c1, c2]), openmc.Materials([water]))
+
+    # Pre-create the library so MGXS generation (and transport) is skipped; this
+    # exercises the per-cell material cloning and macroscopic assignment only.
+    Path("mgxs.h5").touch()
+    model_copy = copy.deepcopy(model)
+    model._materials_by_id  # populate the cached lookup map
+    model.convert_to_multigroup(method="cell_wise", mgxs_path="mgxs.h5")
+
+    # Each cell now holds its own cloned material reading a distinct
+    # macroscopic, keyed by the original material and the cell
+    assert len(model.materials) == 2
+    assert c1.fill is not c2.fill
+    assert c1.fill._macroscopic == f"water_{water.id}_cell{c1.id}"
+    assert c2.fill._macroscopic == f"water_{water.id}_cell{c2.id}"
+    # The user's original material object is left untouched.
+    assert water.name == "water"
+    assert model.settings.energy_mode == "multi-group"
+    # The cached lookup map holds the clones, not the original material
+    assert set(model._materials_by_id) == {c1.fill.id, c2.fill.id}
+
+    # Converting another copy of the model, whose clones get different IDs,
+    # gives the same library keys, so the existing library can be reused
+    model_copy.convert_to_multigroup(method="cell_wise", mgxs_path="mgxs.h5")
+    assert sorted(m._macroscopic for m in model_copy.materials) == \
+        sorted(m._macroscopic for m in model.materials)
+
+
+def test_convert_to_multigroup_cell_wise_distributed(run_in_tmpdir):
+    """A distributed material fill gets one clone of each of its materials,
+    and every material left in the geometry is in the model's materials."""
+    water = openmc.Material(name="water")
+    water.add_element("H", 2.0)
+    water.add_element("O", 1.0)
+    water.set_density("g/cm3", 1.0)
+    steel = openmc.Material(name="steel")
+    steel.add_element("Fe", 1.0)
+    steel.set_density("g/cm3", 7.9)
+
+    pin = openmc.Cell(fill=[water, steel, water])
+    lattice = openmc.RectLattice()
+    lattice.lower_left = (-1.5, -0.5)
+    lattice.pitch = (1.0, 1.0)
+    lattice.universes = [[openmc.Universe(cells=[pin])] * 3]
+    box = openmc.model.RectangularPrism(3.0, 1.0, boundary_type="vacuum")
+    other = openmc.Cell(fill=steel, region=+box)
+    root = openmc.Cell(fill=lattice, region=-box)
+    model = openmc.Model(openmc.Geometry([root, other]),
+                         openmc.Materials([water, steel]))
+
+    Path("mgxs.h5").touch()
+    model.convert_to_multigroup(method="cell_wise", mgxs_path="mgxs.h5")
+
+    # The distributed fill keeps its pattern, with one clone per material
+    assert pin.fill[0] is pin.fill[2]
+    assert pin.fill[0] is not water and pin.fill[1] is not steel
+    assert other.fill is not steel and other.fill is not pin.fill[1]
+    geometry_materials = set(model.geometry.get_all_materials().values())
+    assert geometry_materials == set(model.materials)
+    assert len(model.materials) == 3
+
+
+def test_convert_to_multigroup_cell_wise_material_filter(run_in_tmpdir):
+    """A material filter cannot be kept with cell_wise, so it is rejected
+    before the geometry is changed."""
+    model = _steel_water_model()
+    cells = list(model.geometry.get_all_cells().values())
+    fills = [cell.fill for cell in cells]
+    tally = openmc.Tally()
+    tally.filters = [openmc.MaterialFilter(fills)]
+    tally.scores = ['flux']
+    model.tallies = [tally]
+
+    with pytest.raises(ValueError, match='CellFilter'):
+        model.convert_to_multigroup(method='cell_wise', mgxs_path='mgxs.h5')
+    assert [cell.fill for cell in cells] == fills
+
+
 class _GenerationCaptured(Exception):
     """Raised by the patched MGXS library builder to end generation early."""
 
@@ -1204,6 +1296,82 @@ def test_convert_to_multigroup_weight_windows(run_in_tmpdir, monkeypatch):
             monkeypatch, model, method='stochastic_slab',
             weight_windows_file=ww_path)
     assert gen.weight_windows_file is None
+
+
+def test_convert_to_multigroup_cell_wise_settings(run_in_tmpdir, monkeypatch):
+    # "cell_wise" runs the same full-geometry continuous energy simulation as
+    # "material_wise", so it inherits the model's settings and run mode and
+    # accepts a weight windows file
+    model = _steel_water_model()
+    model.settings.run_mode = 'fixed source'
+    model.settings.source = openmc.IndependentSource(space=openmc.stats.Point())
+    ww_path = Path('ww.h5').resolve()
+
+    gen = _capture_generation_settings(
+        monkeypatch, model, method='cell_wise', particles=777,
+        weight_windows_file=ww_path)
+
+    assert gen.particles == 777
+    assert gen.batches == 200  # generation default
+    assert gen.run_mode == 'fixed source'
+    assert len(gen.source) == 1
+    assert gen.weight_windows_file == ww_path
+
+
+def test_convert_to_multigroup_cell_wise_generation_model(
+        run_in_tmpdir, monkeypatch):
+    # The generation run keeps the model's continuous energy library, and a
+    # source constrained to a material samples from all of its clones
+    steel = openmc.Material(name='steel')
+    steel.add_element('Fe', 1.0)
+    steel.set_density('g/cm3', 7.9)
+    water = openmc.Material(name='water')
+    water.add_element('H', 2.0)
+    water.add_element('O', 1.0)
+    water.set_density('g/cm3', 1.0)
+    s1 = openmc.Sphere(r=1.0)
+    s2 = openmc.Sphere(r=2.0)
+    s3 = openmc.Sphere(r=3.0, boundary_type='vacuum')
+    cells = [openmc.Cell(fill=steel, region=-s1),
+             openmc.Cell(fill=water, region=+s1 & -s2),
+             openmc.Cell(fill=water, region=+s2 & -s3)]
+    model = openmc.Model(openmc.Geometry(cells),
+                         openmc.Materials([steel, water]))
+    Path('ce.xml').touch()
+    model.materials.cross_sections = 'ce.xml'
+    model.settings.run_mode = 'fixed source'
+    # A MeshSource can be constrained itself as well as through its element
+    # sources, and both need remapping
+    mesh = openmc.RegularMesh()
+    mesh.lower_left = (-3.0, -3.0, -3.0)
+    mesh.upper_right = (3.0, 3.0, 3.0)
+    mesh.dimension = (1, 1, 1)
+    element = openmc.IndependentSource(constraints={'domains': [water]})
+    model.settings.source = [
+        openmc.IndependentSource(constraints={'domains': [water]}),
+        openmc.MeshSource(mesh, [element], constraints={'domains': [water]}),
+    ]
+
+    captured = {}
+
+    def fake_auto_generate(gen_model, groups, correction, directory,
+                           particle_type=openmc.ParticleType.NEUTRON):
+        captured['model'] = gen_model
+        raise _GenerationCaptured()
+
+    monkeypatch.setattr(openmc.Model, '_auto_generate_mgxs_lib',
+                        fake_auto_generate)
+    with pytest.raises(_GenerationCaptured):
+        model.convert_to_multigroup(method='cell_wise', mgxs_path='mgxs.h5')
+
+    gen_model = captured['model']
+    assert gen_model.materials.cross_sections == Path('ce.xml')
+    water_clones = sorted([cells[1].fill.id, cells[2].fill.id])
+    assert water.id not in water_clones
+    for sources in (model.settings.source, gen_model.settings.source):
+        independent, mesh_source = sources
+        for source in (independent, mesh_source, mesh_source.sources[0]):
+            assert sorted(source.constraints['domain_ids']) == water_clones
 
 
 def test_convert_to_multigroup_validation(run_in_tmpdir):

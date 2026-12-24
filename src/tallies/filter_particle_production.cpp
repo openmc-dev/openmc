@@ -1,6 +1,6 @@
 #include "openmc/tallies/filter_particle_production.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/search.h"
 #include "openmc/xml_interface.h"

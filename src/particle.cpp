@@ -3,7 +3,7 @@
 #include <algorithm> // copy, min
 #include <cmath>     // log, abs
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/bank.h"
 #include "openmc/capi.h"

@@ -17,7 +17,7 @@
 #ifdef OPENMC_UWUW_ENABLED
 #include "uwuw.hpp"
 #endif
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include <algorithm>
 #include <filesystem>

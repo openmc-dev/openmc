@@ -4,7 +4,7 @@
 #include <functional> // for greater_equal
 #include <iterator>   // for back_inserter
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/search.h"
 #include "openmc/xml_interface.h"

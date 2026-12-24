@@ -3,7 +3,7 @@
 #include <cassert>
 #include <utility> // for move
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/constants.h"

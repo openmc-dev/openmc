@@ -15,7 +15,7 @@
 #include "openmc/string_utils.h"
 #include "openmc/thermal.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/tensor.h"
 

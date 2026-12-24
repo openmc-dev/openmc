@@ -1,5 +1,7 @@
 #include "openmc/ray.h"
 
+#include <fmt/format.h>
+
 #include "openmc/error.h"
 #include "openmc/geometry.h"
 #include "openmc/settings.h"

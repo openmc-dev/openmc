@@ -7,7 +7,7 @@
 #include <memory>  // for make_unique
 #include <string>  // for stod
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <pugixml.hpp>
 
 #include "openmc/distribution.h" // for distribution_from_xml

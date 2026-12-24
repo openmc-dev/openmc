@@ -6,7 +6,7 @@
 #include <limits>  // for numeric_limits
 #include <string>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #ifdef _OPENMP
 #include <omp.h>
 #endif

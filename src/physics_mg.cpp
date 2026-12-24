@@ -3,7 +3,7 @@
 #include <stdexcept>
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/bank.h"
 #include "openmc/constants.h"

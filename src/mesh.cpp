@@ -18,7 +18,7 @@
 #endif
 
 #include "openmc/tensor.h"
-#include <fmt/core.h> // for fmt
+#include <fmt/format.h> // for fmt
 
 #include "openmc/capi.h"
 #include "openmc/constants.h"

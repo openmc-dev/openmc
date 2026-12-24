@@ -7,7 +7,7 @@
 #include <sstream>
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <fmt/ostream.h>
 #ifdef USE_LIBPNG
 #include <png.h>

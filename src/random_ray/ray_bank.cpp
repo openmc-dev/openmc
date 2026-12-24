@@ -3,6 +3,8 @@
 #include <cstring>
 #include <limits>
 
+#include <fmt/format.h>
+
 #include "openmc/geometry.h"
 #include "openmc/message_passing.h"
 #include "openmc/mgxs_interface.h"

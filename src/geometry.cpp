@@ -1,6 +1,6 @@
 #include "openmc/geometry.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <fmt/ostream.h>
 
 #include "openmc/array.h"

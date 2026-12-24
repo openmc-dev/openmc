@@ -1,5 +1,7 @@
 #include "openmc/random_ray/flat_source_domain.h"
 
+#include <fmt/format.h>
+
 #include "openmc/cell.h"
 #include "openmc/constants.h"
 #include "openmc/eigenvalue.h"

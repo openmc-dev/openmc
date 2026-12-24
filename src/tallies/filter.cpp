@@ -5,7 +5,7 @@
 #include <cstring> // for strcpy
 #include <string>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/constants.h" // for MAX_LINE_LEN;

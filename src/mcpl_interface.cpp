@@ -9,7 +9,7 @@
 #include "openmc/state_point.h"
 #include "openmc/vector.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include <cctype>
 #include <cstdint>

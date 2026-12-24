@@ -1,6 +1,6 @@
 #include "openmc/summary.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/cell.h"

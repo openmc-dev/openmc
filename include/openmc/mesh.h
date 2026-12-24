@@ -11,6 +11,7 @@
 #include "hdf5.h"
 #include "openmc/tensor.h"
 #include "pugixml.hpp"
+#include <fmt/format.h>
 
 #include "openmc/bounding_box.h"
 #include "openmc/error.h"

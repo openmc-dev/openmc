@@ -1,5 +1,7 @@
 #include "openmc/distribution_spatial.h"
 
+#include <fmt/format.h>
+
 #include "openmc/error.h"
 #include "openmc/mesh.h"
 #include "openmc/random_lcg.h"

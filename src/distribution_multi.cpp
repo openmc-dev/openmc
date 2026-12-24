@@ -3,6 +3,8 @@
 #include <algorithm> // for move, clamp
 #include <cmath>     // for sqrt, sin, cos, max
 
+#include <fmt/format.h>
+
 #include "openmc/constants.h"
 #include "openmc/error.h"
 #include "openmc/math_functions.h"

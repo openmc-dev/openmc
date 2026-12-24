@@ -36,6 +36,8 @@ def test_export_to_xml(run_in_tmpdir):
     s.ptables = True
     s.plot_seed = 100
     s.survival_biasing = True
+    s.recoil_production = True
+    s.recoil = {'light_ion_model': 'statistical', 'emitted_ions': False}
     s.cutoff = {'weight': 0.25, 'weight_avg': 0.5, 'energy_neutron': 1.0e-5,
                 'survival_normalization': True,
                 'energy_photon': 1000.0, 'energy_electron': 1.0e-5,
@@ -129,6 +131,8 @@ def test_export_to_xml(run_in_tmpdir):
     assert s.plot_seed == 100
     assert s.seed == 17
     assert s.survival_biasing
+    assert s.recoil_production
+    assert s.recoil == {'light_ion_model': 'statistical', 'emitted_ions': False}
     assert s.cutoff == {'weight': 0.25, 'weight_avg': 0.5,
                         'survival_normalization': True,
                         'energy_neutron': 1.0e-5, 'energy_photon': 1000.0,
@@ -248,3 +252,25 @@ def test_properties_file_load(tmp_path, mpi_intracomm):
             assert mat.get_density('atom/b-cm') == pytest.approx(
                 orig_density * density_factor, rel=1e-5
             )
+
+
+def test_recoil_setting_validation():
+    s = openmc.Settings()
+
+    s.recoil = {'light_ion_model': 'statistical', 'emitted_ions': True}
+    assert s.recoil == {'light_ion_model': 'statistical', 'emitted_ions': True}
+
+    s.recoil = {'light_ion_model': 'none'}
+    assert s.recoil == {'light_ion_model': 'none'}
+
+    with pytest.raises(ValueError):
+        s.recoil = {'light_ion_model': 'invalid'}
+
+    with pytest.raises(ValueError):
+        s.recoil = {'not_a_recoil_option': True}
+
+    with pytest.raises(TypeError):
+        s.recoil = {'emitted_ions': 'yes'}
+
+    with pytest.raises(TypeError):
+        s.recoil = {'light_ion_model': 1}

@@ -277,6 +277,26 @@ void read_ce_cross_sections(const vector<vector<double>>& nuc_temps,
               "present in your cross_sections.xml file.");
     }
   }
+
+  // If recoil production is enabled, warn once if any supported reaction lacks
+  // ENDF breakup_flag metadata.
+  if (settings::recoil_production && mpi::master) {
+    bool missing_breakup = false;
+    for (const auto& nuc : data::nuclides) {
+      for (const auto& rx : nuc->reactions_) {
+        if (!rx->redundant_ && rx->recoil_.supported && rx->breakup_flag_ < 0) {
+          missing_breakup = true;
+          break;
+        }
+      }
+      if (missing_breakup)
+        break;
+    }
+    if (missing_breakup) {
+      warning("One or more nuclides lack ENDF breakup_flag metadata; any "
+              "residual breakup channels will be treated as intact residuals.");
+    }
+  }
 }
 
 void read_ce_cross_sections_xml()

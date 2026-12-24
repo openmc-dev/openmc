@@ -691,6 +691,50 @@ found in the :ref:`random ray user guide <random_ray>`.
 
     *Default*: 1.0
 
+-------------------------------
+``<recoil_production>`` Element
+-------------------------------
+
+The ``<recoil_production>`` element has no attributes and has an accepted value
+of "true" or "false". If set to "true", supported continuous-energy neutron
+reactions will produce the recoiling residual nucleus and, optionally, the light
+ions emitted by the reaction as secondary particles. Recoil and light-ion
+production can be scored by :ref:`particle production filters <filter_types>`; they are
+not transported. Bound :math:`S(\alpha,\beta)` and NCrystal scattering, fission
+fragments, and multigroup transport are currently not handled; in multigroup
+mode the setting produces a warning and has no effect. With analog absorption, enabling recoil production also tags each absorption
+event with the sampled absorption MT rather than MT=101, which changes what
+reaction filters and collision tracks report; see :ref:`usersguide_recoil`.
+
+  *Default*: false
+
+--------------------
+``<recoil>`` Element
+--------------------
+
+The ``<recoil>`` element contains recoil-modeling options used when
+``<recoil_production>`` is set to "true".
+
+  :light_ion_model:
+    How to treat light charged particles (p, d, t, 3He, alpha) for which the
+    nuclear data library provides no distribution, which is the case for all
+    ACE-derived libraries. Accepted values are "statistical" and "none". The
+    "statistical" option emits them sequentially with an evaporation spectrum
+    and a Coulomb barrier, constrained by the energy and momentum available in
+    the event. The "none" option ignores them, so the residual of a
+    charged-particle channel recoils against the neutrons alone, and reactions
+    whose residual breaks up into two nuclei create no recoil secondary
+    particles.
+
+    *Default*: "statistical"
+
+  :emitted_ions:
+    Whether the emitted light ions are added to the secondary bank in addition
+    to the heavy residual. Accepted values are "true" and "false". A PKA or
+    damage-energy tally needs only the residual.
+
+    *Default*: true
+
 ----------------------------------
 ``<resonance_scattering>`` Element
 ----------------------------------

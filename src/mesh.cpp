@@ -1406,6 +1406,11 @@ void StructuredMesh::raytrace_mesh(
       // current
       tally.surface(ijk, k, distances[k].max_surface, false);
 
+      // Save the entered face before distances[k] is overwritten with the
+      // next crossing in the new cell (not necessarily opposite on curved
+      // faces).
+      const bool entered_max = !distances[k].max_surface;
+
       // Update cell and calculate distance to next surface in k-direction.
       // The two other directions are still valid!
       ijk[k] = distances[k].next_index;
@@ -1418,7 +1423,7 @@ void StructuredMesh::raytrace_mesh(
       // If we are still inside the mesh, tally inward current for the next
       // cell
       if (in_mesh)
-        tally.surface(ijk, k, !distances[k].max_surface, true);
+        tally.surface(ijk, k, entered_max, true);
 
     } else { // not inside mesh
 
@@ -1426,11 +1431,13 @@ void StructuredMesh::raytrace_mesh(
       // to travel to reach the next surface. Use the largest distance, as
       // only this will cross all outer surfaces.
       int k_max {-1};
+      bool entered_max {false};
       for (int k = 0; k < n; ++k) {
         if ((ijk[k] < 1 || ijk[k] > shape_[k]) &&
             (distances[k].distance > traveled_distance)) {
           traveled_distance = distances[k].distance;
           k_max = k;
+          entered_max = !distances[k].max_surface;
         }
       }
       // Assure some distance is traveled
@@ -1452,7 +1459,7 @@ void StructuredMesh::raytrace_mesh(
 
       // If inside the mesh, Tally inward current
       if (in_mesh && k_max >= 0)
-        tally.surface(ijk, k_max, !distances[k_max].max_surface, true);
+        tally.surface(ijk, k_max, entered_max, true);
     }
   }
 }

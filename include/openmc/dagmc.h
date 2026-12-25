@@ -66,10 +66,11 @@ public:
 
   moab::EntityHandle mesh_handle() const;
 
-  bool contains(Position r, Direction u, int32_t on_surface) const override;
+  bool contains(Position r, Direction u, int32_t on_surface,
+    bool bc_only = false) const override;
 
   std::pair<double, int32_t> distance(Position r, Direction u,
-    int32_t on_surface, GeometryState* p) const override;
+    int32_t on_surface, GeometryState* p, bool bc_only = false) const override;
 
   BoundingBox bounding_box() const override;
 

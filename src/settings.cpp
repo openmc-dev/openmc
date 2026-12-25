@@ -111,6 +111,7 @@ int64_t n_particles {-1};
 
 int64_t max_particles_in_flight {100000};
 int max_particle_events {1000000};
+double max_walltime {0.0};
 
 ElectronTreatment electron_treatment {ElectronTreatment::TTB};
 array<double, 4> energy_cutoff {0.0, 1000.0, 0.0, 0.0};
@@ -556,6 +557,15 @@ void read_settings_xml(pugi::xml_node root)
           fatal_error("<eigenvalue> or <fixed_source> not specified.");
         }
       }
+    }
+  }
+
+  // Read optional walltime limit.
+  max_walltime = 0.0;
+  if (check_for_node(root, "max_walltime")) {
+    max_walltime = std::stod(get_node_value(root, "max_walltime"));
+    if (!std::isfinite(max_walltime) || max_walltime < 0.0) {
+      fatal_error("max_walltime must be finite and non-negative.");
     }
   }
 
@@ -1437,6 +1447,7 @@ void read_settings_xml(pugi::xml_node root)
 
 void free_memory_settings()
 {
+  settings::max_walltime = 0.0;
   settings::statepoint_batch.clear();
   settings::sourcepoint_batch.clear();
   settings::source_write_surf_id.clear();

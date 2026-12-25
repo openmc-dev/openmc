@@ -22,6 +22,14 @@ extern "C" bool openmc_master()
   return mpi::master;
 }
 
+bool any_process(bool value)
+{
+#ifdef OPENMC_MPI
+  MPI_Allreduce(MPI_IN_PLACE, &value, 1, MPI_C_BOOL, MPI_LOR, intracomm);
+#endif
+  return value;
+}
+
 vector<int64_t> calculate_parallel_index_vector(int64_t size)
 {
   vector<int64_t> result;

@@ -157,13 +157,12 @@ void collision_track_flush_bank()
   if (simulation::ct_current_file > cfg.max_files)
     return;
 
+  // The write is collective, so all processes must make the same decision
   bool last_batch = (simulation::current_batch == settings::n_batches);
-  if (!simulation::collision_track_bank.full() && !last_batch)
+  if (!mpi::any_process(simulation::collision_track_bank.full()) && !last_batch)
     return;
 
   auto size = simulation::collision_track_bank.size();
-  if (size == 0 && !last_batch)
-    return;
 
   auto collision_track_work_index = mpi::calculate_parallel_index_vector(size);
   openmc::span<CollisionTrackSite> collisiontrackbankspan(

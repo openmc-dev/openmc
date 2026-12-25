@@ -82,6 +82,7 @@ Classes
    Mesh
    MeshFilter
    MeshBornFilter
+   ImportanceFilter
    MeshSurfaceFilter
    MuFilter
    Nuclide
@@ -98,6 +99,7 @@ Classes
    SolidRayTracePlot
    SurfaceFilter
    Tally
+   SensitivityTally
    TemperatureField
    TemporarySession
    UniverseFilter

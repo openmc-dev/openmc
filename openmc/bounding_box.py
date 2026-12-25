@@ -138,7 +138,12 @@ class BoundingBox:
 
     @property
     def volume(self) -> float:
-        return np.abs(np.prod(self[1] - self[0]))
+        widths = self[1] - self[0]
+        # A disjoint intersection can invert one axis while the others stay
+        # infinite. 0 * inf is NaN, so return zero before multiplying.
+        if np.any(widths < 0.0):
+            return 0.0
+        return float(np.prod(widths))
 
     @property
     def extent(self):

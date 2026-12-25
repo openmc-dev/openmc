@@ -138,7 +138,7 @@ class BoundingBox:
 
     @property
     def volume(self) -> float:
-        return np.abs(np.prod(self[1] - self[0]))
+        return float(np.prod(np.maximum(self[1] - self[0], 0.0)))
 
     @property
     def extent(self):

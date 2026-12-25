@@ -188,3 +188,13 @@ def test_bounding_box_contains(bb, other, expected):
 def test_bounding_box_contains_checking(invalid, ex):
     with pytest.raises(ex):
         invalid in test_bb_1
+
+
+def test_bounding_box_disjoint_intersection_volume():
+    bb_a = openmc.BoundingBox((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+    bb_b = openmc.BoundingBox((2.0, 2.0, 2.0), (3.0, 3.0, 3.0))
+    assert (bb_a & bb_b).volume == 0.0
+
+    # Disjoint along a single axis should also yield zero volume
+    bb_c = openmc.BoundingBox((2.0, 0.0, 0.0), (3.0, 1.0, 1.0))
+    assert (bb_a & bb_c).volume == 0.0

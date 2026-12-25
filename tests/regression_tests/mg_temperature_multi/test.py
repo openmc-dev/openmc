@@ -13,7 +13,7 @@ def create_library():
     groups = openmc.mgxs.EnergyGroups(egroups)
 
     # Instantiate the 7-group (C5G7) cross section data
-    uo2_xsdata = openmc.XSdata('UO2', groups, temperatures=[294.0, 600.0])
+    uo2_xsdata = openmc.XSdata('UO2', groups, temperatures=[294.0, 600.0, 900.0])
     uo2_xsdata.order = 0
     scatter_matrix = np.array([[
         [0.1275370, 0.0423780, 0.0000094, 0.0000000, 0.0000000, 0.0000000, 0.0000000],
@@ -52,13 +52,29 @@ def create_library():
     uo2_xsdata.set_chi([4.1176E-01, 5.8791E-01, 3.3906E-04, 1.1761E-07,
                        0.0000E+00, 0.0000E+00, 0.0000E+00], temperature=600.0)
 
-    h2o_xsdata = openmc.XSdata('LWTR', groups)
+    # Altered C5G7 data (permuted Chi and total cross section scaled by 1.2)
+    uo2_xsdata.set_total(1.2 * np.array([0.1779492, 0.3298048, 0.4803882,
+                         0.5543674, 0.3118013, 0.3951678, 0.5644058]),
+                         temperature=900.0)
+    uo2_xsdata.set_absorption([8.0248E-03, 3.7174E-03, 2.6769E-02,
+                              9.6236E-02, 3.0020E-02, 1.1126E-01, 2.8278E-01], temperature=900.0)
+    uo2_xsdata.set_scatter_matrix(scatter_matrix, temperature=900.0)
+    uo2_xsdata.set_fission([7.21206E-03, 8.19301E-04, 6.45320E-03, 1.85648E-02,
+                           1.78084E-02, 8.30348E-02, 2.16004E-01], temperature=900.0)
+    uo2_xsdata.set_nu_fission([2.005998E-02, 2.027303E-03, 1.570599E-02,
+                              4.518301E-02, 4.334208E-02, 2.020901E-01, 5.257105E-01], temperature=900.0)
+    uo2_xsdata.set_chi([4.1176E-01, 5.8791E-01, 3.3906E-04, 1.1761E-07,
+                       0.0000E+00, 0.0000E+00, 0.0000E+00], temperature=900.0)
+
+    h2o_xsdata = openmc.XSdata('LWTR', groups,
+                               temperatures=[294.0, 600.0, 900.0])
     h2o_xsdata.order = 0
-    h2o_xsdata.set_total([0.15920605, 0.412969593, 0.59030986, 0.58435,
-                          0.718, 1.2544497, 2.650379])
-    h2o_xsdata.set_absorption([6.0105E-04, 1.5793E-05, 3.3716E-04,
-                               1.9406E-03, 5.7416E-03, 1.5001E-02,
-                               3.7239E-02])
+    for T in h2o_xsdata.temperatures:
+        h2o_xsdata.set_total([0.15920605, 0.412969593, 0.59030986, 0.58435,
+                              0.718, 1.2544497, 2.650379], temperature=T)
+        h2o_xsdata.set_absorption([6.0105E-04, 1.5793E-05, 3.3716E-04,
+                                   1.9406E-03, 5.7416E-03, 1.5001E-02,
+                                   3.7239E-02], temperature=T)
     scatter_matrix = np.array([[
         [0.0444777, 0.1134000, 0.0007235, 0.0000037, 0.0000001, 0.0000000, 0.0000000],
         [0.0000000, 0.2823340, 0.1299400, 0.0006234, 0.0000480, 0.0000074, 0.0000010],
@@ -69,7 +85,8 @@ def create_library():
         [0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.0000000, 0.1324400, 2.4807000]
     ]])
     scatter_matrix = np.rollaxis(scatter_matrix, 0, 3)
-    h2o_xsdata.set_scatter_matrix(scatter_matrix)
+    for T in h2o_xsdata.temperatures:
+        h2o_xsdata.set_scatter_matrix(scatter_matrix, temperature=T)
 
     mg_cross_sections_file = openmc.MGXSLibrary(groups)
     mg_cross_sections_file.add_xsdatas([uo2_xsdata, h2o_xsdata])
@@ -119,12 +136,15 @@ def test_mg_temperature_multi():
 
     # Instantiate Cells
     fuel_inner = openmc.Cell(fill=uo2, region=-fuel_ir, name='fuel inner')
-    fuel_inner.temperature = 600.0
+    # Both fuel regions lie between library temperatures, the inner one in
+    # the upper interval, so that each is interpolated
+    fuel_inner.temperature = 750.0
     fuel_outer = openmc.Cell(
         fill=uo2, region=+fuel_ir & -fuel_or, name='fuel outer')
-    fuel_outer.temperature = 294.0
+    fuel_outer.temperature = 450.0
     moderator = openmc.Cell(fill=water, region=+
                             fuel_or & -box, name='moderator')
+    moderator.temperature = 294.0
 
     # Create a geometry with the two cells and export to XML
     geometry = openmc.Geometry([fuel_inner, fuel_outer, moderator])
@@ -138,6 +158,7 @@ def test_mg_temperature_multi():
     settings.batches = 10
     settings.inactive = 5
     settings.particles = 1000
+    settings.temperature = {'method': 'interpolation'}
 
     # Create an initial uniform spatial source distribution over fissionable zones
     lower_left = (-pitch/2, -pitch/2, -1)

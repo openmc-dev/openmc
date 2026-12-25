@@ -7,7 +7,7 @@
 #include "openmc/math_functions.h"
 #include "openmc/nuclide.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include <algorithm> // for min
 #include <cmath>

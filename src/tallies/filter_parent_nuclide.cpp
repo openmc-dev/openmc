@@ -2,7 +2,7 @@
 
 #include <cstdint> // for int64_t
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/chain.h"

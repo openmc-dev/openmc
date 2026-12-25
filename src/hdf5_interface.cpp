@@ -5,7 +5,7 @@
 #include <string>
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "hdf5.h"
 #include "hdf5_hl.h"

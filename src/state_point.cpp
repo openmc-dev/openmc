@@ -5,7 +5,7 @@
 #include <string>
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/bank.h"
 #include "openmc/bank_io.h"

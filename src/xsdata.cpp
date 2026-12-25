@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <numeric>
 
+#include <fmt/format.h>
+
 #include "openmc/tensor.h"
 
 #include "openmc/constants.h"

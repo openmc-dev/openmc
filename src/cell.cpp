@@ -10,7 +10,7 @@
 #include <sstream>
 #include <string>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/constants.h"

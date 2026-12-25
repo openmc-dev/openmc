@@ -6,7 +6,7 @@
 #include <mutex>   // for mutex, lock_guard
 #include <string>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <stdio.h> // for popen, pclose
 
 #include "openmc/error.h"

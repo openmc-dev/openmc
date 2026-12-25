@@ -4,7 +4,7 @@
 #include "openmc/hdf5_interface.h"
 #include "openmc/particle.h"
 #include "openmc/position.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 namespace openmc {
 

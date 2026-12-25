@@ -3,7 +3,7 @@
 #include <cassert>
 #include <string> // for string
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/endf.h"
 #include "openmc/error.h"

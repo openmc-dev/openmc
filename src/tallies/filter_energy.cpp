@@ -1,6 +1,6 @@
 #include "openmc/tallies/filter_energy.h"
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/capi.h"
 #include "openmc/constants.h" // For C_NONE

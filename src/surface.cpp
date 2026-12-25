@@ -7,7 +7,7 @@
 #include <set>
 #include <utility>
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/array.h"
 #include "openmc/cell.h"

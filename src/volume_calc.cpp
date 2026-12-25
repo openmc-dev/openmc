@@ -18,7 +18,7 @@
 #include "openmc/xml_interface.h"
 
 #include "openmc/tensor.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include <algorithm> // for copy
 #include <cmath>     // for pow, sqrt

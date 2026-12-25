@@ -12,9 +12,9 @@
     </material>
   </materials>
   <geometry>
-    <cell id="1" name="fuel inner" material="1" region="-1" temperature="600.0" universe="1"/>
-    <cell id="2" name="fuel outer" material="1" region="1 -2" temperature="294.0" universe="1"/>
-    <cell id="3" name="moderator" material="2" region="2 3 -4 5 -6" universe="1"/>
+    <cell id="1" name="fuel inner" material="1" region="-1" temperature="750.0" universe="1"/>
+    <cell id="2" name="fuel outer" material="1" region="1 -2" temperature="450.0" universe="1"/>
+    <cell id="3" name="moderator" material="2" region="2 3 -4 5 -6" temperature="294.0" universe="1"/>
     <surface id="1" name="Fuel IR" type="z-cylinder" coeffs="0.0 0.0 0.25"/>
     <surface id="2" name="Fuel OR" type="z-cylinder" coeffs="0.0 0.0 0.54"/>
     <surface id="3" name="minimum x" type="x-plane" boundary="reflective" coeffs="-0.63"/>
@@ -36,6 +36,7 @@
       </constraints>
     </source>
     <energy_mode>multi-group</energy_mode>
+    <temperature_method>interpolation</temperature_method>
   </settings>
   <tallies>
     <filter id="1" type="cell">

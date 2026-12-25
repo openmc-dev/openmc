@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <utility> // for move
 
-#include <fmt/core.h>
+#include <fmt/format.h>
 
 #include "openmc/chain.h"
 #include "openmc/constants.h"

@@ -1,6 +1,8 @@
 #ifndef OPENMC_FIELD_H
 #define OPENMC_FIELD_H
 
+#include <fmt/format.h>
+
 #include "openmc/mesh.h"
 #include "openmc/vector.h"
 

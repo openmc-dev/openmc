@@ -1,4 +1,7 @@
 #include "openmc/field.h"
+
+#include <fmt/format.h>
+
 #include "openmc/capi.h"
 #include "openmc/cell.h"
 #include "openmc/constants.h"

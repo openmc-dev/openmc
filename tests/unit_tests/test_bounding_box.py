@@ -198,3 +198,8 @@ def test_bounding_box_disjoint_intersection_volume():
     # Disjoint along a single axis should also yield zero volume
     bb_c = openmc.BoundingBox((2.0, 0.0, 0.0), (3.0, 1.0, 1.0))
     assert (bb_a & bb_c).volume == 0.0
+
+    # Disjoint boxes that are unbounded on the overlapping axes
+    bb_inf_a = openmc.BoundingBox((0.0, -np.inf, -np.inf), (1.0, np.inf, np.inf))
+    bb_inf_b = openmc.BoundingBox((2.0, -np.inf, -np.inf), (3.0, np.inf, np.inf))
+    assert (bb_inf_a & bb_inf_b).volume == 0.0

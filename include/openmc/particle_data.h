@@ -694,7 +694,7 @@ public:
   const int& cell_born() const { return cell_born_; }
 
   // Energy particle is born with
-  double& E_born() { return E_born_; }              // for EnergyBorn filter
+  double& E_born() { return E_born_; } // for EnergyBorn filter
   const double& E_born() const { return E_born_; }
 
   // Total number of collisions suffered by particle

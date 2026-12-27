@@ -6,8 +6,8 @@
 
 namespace openmc {
 
-void EnergyBornFilter::get_all_bins(const Particle& p, TallyEstimator estimator,
-                                    FilterMatch& match) const
+void EnergyBornFilter::get_all_bins(
+  const Particle& p, TallyEstimator estimator, FilterMatch& match) const
 {
   // Grab the birth/source energy you cache in particle_data.h
   double e_born = p.E_born();

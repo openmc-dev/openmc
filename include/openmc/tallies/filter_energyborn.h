@@ -1,8 +1,8 @@
 #ifndef OPENMC_TALLIES_FILTER_ENERGY_BORN_H
 #define OPENMC_TALLIES_FILTER_ENERGY_BORN_H
 
-#include <string>
 #include "openmc/tallies/filter_energy.h"
+#include <string>
 
 namespace openmc {
 
@@ -12,7 +12,8 @@ namespace openmc {
 
 class EnergyBornFilter : public EnergyFilter {
 public:
-  // Inherit constructors from EnergyFilter (handles default and array initialization)
+  // Inherit constructors from EnergyFilter (handles default and array
+  // initialization)
   using EnergyFilter::EnergyFilter;
 
   // Destructor
@@ -23,7 +24,7 @@ public:
   FilterType type() const override { return FilterType::ENERGYBORN; }
 
   void get_all_bins(const Particle& p, TallyEstimator estimator,
-                    FilterMatch& match) const override;
+    FilterMatch& match) const override;
 
   std::string text_label(int bin) const override;
 };

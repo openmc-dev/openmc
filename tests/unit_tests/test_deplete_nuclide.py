@@ -297,7 +297,7 @@ def test_validate():
     nuc.decay_modes.append(decay)
     reaction = nuc.reactions.pop()
 
-    with pytest.raises(ValueError, match="0 reaction"):
+    with pytest.raises(ValueError, match=r"0 reaction.*0\.6"):
         nuc.validate(strict=True, quiet=False, tolerance=0.0)
 
     with pytest.warns(UserWarning) as record:
@@ -305,6 +305,7 @@ def test_validate():
         assert not nuc.validate(strict=False, quiet=True, tolerance=0.0)
     assert len(record) == 1
     assert "0 reaction" in record[0].message.args[0]
+    assert "0.6" in record[0].message.args[0]
 
     # restore reactions, invalidate fission yields
     nuc.reactions.append(reaction)
@@ -337,6 +338,27 @@ def test_validate():
     assert "decay mode" in record[0].message.args[0]
     assert "0 reaction" in record[1].message.args[0]
     assert "1.0" in record[2].message.args[0]
+
+
+def test_validate_stable_and_duplicate_reactions():
+    """Validate catches bad reaction sums on stable nuclides and duplicates."""
+    # Stable nuclide (no decay modes): previously raised UnboundLocalError
+    nuc = nuclide.Nuclide("Np237")
+    nuc.reactions = [
+        nuclide.ReactionTuple("(n,2n)", "Np236", -6.6e6, 1.0),
+        nuclide.ReactionTuple("(n,2n)", "Np236_m1", -6.6e6, 1.0),
+    ]
+    with pytest.raises(ValueError, match=r"Nuclide Np237.*\(n,2n\).*2\.0"):
+        nuc.validate(strict=True)
+
+    # Identical duplicate reactions must not be hidden by set deduplication
+    dup = nuclide.Nuclide("Fe56")
+    dup.reactions = [
+        nuclide.ReactionTuple("(n,gamma)", "Fe57", 7.6e6, 1.0),
+        nuclide.ReactionTuple("(n,gamma)", "Fe57", 7.6e6, 1.0),
+    ]
+    with pytest.raises(ValueError, match=r"Nuclide Fe56.*\(n,gamma\).*2\.0"):
+        dup.validate(strict=True)
 
 
 def test_deepcopy():

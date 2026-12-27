@@ -410,16 +410,16 @@ class Nuclide:
                 valid = False
 
         if self.reactions:
-            type_map = defaultdict(set)
+            type_map = defaultdict(list)
             for reaction in self.reactions:
-                type_map[reaction.type].add(reaction)
+                type_map[reaction.type].append(reaction)
             for rxn_type, reactions in type_map.items():
                 sum_rxn = sum(rx.branching_ratio for rx in reactions)
                 stat = 1.0 - tolerance <= sum_rxn <= 1.0 + tolerance
                 if stat:
                     continue
                 msg = msg_func(
-                    name=self.name, actual=sum_br, expected=1.0, tol=tolerance,
+                    name=self.name, actual=sum_rxn, expected=1.0, tol=tolerance,
                     prop=f"{rxn_type} reaction branch ratios")
                 if strict:
                     raise ValueError(msg)

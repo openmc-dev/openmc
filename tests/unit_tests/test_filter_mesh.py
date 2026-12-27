@@ -499,3 +499,18 @@ def test_mesh_filter_dataframe_rectilinear():
     assert (mesh_key, 'y') in df.columns
     assert (mesh_key, 'z') in df.columns
     assert len(df) == data_size
+
+
+def test_mesh_filter_rejects_angular_mesh():
+    """MeshFilter should reject non-spatial meshes"""
+    angular_mesh = openmc.UnitSpherePointset(np.eye(3))
+    with pytest.raises(TypeError):
+        openmc.MeshFilter(angular_mesh)
+
+    mesh = openmc.RegularMesh()
+    mesh.dimension = (1, 1, 1)
+    mesh.lower_left = (0.0, 0.0, 0.0)
+    mesh.upper_right = (1.0, 1.0, 1.0)
+    mesh_filter = openmc.MeshFilter(mesh)
+    with pytest.raises(TypeError):
+        mesh_filter.mesh = angular_mesh

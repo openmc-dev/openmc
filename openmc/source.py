@@ -567,6 +567,10 @@ class MeshSource(SourceBase):
     @mesh.setter
     def mesh(self, m):
         cv.check_type('source mesh', m, MeshBase)
+        if isinstance(m, openmc.AngularMesh):
+            raise TypeError(
+                'The mesh supplied to MeshSource must be spatial, not an ' \
+                'AngularMesh instance.')
         self._mesh = m
 
     @sources.setter

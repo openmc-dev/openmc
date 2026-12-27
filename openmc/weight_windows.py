@@ -208,6 +208,9 @@ class WeightWindows(IDManagerMixin):
     @mesh.setter
     def mesh(self, mesh: MeshBase):
         cv.check_type('Weight window mesh', mesh, MeshBase)
+        if isinstance(mesh, openmc.AngularMesh):
+            raise TypeError(
+                'Angular meshes cannot be used as the weight window spatial mesh.')
         self._mesh = mesh
 
     @property
@@ -580,6 +583,8 @@ class WeightWindowGenerator:
     @mesh.setter
     def mesh(self, m: openmc.MeshBase):
         cv.check_type('mesh', m, openmc.MeshBase)
+        if isinstance(m, openmc.AngularMesh):
+            raise TypeError('Angular meshes cannot be used for weight windows.')
         self._mesh = m
 
     @property

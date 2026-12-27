@@ -36,6 +36,8 @@ public:
 
   std::string text_label(int bin) const override;
 
+  const vector<int32_t>& universes() const { return universes_; }
+
   //----------------------------------------------------------------------------
   // Accessors
 

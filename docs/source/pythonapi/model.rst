@@ -14,6 +14,18 @@ Convenience Functions
    openmc.model.subdivide
    openmc.model.pin
 
+Angular Quadrature Sets
+-----------------------
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+   :template: myfunction.rst
+
+   openmc.model.levelsymmetric_sn
+   openmc.model.tcl_sn
+   openmc.model.icosphere_sn
+
 Composite Surfaces
 ------------------
 

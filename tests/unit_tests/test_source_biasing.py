@@ -274,3 +274,110 @@ def test_normal(run_in_tmpdir, model):
     weighted_energies = energies * weights
     assert_sample_mean(weighted_energies, mean_val)
     assert np.any(weights != 1.0)
+
+
+@pytest.mark.flaky(reruns=1)
+def test_point_cloud(run_in_tmpdir, model):
+    """Test PointCloud spatial distribution sampling via C++ routines."""
+    coords = np.array([[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
+    strengths = np.array([0.2, 0.5, 0.3])
+    exp_mean = (coords[:, 0] * strengths).sum()
+
+    # Create source with point cloud spatial distribution
+    model.settings.source[0].space = space_dist = openmc.stats.PointCloud(
+        coords, strengths)
+
+    # Sample using C++ routines and extract x-coordinates
+    n_samples = 10_000
+    particles = model.sample_external_source(n_samples)
+    x = np.array([p.r[0] for p in particles])
+
+    # Check unbiased mean
+    assert_sample_mean(x, exp_mean)
+
+    # Sample from biased distribution
+    space_dist.bias = np.array([0.6, 0.1, 0.3])
+    particles = model.sample_external_source(n_samples)
+    x = np.array([p.r[0] for p in particles])
+    weights = np.array([p.wgt for p in particles])
+
+    # Check biased weighted mean
+    assert_sample_mean(x * weights, exp_mean)
+    assert np.any(weights != 1.0)
+
+
+@pytest.mark.flaky(reruns=1)
+def test_mesh_spatial(run_in_tmpdir, model):
+    """Test MeshSpatial distribution sampling via C++ routines."""
+    mesh = openmc.RegularMesh()
+    mesh.lower_left = (0.0, -1.0, -1.0)
+    mesh.upper_right = (3.0, 1.0, 1.0)
+    mesh.dimension = (3, 1, 1)
+    strengths = np.array([0.2, 0.5, 0.3])
+    exp_mean = (np.array([0.5, 1.5, 2.5]) * strengths).sum()
+
+    # Create source with mesh spatial distribution
+    model.settings.source[0].space = space_dist = openmc.stats.MeshSpatial(
+        mesh, strengths, volume_normalized=False)
+
+    # Sample using C++ routines and extract x-coordinates
+    n_samples = 10_000
+    particles = model.sample_external_source(n_samples)
+    x = np.array([p.r[0] for p in particles])
+
+    # Check unbiased mean
+    assert_sample_mean(x, exp_mean)
+
+    # Sample from biased distribution
+    space_dist.bias = np.array([0.6, 0.1, 0.3])
+    particles = model.sample_external_source(n_samples)
+    x = np.array([p.r[0] for p in particles])
+    weights = np.array([p.wgt for p in particles])
+
+    # Check biased weighted mean
+    assert_sample_mean(x * weights, exp_mean)
+    assert np.any(weights != 1.0)
+
+
+@pytest.mark.flaky(reruns=1)
+def test_mesh_angular(run_in_tmpdir, model):
+    """Test MeshAngular distribution sampling via C++ routines."""
+    # Tile the unit sphere with the eight octant triangles of an octahedron,
+    # ordering the vertices of each counterclockwise as seen from outside
+    triangles = []
+    signs = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                verts = [[sx, 0, 0], [0, sy, 0], [0, 0, sz]]
+                if sx * sy * sz < 0:
+                    verts[0], verts[1] = verts[1], verts[0]
+                triangles.append(openmc.SphericalTriangle(np.array(verts, dtype=float)))
+                signs.append(sz)
+    mesh = openmc.UnitSphereTriangularMesh(triangles)
+
+    # The mean of u_z over an octant of the unit sphere is +/- 1/2
+    strengths = np.array([0.05, 0.2, 0.1, 0.15, 0.05, 0.25, 0.1, 0.1])
+    exp_mean = 0.5 * (np.array(signs) * strengths).sum()
+
+    # Create source with mesh angular distribution
+    model.settings.source[0].angle = angle_dist = openmc.stats.MeshAngular(
+        mesh, strengths)
+
+    # Sample using C++ routines and extract z-direction cosines
+    n_samples = 10_000
+    particles = model.sample_external_source(n_samples)
+    uz = np.array([p.u[2] for p in particles])
+
+    # Check unbiased mean
+    assert_sample_mean(uz, exp_mean)
+
+    # Sample from biased distribution
+    angle_dist.bias = np.full(8, 0.125)
+    particles = model.sample_external_source(n_samples)
+    uz = np.array([p.u[2] for p in particles])
+    weights = np.array([p.wgt for p in particles])
+
+    # Check biased weighted mean
+    assert_sample_mean(uz * weights, exp_mean)
+    assert np.any(weights != 1.0)

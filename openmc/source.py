@@ -472,7 +472,7 @@ class IndependentSource(SourceBase):
 
         angle = elem.find('angle')
         if angle is not None:
-            source.angle = UnitSphere.from_xml_element(angle)
+            source.angle = UnitSphere.from_xml_element(angle, meshes)
 
         energy = elem.find('energy')
         if energy is not None:
@@ -567,6 +567,10 @@ class MeshSource(SourceBase):
     @mesh.setter
     def mesh(self, m):
         cv.check_type('source mesh', m, MeshBase)
+        if isinstance(m, openmc.AngularMesh):
+            raise TypeError(
+                'The mesh supplied to MeshSource must be spatial, not an ' \
+                'AngularMesh instance.')
         self._mesh = m
 
     @sources.setter

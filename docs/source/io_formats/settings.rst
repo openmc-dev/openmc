@@ -982,12 +982,15 @@ attributes/sub-elements:
 
     :type:
       The type of angular distribution. Valid options are "isotropic",
-      "monodirectional", and "mu-phi". The angle of the particle emitted from a
-      source site is isotropic if the "isotropic" option is given. The angle of
-      the particle emitted from a source site is the direction specified in the
-      ``reference_uvw`` element/attribute if "monodirectional" option is
-      given. The "mu-phi" option produces directions with the cosine of the
-      polar angle and the azimuthal angle explicitly specified.
+      "monodirectional", "mu-phi", and "mesh-angular". The angle of the
+      particle emitted from a source site is isotropic if the "isotropic"
+      option is given. The angle of the particle emitted from a source site is
+      the direction specified in the ``reference_uvw`` element/attribute if
+      "monodirectional" option is given. The "mu-phi" option produces
+      directions with the cosine of the polar angle and the azimuthal angle
+      explicitly specified. The "mesh-angular" option samples a direction
+      uniformly from within a triangle of a triangular unit sphere mesh, with
+      the triangle selected according to the relative strengths given.
 
       *Default*: isotropic
 
@@ -1008,9 +1011,23 @@ attributes/sub-elements:
       are those of a univariate probability distribution (see the description in
       :ref:`univariate`).
 
+    :mesh_id:
+      For "mesh-angular" distributions, this element specifies the ID of the
+      triangular unit sphere mesh over which directions are sampled.
+
+    :strengths:
+      For "mesh-angular" distributions, this element specifies the relative
+      probability of sampling a direction from each element of the mesh.
+
+      *Default*: proportional to the area of each mesh element, i.e., an
+      isotropic distribution
+
     :bias:
       For "isotropic" angular distributions, this optional element specifies a
-      "mu-phi" angular distribution used for biased sampling.
+      "mu-phi" angular distribution used for biased sampling. For
+      "mesh-angular" distributions, it instead specifies floating point values
+      corresponding to alternative probabilities for each mesh element to use
+      for biased sampling.
 
   :energy:
     An element specifying the energy distribution of source sites. The necessary

@@ -12,7 +12,7 @@ import warnings
 import openmc
 import openmc.checkvalue as cv
 from openmc.checkvalue import PathLike
-from openmc.stats.multivariate import MeshSpatial
+from openmc.stats.multivariate import MeshAngular, MeshSpatial
 from ._xml import clean_indentation, get_elem_list, get_text
 from .mesh import _read_meshes, RegularMesh, MeshBase
 from .source import SourceBase, MeshSource, IndependentSource
@@ -1471,6 +1471,10 @@ class Settings:
                 cv.check_type('source region meshes', value, Iterable)
                 for mesh, domains in value:
                     cv.check_type('mesh', mesh, MeshBase)
+                    if isinstance(mesh, openmc.AngularMesh):
+                        raise TypeError(
+                            'Angular meshes cannot be used to subdivide '
+                            'random ray source regions.')
                     cv.check_type('domains', domains, Iterable)
                     valid_types = (openmc.Material,
                                    openmc.Cell, openmc.Universe)
@@ -1597,6 +1601,12 @@ class Settings:
                 path = f"./mesh[@id='{source.space.mesh.id}']"
                 if root.find(path) is None:
                     root.append(source.space.mesh.to_xml_element())
+            if isinstance(source, IndependentSource) and isinstance(source.angle, MeshAngular):
+                path = f"./mesh[@id='{source.angle.mesh.id}']"
+                if root.find(path) is None:
+                    root.append(source.angle.mesh.to_xml_element())
+                    if mesh_memo is not None:
+                        mesh_memo.add(source.angle.mesh.id)
             if isinstance(source, MeshSource):
                 path = f"./mesh[@id='{source.mesh.id}']"
                 if root.find(path) is None:

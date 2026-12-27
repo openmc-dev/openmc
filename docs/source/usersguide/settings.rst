@@ -177,6 +177,8 @@ to set the :attr:`Settings.source` attribute. If you have multiple external
 sources with varying source strengths, :attr:`Settings.source` should be set to
 a list of :class:`openmc.SourceBase` objects.
 
+.. _usersguide_independent_source:
+
 Sources with Independent Distributions
 --------------------------------------
 
@@ -215,6 +217,62 @@ degrees pointed in the positive x direction::
   mu = openmc.stats.Uniform(cos(aperture/2), 1.0)
   phi = openmc.stats.Uniform(0.0, 2*pi)
   angle = openmc.stats.PolarAzimuthal(mu, phi, reference_uvw=(1., 0., 0.))
+
+A mesh-type angular distribution, :class:`openmc.stats.MeshAngular`, is also
+available to construct anisotropic sources. It requires a
+:class:`openmc.UnitSphereTriangularMesh`, a class containing a list of
+:class:`openmc.SphericalTriangle` instances that tile the unit sphere with
+triangular cells. Additionally, a list of probabilities must be assigned to
+the :attr:`strengths` attribute to govern the likelihood of a sample being
+drawn from within each triangular cell. Within the selected cell, a point is
+sampled with uniform probability density. The spherical triangles themselves
+may be constructed directly from a (3, 3) array of unit vectors, each row 
+corresponding to one vertex. The vertices of each triangle must be listed in 
+counterclockwise order as viewed from outside the unit sphere, such that
+:math:`A \cdot (B \times C) > 0` for vertices :math:`A`, :math:`B`, and
+:math:`C`. This convention ensures the triangle's area is nonnegative.
+Alternatively, the mesh can be formed by triangulation of the spherical
+Voronoi diagram generated from a
+:class:`openmc.UnitSpherePointset`, using the
+:func:`openmc.triangulate_unit_sphere_mesh` function, which orders the
+vertices of the triangles it creates automatically. This function subdivides
+the Voronoi cell about each reference angle in the pointset to produce a mesh
+which :class:`openmc.stats.MeshAngular` can sample over. By default, each
+Voronoi cell is split by a Delaunay triangulation of its vertices; the
+``method`` argument may instead be set to ``'ear clipping'`` or ``'star'``
+for faster execution at the cost of producing additional or narrower 
+triangles. Additionally, as shown below, the function has the ability to 
+transform both extensive and intensive data onto the triangular mesh using the 
+``data`` and ``broadcast_data`` arguments, respectively. Values passed in 
+``data`` are divided among the triangles of each Voronoi cell in proportion to 
+their area, while values passed in ``broadcast_data`` are copied unchanged to 
+every triangle of the cell::
+
+  import numpy as np
+
+  # A set of reference angles
+  points = openmc.model.icosphere_sn(1)
+  pointset = openmc.UnitSpherePointset(points)
+
+  # An extensive quantity, e.g. probability mass associated with each point
+  strengths = np.ones(len(points))
+
+  # An intensive quantity, e.g. statistical weight of a sample at each point
+  weights = np.ones(len(points))
+
+  # Triangulate mesh and data using star (radial) method
+  mesh, new_s, new_w = openmc.triangulate_unit_sphere_mesh(pointset,
+                                                           data=strengths,
+                                                           broadcast_data=weights,
+                                                           method='star')
+
+  # Check that total probability mass is conserved and each triangular cell
+  # has a weight
+  print(np.isclose(np.sum(new_s), np.sum(strengths)))  # True
+  print(np.sum(new_w) == len(mesh.triangles))          # True
+
+  # Create an angular distribution that samples over the triangular mesh
+  angle_dist = openmc.stats.MeshAngular(mesh, strengths=new_s)
 
 The energy distribution can be set equal to any univariate probability
 distribution. This could be a probability mass function
@@ -410,7 +468,7 @@ linearly interpolated between the supplied points and refined internally for
 radial sampling. For example::
 
   import numpy as np
-
+  
   r_over_a = np.linspace(0.0, 1.0, 50)
   emission = (1.0 - r_over_a**2)**2  # peaked on-axis profile
 

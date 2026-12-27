@@ -342,7 +342,7 @@ that permits biased sampling.
      - Biasing Method
    * - :class:`openmc.stats.Mixture`
      - May be constructed from multiple biased univariate distributions, or a
-       second, unbiased continous univariate PDF may be applied to the
+       second, unbiased continuous univariate PDF may be applied to the
        :attr:`bias` attribute
 
 .. list-table::
@@ -352,7 +352,8 @@ that permits biased sampling.
    * - Discrete Multivariate PDFs
      - Biasing Method
    * - :class:`openmc.stats.PointCloud`,
-       :class:`openmc.stats.MeshSpatial`
+       :class:`openmc.stats.MeshSpatial`,
+       :class:`openmc.stats.MeshAngular`
      - Apply a vector of the new relative probabilities of each point or mesh
        element under biased sampling to the :attr:`bias` attribute
 

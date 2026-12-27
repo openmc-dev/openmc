@@ -11,7 +11,7 @@ import numpy as np
 import openmc
 import openmc.checkvalue as cv
 from .._xml import get_elem_list, get_text
-from ..mesh import MeshBase
+from ..mesh import MeshBase, UnitSphereTriangularMesh
 from .univariate import PowerLaw, Uniform, Univariate, delta_function
 
 
@@ -53,7 +53,23 @@ class UnitSphere(ABC):
 
     @classmethod
     @abstractmethod
-    def from_xml_element(cls, elem):
+    def from_xml_element(cls, elem, meshes=None):
+        """Generate angular distribution from an XML element
+
+        Parameters
+        ----------
+        elem : lxml.etree._Element
+            XML element
+        meshes : dict, optional
+            A dictionary with mesh IDs as keys and openmc.MeshBase instances
+            as values. Required for :class:`MeshAngular` distributions.
+
+        Returns
+        -------
+        openmc.stats.UnitSphere
+            Angular distribution generated from XML element
+
+        """
         distribution = get_text(elem, 'type')
         if distribution == 'mu-phi':
             return PolarAzimuthal.from_xml_element(elem)
@@ -61,6 +77,8 @@ class UnitSphere(ABC):
             return Isotropic.from_xml_element(elem)
         elif distribution == 'monodirectional':
             return Monodirectional.from_xml_element(elem)
+        elif distribution == 'mesh-angular':
+            return MeshAngular.from_xml_element(elem, meshes)
 
 
 class PolarAzimuthal(UnitSphere):
@@ -328,6 +346,148 @@ class Monodirectional(UnitSphere):
         if uvw is not None:
             monodirectional.reference_uvw = uvw
         return monodirectional
+
+
+class MeshAngular(UnitSphere):
+    """Angular distribution defined on a triangular mesh of the unit sphere.
+
+    A mesh element (spherical triangle) is first selected according to the
+    probabilities given by :attr:`strengths`. A direction is then sampled 
+    uniformly from within that triangle.
+
+    Parameters
+    ----------
+    mesh : openmc.UnitSphereTriangularMesh
+        Triangular mesh of the unit sphere used for sampling
+    strengths : iterable of float, optional
+        An iterable of values giving the relative probability of sampling a 
+        direction from each mesh element. Must have one entry per element of 
+        `mesh`. If not given, each element is weighted by its area, 
+        corresponding to an isotropic distribution.
+    bias : iterable of float, optional
+        Relative probabilities of each mesh element under biased sampling.
+        Must have the same size as `strengths`.
+
+    Attributes
+    ----------
+    mesh : openmc.UnitSphereTriangularMesh
+        Triangular mesh of the unit sphere used for sampling
+    strengths : numpy.ndarray
+        Relative probability of sampling a direction from each mesh element
+    bias : numpy.ndarray or None
+        Relative probabilities of each mesh element under biased sampling
+    num_strength_bins : int
+        Number of entries in the strengths array
+
+    """
+    def __init__(self, mesh, strengths=None, bias: Sequence[float] | None = None):
+        super().__init__()
+        self.mesh = mesh
+        self.strengths = strengths
+        self.bias = bias
+
+    @property
+    def mesh(self):
+        return self._mesh
+
+    @mesh.setter
+    def mesh(self, mesh):
+        if mesh is not None:
+            cv.check_type('mesh instance', mesh, UnitSphereTriangularMesh)
+        self._mesh = mesh
+
+    @property
+    def strengths(self):
+        return self._strengths
+
+    @strengths.setter
+    def strengths(self, given_strengths):
+        if given_strengths is not None:
+            cv.check_type('strengths array passed in', given_strengths, Iterable, Real)
+            given_strengths = np.asarray(given_strengths, dtype=float).flatten()
+            if given_strengths.size != self.mesh.n_elements:
+                raise ValueError(
+                    "Strengths array must have same dimension as angular mesh.")
+            else:
+                self._strengths = given_strengths
+        else:
+            # Default to isotropic
+            self._strengths = (1/(4*pi)) * self.mesh.volumes 
+
+    @property
+    def bias(self):
+        return self._bias
+
+    @bias.setter
+    def bias(self, given_bias):
+        if given_bias is not None:
+            cv.check_type('Biasing strengths array', given_bias, Iterable, Real)
+            bias_array = np.asarray(given_bias, dtype=float).flatten()
+            if bias_array.size != self.strengths.size:
+                raise ValueError(
+                    'Bias strengths array must have same size as strengths array.')
+            else:
+                self._bias = bias_array
+        else:
+            self._bias = None
+
+    @property
+    def num_strength_bins(self):
+        if self.strengths is None:
+            raise ValueError('Strengths are not set')
+        return self.strengths.size
+
+    def to_xml_element(self):
+        """Return XML representation of the angular distribution
+
+        Returns
+        -------
+        element : lxml.etree._Element
+            XML element containing angular distribution data
+
+        """
+        element = ET.Element('angle')
+
+        element.set('type', 'mesh-angular')
+        element.set("mesh_id", str(self.mesh.id))
+
+        if self.strengths is not None:
+            subelement = ET.SubElement(element, 'strengths')
+            subelement.text = ' '.join(str(e) for e in self.strengths)
+
+        if self.bias is not None:
+            Univariate._append_array_bias_to_xml(self, element)
+
+        return element
+
+    @classmethod
+    def from_xml_element(cls, elem, meshes):
+        """Generate angular distribution from an XML element
+
+        Parameters
+        ----------
+        elem : lxml.etree._Element
+            XML element
+        meshes : dict
+            A dictionary with mesh IDs as keys and openmc.MeshBase instances as
+            values
+
+        Returns
+        -------
+        openmc.stats.MeshAngular
+            Angular distribution generated from XML element
+
+        """
+
+        mesh_id = int(get_text(elem, "mesh_id"))
+
+        # check if this mesh has been read in from another location already
+        if meshes is None or mesh_id not in meshes:
+            raise ValueError(f'Could not locate mesh with ID "{mesh_id}"')
+
+        strengths = get_elem_list(elem, 'strengths', float)
+        bias_strengths = Univariate._read_array_bias_from_xml(elem)
+        return cls(meshes[mesh_id], strengths, bias=bias_strengths)
 
 
 class Spatial(ABC):
@@ -808,6 +968,10 @@ class MeshSpatial(Spatial):
     def mesh(self, mesh):
         if mesh is not None:
             cv.check_type('mesh instance', mesh, MeshBase)
+            if isinstance(mesh, openmc.AngularMesh):
+                raise TypeError(
+                    'Angular meshes cannot be used for a mesh spatial '
+                    'distribution.')
         self._mesh = mesh
 
     @property

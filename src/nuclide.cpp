@@ -540,9 +540,10 @@ double Nuclide::nu(double E, EmissionMode mode, int group) const
   case EmissionMode::delayed:
     if (n_precursor_ > 0 && settings::create_delayed_neutrons) {
       auto rx = fission_rx_[0];
-      if (group >= 1 && group < rx->products_.size()) {
+      if (group >= 1) {
         // If delayed group specified, determine yield immediately
-        return (*rx->products_[group].yield_)(E);
+        return has_delayed_group(group) ? (*rx->products_[group].yield_)(E)
+                                        : 0.0;
       } else {
         double nu {0.0};
 
@@ -570,6 +571,15 @@ double Nuclide::nu(double E, EmissionMode mode, int group) const
     }
   }
   UNREACHABLE();
+}
+
+bool Nuclide::has_delayed_group(int group) const
+{
+  if (!fissionable_ || group < 1)
+    return false;
+  const auto& products = fission_rx_[0]->products_;
+  return group < products.size() && products[group].particle_.is_neutron() &&
+         products[group].emission_mode_ == EmissionMode::delayed;
 }
 
 void Nuclide::calculate_elastic_xs(Particle& p) const

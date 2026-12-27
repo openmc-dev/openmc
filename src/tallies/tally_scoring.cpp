@@ -778,6 +778,8 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
           // Tally each delayed group bin individually
           for (auto d_bin = 0; d_bin < filt.n_bins(); ++d_bin) {
             auto d = filt.groups()[d_bin];
+            if (!nuc.has_delayed_group(d))
+              continue;
             auto yield = nuc.nu(E, ReactionProduct::EmissionMode::delayed, d);
             auto rate = rxn.products_[d].decay_rate_;
             score = p.neutron_xs(i_nuclide).fission * yield * flux *
@@ -820,6 +822,8 @@ void score_general_ce_nonanalog(Particle& p, int i_tally, int start_index,
                 // Tally each delayed group bin individually
                 for (auto d_bin = 0; d_bin < filt.n_bins(); ++d_bin) {
                   auto d = filt.groups()[d_bin];
+                  if (!nuc.has_delayed_group(d))
+                    continue;
                   auto yield =
                     nuc.nu(E, ReactionProduct::EmissionMode::delayed, d);
                   auto rate = rxn.products_[d].decay_rate_;
@@ -1402,6 +1406,8 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
             // Tally each delayed group bin individually
             for (auto d_bin = 0; d_bin < filt.n_bins(); ++d_bin) {
               auto d = filt.groups()[d_bin];
+              if (!nuc.has_delayed_group(d))
+                continue;
               auto yield = nuc.nu(E, ReactionProduct::EmissionMode::delayed, d);
               auto rate = rxn.products_[d].decay_rate_;
               score = p.wgt_last() * yield *

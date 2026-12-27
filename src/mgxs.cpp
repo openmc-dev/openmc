@@ -420,6 +420,10 @@ void Mgxs::combine(const vector<Mgxs*>& micros, const vector<double>& scalars,
 double Mgxs::get_xs(MgxsType xstype, int gin, const int* gout, const double* mu,
   const int* dg, int t, int a)
 {
+  // A DelayedGroupFilter can name groups that the library does not have
+  if (dg != nullptr && *dg >= num_delayed_groups)
+    return 0.0;
+
   XsData* xs_t = &xs[t];
   double val;
   switch (xstype) {

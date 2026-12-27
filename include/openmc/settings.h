@@ -24,6 +24,20 @@ enum class SSWCellType {
   To,
 };
 
+//! How to treat light charged particles that the nuclear data library does not
+//! describe. ACE-derived libraries carry only neutron and photon products, so
+//! the proton, deuteron, triton, helium-3, and alpha ions of channels such as
+//! (n,p), (n,alpha), and (n,np) have to be modeled or ignored.
+enum class RecoilLightIonModel {
+  statistical, //!< empirical evaporation spectrum with a Coulomb barrier
+  none,        //!< ignore them; the residual recoils against the neutrons only
+};
+
+struct RecoilSettings {
+  RecoilLightIonModel light_ion_model {RecoilLightIonModel::statistical};
+  bool emitted_ions {true}; //!< also bank the emitted light ions?
+};
+
 struct CollisionTrackConfig {
   bool mcpl_write {false}; //!< Write collision tracks using MCPL?
   std::unordered_set<int>
@@ -50,6 +64,7 @@ namespace settings {
 
 // Boolean flags
 extern bool assume_separate;      //!< assume tallies are spatially separate?
+extern bool atomic_relaxation;    //!< atomic relaxation enabled?
 extern bool check_overlaps;       //!< check overlaps in geometry?
 extern bool collision_track;      //!< flag to use collision track feature?
 extern bool confidence_intervals; //!< use confidence intervals for results?
@@ -69,7 +84,8 @@ extern bool output_summary;          //!< write summary.h5?
 extern bool output_tallies;          //!< write tallies.out?
 extern bool particle_restart_run;    //!< particle restart run?
 extern bool photon_transport;        //!< photon transport turned on?
-extern bool atomic_relaxation;       //!< atomic relaxation enabled?
+extern bool recoil_production;       //!< produce recoil nuclei?
+extern RecoilSettings recoil;        //!< recoil modeling options
 extern bool reduce_tallies;          //!< reduce tallies at end of batch?
 extern bool res_scat_on;             //!< use resonance upscattering method?
 extern bool restart_run;             //!< restart run?

@@ -9,6 +9,7 @@
 #include "openmc/message_passing.h"
 #include "openmc/photon.h"
 #include "openmc/random_lcg.h"
+#include "openmc/recoil.h"
 #include "openmc/search.h"
 #include "openmc/settings.h"
 #include "openmc/simulation.h"
@@ -252,6 +253,9 @@ Nuclide::Nuclide(hid_t group, const vector<double>& temperature)
       hid_t rx_group = open_group(rxs_group, name.c_str());
       reactions_.push_back(
         make_unique<Reaction>(rx_group, temps_to_read, name_));
+      if (settings::recoil_production) {
+        recoil::initialize_reaction(*this, *reactions_.back());
+      }
 
       // Check for 0K elastic scattering
       const auto& rx = reactions_.back();
@@ -628,9 +632,11 @@ void Nuclide::calculate_xs(
 
   // Evaluate multipole or interpolate
   if (use_mp) {
-    // Call multipole kernel
+    // Call multipole kernel and enforce sig_a >= sig_f >= 0
     double sig_s, sig_a, sig_f;
     std::tie(sig_s, sig_a, sig_f) = multipole_->evaluate(p.E(), p.sqrtkT());
+    sig_f = std::max(0.0, sig_f);
+    sig_a = std::max(sig_f, sig_a);
 
     micro.total = sig_s + sig_a;
     micro.elastic = sig_s;

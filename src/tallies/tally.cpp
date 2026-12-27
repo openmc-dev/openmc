@@ -148,6 +148,8 @@ Tally::Tally(pugi::xml_node node)
   // Check for the presence of certain filter types
   bool has_energyout = energyout_filter_ >= 0;
   int particle_filter_index = C_NONE;
+  bool has_particle_production_filter = false;
+  bool has_reaction_filter = false;
   for (int64_t j = 0; j < filters_.size(); ++j) {
     int i_filter = filters_[j];
     const auto& f = model::tally_filters[i_filter].get();
@@ -172,11 +174,24 @@ Tally::Tally(pugi::xml_node node)
       estimator_ = TallyEstimator::COLLISION;
     } else if (filt_type == FilterType::PARTICLE_PRODUCTION) {
       estimator_ = TallyEstimator::ANALOG;
+      has_particle_production_filter = true;
     } else if (filt_type == FilterType::REACTION) {
       if (estimator_ == TallyEstimator::TRACKLENGTH) {
         estimator_ = TallyEstimator::COLLISION;
       }
+      has_reaction_filter = true;
     }
+  }
+
+  if (settings::survival_biasing && settings::recoil_production &&
+      has_particle_production_filter && has_reaction_filter) {
+    warning(fmt::format(
+      "Tally {} combines a ReactionFilter and ParticleProductionFilter while "
+      "survival biasing and recoil production are both enabled. Implicit "
+      "absorption recoils will be attributed to the subsequent scattering "
+      "reaction; disable survival biasing for reaction-resolved absorption "
+      "PKA tallies.",
+      id_));
   }
 
   // =======================================================================

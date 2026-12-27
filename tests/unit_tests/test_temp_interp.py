@@ -72,7 +72,7 @@ def make_fake_cross_section():
 
     # Create capture
     capture = openmc.data.Reaction(102)
-    capture.q_value = 6.5e6
+    capture.q_reaction = 6.5e6
     capture_xs = (2., 0., 2.)
     for T, xs in zip(temperatures, capture_xs):
         capture.xs['{}K'.format(T)] = cross_section(xs)

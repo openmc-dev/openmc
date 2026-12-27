@@ -965,6 +965,68 @@ The full list of fields is as follows:
   :parent_id: Source particle ID
   :progeny_id: Progeny ID
 
+.. _usersguide_recoil:
+
+-----------------
+Recoil Production
+-----------------
+
+Setting :attr:`Settings.recoil_production` makes supported continuous-energy
+neutron reactions create the recoiling residual nucleus (the primary knock-on
+atom, or PKA) and any light ions the reaction emits as secondary particles.
+These particles are not transported; they exist only to be scored by a
+:class:`~openmc.ParticleProductionFilter`::
+
+    settings.recoil_production = True
+
+Two options in :attr:`Settings.recoil` control the light ions::
+
+    settings.recoil = {
+        'light_ion_model': 'statistical',   # or 'none'
+        'emitted_ions': True,
+    }
+
+``light_ion_model`` selects how OpenMC treats the protons, deuterons, tritons,
+helium-3 nuclei, and alpha particles that the nuclear data do not describe. The
+default, ``'statistical'``, samples them from a model distribution; ``'none'``
+omits them. ``emitted_ions`` controls whether the light ions are banked
+alongside the residual nucleus. A PKA or damage-energy tally needs only the
+residual, whereas a helium- or hydrogen-production tally also needs the ions.
+
+To score production, combine a :class:`~openmc.ParticleProductionFilter` with
+the ``'events'`` score, which counts each secondary particle with its own
+weight. Adding a :class:`~openmc.ReactionFilter` resolves the spectra by
+reaction channel:
+
+.. code-block:: python
+
+    tally = openmc.Tally()
+    tally.filters = [
+        openmc.ReactionFilter(['(n,elastic)', '(n,2n)', '(n,a)']),
+        openmc.ParticleProductionFilter(['Fe56', 'Fe55', 'Cr53', 'He4'],
+                                        np.logspace(0, 7, 200)),
+    ]
+    tally.scores = ['events']
+
+Cell, material, and mesh filters can be added to resolve production by region.
+
+.. note::
+
+    Enabling recoil production changes the MT that a
+    :class:`~openmc.ReactionFilter` or collision track records for analog
+    absorption events:
+    OpenMC tags each event with the sampled absorption reaction, such as
+    (n,\ :math:`\gamma`) or (n,p), rather than MT=101. With survival biasing,
+    the filter reports the subsequent scattering MT, so
+    reaction-resolved absorption tallies require
+    ``settings.survival_biasing = False``. See
+    :ref:`methods_recoil_absorption`.
+
+Recoil production applies only to continuous-energy transport; in multigroup
+mode, including random ray, the setting is ignored with a warning. See
+:ref:`methods_recoil` for the physics models and
+:ref:`methods_recoil_limitations` for the full list of limitations.
+
 -----------------------
 Restarting a Simulation
 -----------------------

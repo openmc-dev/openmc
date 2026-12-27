@@ -2750,8 +2750,16 @@ class Model:
 
         Parameters
         ----------
-        method : {"material_wise", "stochastic_slab", "infinite_medium"}, optional
-            Method to generate the MGXS.
+        method : {"material_wise", "stochastic_slab", "infinite_medium", \
+                  "cell_wise"}, optional
+            Method to generate the MGXS. "cell_wise" is like
+            "material_wise" but gives each cell its own cross sections. The
+            material in each material-filled cell is cloned, so the per-material
+            generation produces one cross section set per cell. A cell with a
+            distributed material fill gets one clone of each of its materials.
+            Source domain constraints on a material are applied to all of its
+            clones. Tallies cannot use material filters with "cell_wise", as
+            the original materials are no longer in the geometry.
         groups : openmc.mgxs.EnergyGroups, str, or sequence of float, optional
             Energy group structure for the MGXS. Can be an
             :class:`openmc.mgxs.EnergyGroups` object, a string name of a
@@ -2818,9 +2826,9 @@ class Model:
             also construct their own sources and always disable
             ``create_fission_neutrons`` so that fission is treated as capture.
             A ``weight_windows_file`` is applied during ``"material_wise"``
-            generation and ignored with a warning by the other methods; see the
-            user guide for the weight window "bootstrapping" workflow this
-            enables. Cannot be combined with the deprecated ``nparticles`` or
+            and ``"cell_wise"`` generation and ignored with a warning by the
+            other methods; see the user guide for the weight window
+            "bootstrapping" workflow this enables. Cannot be combined with the deprecated ``nparticles`` or
             ``temperature_settings`` arguments.
 
             .. versionadded:: 0.16.0
@@ -2829,7 +2837,25 @@ class Model:
             groups = openmc.mgxs.EnergyGroups(groups)
 
         check_value('method', method,
-                    ('material_wise', 'stochastic_slab', 'infinite_medium'))
+                    ('material_wise', 'cell_wise', 'stochastic_slab',
+                     'infinite_medium'))
+
+        # "cell_wise" replaces every material in the geometry with per-cell
+        # clones, so a tally filtering on the original materials would refer
+        # to materials that no longer exist
+        if method == 'cell_wise':
+            material_filters = (openmc.MaterialFilter,
+                                openmc.MaterialFromFilter,
+                                openmc.MeshMaterialFilter)
+            for tally in self.tallies:
+                for tally_filter in tally.filters:
+                    if isinstance(tally_filter, material_filters):
+                        raise ValueError(
+                            f'Tally {tally.id} has a '
+                            f'{type(tally_filter).__name__}, which cannot be '
+                            'used with the "cell_wise" MGXS generation method '
+                            'because each cell gets its own copy of its '
+                            'material. Use a CellFilter instead.')
 
         sources = self.settings.source
         if particle_type is None:
@@ -2902,10 +2928,11 @@ class Model:
 
         # Resolve the settings for the MGXS generation run(s) in three layers,
         # with later layers taking precedence: the model's own settings
-        # ("material_wise") or a fresh Settings object (surrogate methods), then
-        # the generation defaults, then the user's keyword-argument overrides.
+        # ("material_wise"/"cell_wise") or a fresh Settings object (surrogate
+        # methods), then the generation defaults, then the user's
+        # keyword-argument overrides.
         user_settings = settings
-        if method == 'material_wise':
+        if method in ('material_wise', 'cell_wise'):
             settings = copy.deepcopy(self.settings)
         else:
             settings = openmc.Settings()
@@ -2928,7 +2955,8 @@ class Model:
 
         if user_settings is not None:
             # The surrogate-geometry methods construct their own sources
-            if method != "material_wise" and len(user_settings.source) > 0:
+            if method not in ("material_wise", "cell_wise") \
+                    and len(user_settings.source) > 0:
                 warnings.warn(
                     'The given "source" setting is ignored by the '
                     f'"{method}" MGXS generation method, which constructs '
@@ -2941,11 +2969,12 @@ class Model:
 
         # The run mode is the one attribute that cannot be detected as
         # user-populated (a fresh Settings object defaults it to 'eigenvalue'),
-        # so it is owned by the generation method: "material_wise" always takes
-        # it from the model, while the surrogate-geometry methods always run in
-        # fixed source mode. The surrogate-geometry methods also treat fission
-        # as capture (nu-fission is still tallied)
-        if method == 'material_wise':
+        # so it is owned by the generation method: "material_wise" and
+        # "cell_wise" always take it from the model, while the
+        # surrogate-geometry methods always run in fixed source mode. The
+        # surrogate-geometry methods also treat fission as capture (nu-fission
+        # is still tallied)
+        if method in ('material_wise', 'cell_wise'):
             settings.run_mode = self.settings.run_mode
         else:
             settings.run_mode = 'fixed source'
@@ -2955,15 +2984,15 @@ class Model:
         if particle_type == openmc.ParticleType.PHOTON:
             settings.photon_transport = True
 
-        if generate_library and method == 'material_wise':
+        if generate_library and method in ('material_wise', 'cell_wise'):
             generation_sources = settings.source
             if particle_type == openmc.ParticleType.PHOTON and (
                 not generation_sources or any(
                     not isinstance(src, openmc.IndependentSource)
                     for src in generation_sources)
             ):
-                raise ValueError('Material-wise photon MGXS generation '
-                                 'requires independent photon sources.')
+                raise ValueError(f'The "{method}" photon MGXS generation '
+                                 'method requires independent photon sources.')
             if any(isinstance(src, openmc.IndependentSource)
                    and src.particle != particle_type
                    for src in generation_sources):
@@ -2972,19 +3001,19 @@ class Model:
 
         # A weight windows file on the generation settings is loaded and
         # applied (specifying a file turns weight windows on) during the
-        # "material_wise" method's continuous energy simulation of the
-        # original geometry, allowing materials far from the source --
-        # which an analog simulation may struggle to reach -- to still be
-        # tallied, and thus obtain nonzero cross sections. The
+        # "material_wise" and "cell_wise" methods' continuous energy
+        # simulation of the original geometry, allowing materials far from
+        # the source -- which an analog simulation may struggle to reach --
+        # to still be tallied, and thus obtain nonzero cross sections. The
         # "stochastic_slab" and "infinite_medium" methods use simplified
         # surrogate geometries for which weight windows defined over the
         # original geometry are neither applicable nor needed.
         if settings.weight_windows_file is not None and \
-                method != "material_wise":
+                method not in ("material_wise", "cell_wise"):
             warnings.warn(
                 'The "weight_windows_file" setting is only applicable to '
-                'the "material_wise" MGXS generation method and will be '
-                f'ignored for the "{method}" method.'
+                'the "material_wise" and "cell_wise" MGXS generation methods '
+                f'and will be ignored for the "{method}" method.'
             )
             settings.weight_windows_file = None
 
@@ -3027,6 +3056,64 @@ class Model:
                     self.settings.run_mode = original_run_mode
                     break
 
+            # For "cell_wise", give each cell its own cross sections by
+            # cloning the material in every material-filled cell, and each
+            # distinct material of a distributed fill once per cell. The
+            # per-material generation below then produces (and assigns) one
+            # cross section set per cell. Each clone's library key is built
+            # from the cell and original material IDs rather than the clone's
+            # own auto-assigned ID, so a later conversion of the same model can
+            # reuse an existing library.
+            library_keys = {}
+            if method == "cell_wise":
+                cell_materials = []
+                clones_of = {}
+                for cell in self.geometry.get_all_cells().values():
+                    if cell.fill_type == 'material':
+                        fills = [cell.fill]
+                    elif cell.fill_type == 'distribmat':
+                        fills = list(cell.fill)
+                    else:
+                        continue
+                    cell_clones = {}
+                    for material in fills:
+                        if material is None or material in cell_clones:
+                            continue
+                        clone = material.clone()
+                        cell_clones[material] = clone
+                        clones_of.setdefault(material.id, []).append(clone.id)
+                        library_keys[clone] = f"_{material.id}_cell{cell.id}"
+                        cell_materials.append(clone)
+                    if cell.fill_type == 'material':
+                        cell.fill = cell_clones[cell.fill]
+                    else:
+                        cell.fill = [cell_clones.get(m) for m in fills]
+
+                cell_materials = openmc.Materials(cell_materials)
+                cell_materials.cross_sections = self.materials.cross_sections
+                self.materials = cell_materials
+                # The cached lookup maps still hold the original materials
+                type(self)._materials_by_id.fget.cache_clear()
+                type(self)._materials_by_name.fget.cache_clear()
+
+                # Point source domain constraints on an original material at
+                # all of its clones, in both the model's sources and the
+                # sources of the generation run. A MeshSource can have its own
+                # constraints as well as those on its element sources
+                for source in [*self.settings.source, *settings.source]:
+                    srcs = [source]
+                    if isinstance(source, openmc.MeshSource):
+                        srcs.extend(source.sources)
+                    for src in srcs:
+                        constraints = src._constraints
+                        if constraints.get('domain_type') != 'material':
+                            continue
+                        domain_ids = []
+                        for domain_id in constraints['domain_ids']:
+                            domain_ids.extend(
+                                clones_of.get(domain_id, [domain_id]))
+                        constraints['domain_ids'] = domain_ids
+
             # Temporarily replace each material's name with a unique, valid HDF5
             # dataset name (its name plus ID) for use as its MGXS library entry
             # and macroscopic. The ID keeps the name unique even when materials
@@ -3035,7 +3122,8 @@ class Model:
             for material in self.materials:
                 base = material.name if material.name and material.name.strip() \
                     else "material"
-                material.name = re.sub(r'[^a-zA-Z0-9]', '_', base) + f"_{material.id}"
+                suffix = library_keys.get(material, f"_{material.id}")
+                material.name = re.sub(r'[^a-zA-Z0-9]', '_', base) + suffix
 
             # If needed, generate the needed MGXS data library file
             if generate_library:
@@ -3043,7 +3131,7 @@ class Model:
                     self._generate_infinite_medium_mgxs(
                         groups, settings, mgxs_path, correction, tmpdir,
                         source_energy, temperatures, particle_type)
-                elif method == "material_wise":
+                elif method in ("material_wise", "cell_wise"):
                     self._generate_material_wise_mgxs(
                         groups, settings, mgxs_path, correction, tmpdir,
                         temperatures, particle_type)

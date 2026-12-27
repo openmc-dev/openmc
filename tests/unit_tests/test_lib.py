@@ -317,6 +317,10 @@ def test_new_material(lib_init):
     new_mat_with_id = openmc.lib.Material(10)
     assert len(openmc.lib.materials) == 5
 
+    # New materials must be retrievable by ID through the ID-to-index map
+    assert openmc.lib.materials[new_mat.id]._index == new_mat._index
+    assert openmc.lib.materials[10]._index == new_mat_with_id._index
+
 
 def test_properties_fail_material(lib_init):
     # The number of materials was changed in the previous test, so the properties

@@ -10,6 +10,7 @@
 
 #include "openmc/array.h"
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h"
 #include "openmc/position.h"
 #include "openmc/vector.h"
@@ -43,9 +44,15 @@ extern vector<unique_ptr<Lattice>> lattices;
 class LatticeIter;
 class ReverseLatticeIter;
 
-class Lattice {
+class Lattice : public IDManagerMixin<Lattice> {
 public:
-  int32_t id_;       //!< Universe ID number
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::lattices; }
+  static auto& id_map() { return model::lattice_map; }
+  static constexpr std::string_view id_name {"lattice"};
+
   std::string name_; //!< User-defined name
   LatticeType type_;
   vector<int32_t> universes_;         //!< Universes filling each lattice tile

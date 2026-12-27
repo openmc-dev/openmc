@@ -160,14 +160,14 @@ void MeshMaterialFilter::get_all_bins(
 void MeshMaterialFilter::to_statepoint(hid_t filter_group) const
 {
   Filter::to_statepoint(filter_group);
-  write_dataset(filter_group, "mesh", model::meshes[mesh_]->id_);
+  write_dataset(filter_group, "mesh", model::meshes[mesh_]->id());
 
   size_t n = bins_.size();
   tensor::Tensor<size_t> data({n, 2});
   for (int64_t i = 0; i < n; ++i) {
     const auto& x = bins_[i];
     data(i, 0) = x.index_element;
-    data(i, 1) = model::materials[x.index_mat]->id_;
+    data(i, 1) = model::materials[x.index_mat]->id();
   }
   write_dataset(filter_group, "bins", data);
 
@@ -181,7 +181,7 @@ std::string MeshMaterialFilter::text_label(int bin) const
   auto& x = bins_[bin];
   auto& mesh = *model::meshes.at(mesh_);
   return fmt::format("Mesh {}, {}, Material {}", mesh.id(),
-    mesh.bin_label(x.index_element), model::materials[x.index_mat]->id_);
+    mesh.bin_label(x.index_element), model::materials[x.index_mat]->id());
 }
 
 } // namespace openmc

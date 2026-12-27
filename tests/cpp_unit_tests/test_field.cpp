@@ -17,6 +17,9 @@ using namespace openmc;
 
 TEST_CASE("Test TemperatureField functions with a regular mesh")
 {
+  // Other test cases may leave meshes registered; start from a clean registry
+  free_memory_mesh();
+
   // The XML data as a string
   std::string xml_string = R"(
         <mesh id="1">
@@ -142,6 +145,9 @@ TEST_CASE("Test TemperatureField functions with a regular mesh")
 
 TEST_CASE("Test temperature field crossings with a rectilinear mesh")
 {
+  // Other test cases may leave meshes registered; start from a clean registry
+  free_memory_mesh();
+
   std::string xml_string = R"(
         <mesh id="1" type="rectilinear">
             <x_grid>-1.0 0.0 2.0</x_grid>

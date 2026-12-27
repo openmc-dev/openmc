@@ -86,7 +86,7 @@ TranslationalPeriodicBC::TranslationalPeriodicBC(int i_surf, int j_surf)
     throw std::invalid_argument(fmt::format(
       "Surface {} is an invalid type for "
       "translational periodic BCs. Only planes are supported for these BCs.",
-      surf1.id_));
+      surf1.id()));
   }
 
   // Make sure the second surface has an appropriate type.
@@ -98,7 +98,7 @@ TranslationalPeriodicBC::TranslationalPeriodicBC(int i_surf, int j_surf)
     throw std::invalid_argument(fmt::format(
       "Surface {} is an invalid type for "
       "translational periodic BCs. Only planes are supported for these BCs.",
-      surf2.id_));
+      surf2.id()));
   }
 
   // Compute the distance from the first surface to the origin.  Check the
@@ -194,14 +194,14 @@ RotationalPeriodicBC::RotationalPeriodicBC(
       "Rotational periodic BCs are only "
       "supported for rotations about the origin, but surface {} does not "
       "intersect the origin.",
-      surf1.id_));
+      surf1.id()));
   }
   if (std::abs(surf2.evaluate({0, 0, 0})) > FP_COINCIDENT) {
     throw std::invalid_argument(fmt::format(
       "Rotational periodic BCs are only "
       "supported for rotations about the origin, but surface {} does not "
       "intersect the origin.",
-      surf2.id_));
+      surf2.id()));
   }
 
   // Compute the signed rotation angle about the periodic axis. Note that

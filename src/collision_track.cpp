@@ -199,7 +199,7 @@ void collision_track_record(Particle& particle)
   if (cell_index == C_NONE)
     return;
 
-  int cell_id = model::cells[cell_index]->id_;
+  int cell_id = model::cells[cell_index]->id();
   std::string nuclide {};
   int nuclide_id = 0;
   if (particle.event_nuclide() != NUCLIDE_NONE) {
@@ -207,13 +207,13 @@ void collision_track_record(Particle& particle)
     nuclide = nuclide_ptr->name_;
     nuclide_id = nuclide_ptr->particle_type().pdg_number();
   }
-  int universe_id = model::universes[particle.lowest_coord().universe()]->id_;
+  int universe_id = model::universes[particle.lowest_coord().universe()]->id();
   double delta_E = particle.E_last() - particle.E();
   int material_index = particle.material();
   if (material_index == C_NONE)
     return;
 
-  int material_id = model::materials[material_index]->id_;
+  int material_id = model::materials[material_index]->id();
 
   if (!should_record_event(cell_id, particle.event_mt(), nuclide, universe_id,
         material_id, delta_E))

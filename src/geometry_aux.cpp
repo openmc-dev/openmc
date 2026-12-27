@@ -106,7 +106,7 @@ void adjust_indices()
       } else {
         fatal_error(fmt::format("Specified fill {} on cell {} is neither a "
                                 "universe nor a lattice.",
-          id, c->id_));
+          id, c->id()));
       }
     } else {
       c->type_ = Fill::MATERIAL;
@@ -116,7 +116,7 @@ void adjust_indices()
           if (search == model::material_map.end()) {
             fatal_error(
               fmt::format("Could not find material {} specified on cell {}",
-                mat_id, c->id_));
+                mat_id, c->id()));
           }
           // Change from ID to index
           mat_id = search->second;
@@ -132,7 +132,7 @@ void adjust_indices()
       c->universe_ = search->second;
     } else {
       fatal_error(fmt::format("Could not find universe {} specified on cell {}",
-        c->universe_, c->id_));
+        c->universe_, c->id()));
     }
   }
 
@@ -336,7 +336,7 @@ int32_t find_root_universe()
   bool root_found {false};
   int32_t root_univ;
   for (int32_t i = 0; i < model::universes.size(); i++) {
-    auto search = fill_univ_ids.find(model::universes[i]->id_);
+    auto search = fill_univ_ids.find(model::universes[i]->id());
     if (search == fill_univ_ids.end()) {
       if (root_found) {
         fatal_error("Two or more universes are not used as fill universes, so "
@@ -400,7 +400,7 @@ void prepare_distribcell(const std::vector<int32_t>* user_distribcells)
           "Cell {} was specified with {} materials but has {} distributed "
           "instances. The number of materials must equal one or the number "
           "of instances.",
-          c.id_, c.material_.size(), c.n_instances()));
+          c.id(), c.material_.size(), c.n_instances()));
       }
     }
 
@@ -410,7 +410,7 @@ void prepare_distribcell(const std::vector<int32_t>* user_distribcells)
           "Cell {} was specified with {} temperatures but has {} distributed "
           "instances. The number of temperatures must equal one or the number "
           "of instances.",
-          c.id_, c.sqrtkT_.size(), c.n_instances()));
+          c.id(), c.sqrtkT_.size(), c.n_instances()));
       }
     }
 
@@ -421,7 +421,7 @@ void prepare_distribcell(const std::vector<int32_t>* user_distribcells)
                                 "instances. The number of density multipliers "
                                 "must equal one or the number "
                                 "of instances.",
-          c.id_, c.density_mult_.size(), c.n_instances()));
+          c.id(), c.density_mult_.size(), c.n_instances()));
       }
     }
   }
@@ -432,11 +432,11 @@ void prepare_distribcell(const std::vector<int32_t>* user_distribcells)
   for (const auto& u : model::universes) {
     for (auto idx : u->cells_) {
       if (distribcells.find(idx) != distribcells.end()) {
-        if (!contains(target_univ_ids, u->id_)) {
-          target_univ_ids.push_back(u->id_);
+        if (!contains(target_univ_ids, u->id())) {
+          target_univ_ids.push_back(u->id());
         }
         model::cells[idx]->distribcell_index_ =
-          std::find(target_univ_ids.begin(), target_univ_ids.end(), u->id_) -
+          std::find(target_univ_ids.begin(), target_univ_ids.end(), u->id()) -
           target_univ_ids.begin();
       }
     }
@@ -486,7 +486,7 @@ void count_universe_instances()
   for (auto& univ : model::universes) {
     std::unordered_map<int32_t, int32_t> univ_count_memo;
     univ->n_instances_ = count_universe_instances(
-      model::root_universe, univ->id_, univ_count_memo);
+      model::root_universe, univ->id(), univ_count_memo);
   }
 }
 
@@ -496,7 +496,7 @@ int count_universe_instances(int32_t search_univ, int32_t target_univ_id,
   std::unordered_map<int32_t, int32_t>& univ_count_memo)
 {
   // If this is the target, it can't contain itself.
-  if (model::universes[search_univ]->id_ == target_univ_id) {
+  if (model::universes[search_univ]->id() == target_univ_id) {
     return 1;
   }
 
@@ -538,14 +538,14 @@ std::string distribcell_path_inner(int32_t target_cell, int32_t map,
 {
   std::stringstream path;
 
-  path << "u" << search_univ.id_ << "->";
+  path << "u" << search_univ.id() << "->";
 
   // Check to see if this universe directly contains the target cell.  If so,
   // write to the path and return.
   for (int32_t cell_indx : search_univ.cells_) {
     if ((cell_indx == target_cell) && (offset == target_offset)) {
       Cell& c = *model::cells[cell_indx];
-      path << "c" << c.id_;
+      path << "c" << c.id();
       return path.str();
     }
   }
@@ -580,12 +580,12 @@ std::string distribcell_path_inner(int32_t target_cell, int32_t map,
     fatal_error(
       fmt::format("Failed to generate a text label for distribcell with ID {}."
                   "The current label is: '{}'",
-        model::cells[target_cell]->id_, path.str()));
+        model::cells[target_cell]->id(), path.str()));
   }
 
   // Add the cell to the path string.
   Cell& c = *model::cells[*cell_it];
-  path << "c" << c.id_ << "->";
+  path << "c" << c.id() << "->";
 
   if (c.type_ == Fill::UNIVERSE) {
     // Recurse into the fill cell.
@@ -596,7 +596,7 @@ std::string distribcell_path_inner(int32_t target_cell, int32_t map,
   } else {
     // Recurse into the lattice cell.
     Lattice& lat = *model::lattices[c.fill_];
-    path << "l" << lat.id_;
+    path << "l" << lat.id();
     for (ReverseLatticeIter it = lat.rbegin(); it != lat.rend(); ++it) {
       int32_t indx = lat.universes_.size() * map + it.indx_;
       int32_t temp_offset = offset + lat.offsets_[indx] + c.offset_[map];

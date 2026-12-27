@@ -106,7 +106,7 @@ void XDGMesh::initialize()
     xdg_ = xdg::XDG::create(mesh_library_);
     if (!file_exists(filename_)) {
       fatal_error(fmt::format(
-        "Mesh file \"{}\" for mesh {} does not exist", filename_, id_));
+        "Mesh file \"{}\" for mesh {} does not exist", filename_, id()));
     }
 
     xdg_->mesh_manager()->load_file(filename_);

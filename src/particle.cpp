@@ -134,7 +134,7 @@ void Particle::split(double wgt)
   if (surface() == SURFACE_NONE) {
     bank.surf_id = SURFACE_NONE;
   } else {
-    int surf_id = model::surfaces[surface_index()]->id_;
+    int surf_id = model::surfaces[surface_index()]->id();
     bank.surf_id = (surface() > 0) ? surf_id : -surf_id;
   }
 
@@ -735,7 +735,7 @@ void Particle::cross_surface(const Surface& surf)
 {
 
   if (settings::verbosity >= 10 || trace()) {
-    write_message(1, "    Crossing surface {}", surf.id_);
+    write_message(1, "    Crossing surface {}", surf.id());
   }
 
   // Handle any applicable boundary conditions.
@@ -800,7 +800,7 @@ void Particle::cross_surface(const Surface& surf)
 
     if (!exhaustive_find_cell(*this, verbose)) {
       mark_as_lost("After particle " + std::to_string(id()) +
-                   " crossed surface " + std::to_string(surf.id_) +
+                   " crossed surface " + std::to_string(surf.id()) +
                    " it could not be located in any cell and it did not leak.");
       return;
     }
@@ -831,7 +831,7 @@ void Particle::cross_vacuum_bc(const Surface& surf)
 
   // Display message
   if (settings::verbosity >= 10 || trace()) {
-    write_message(1, "    Leaked out of surface {}", surf.id_);
+    write_message(1, "    Leaked out of surface {}", surf.id());
   }
 }
 
@@ -881,7 +881,7 @@ void Particle::cross_reflective_bc(const Surface& surf, Direction new_u)
   if (surf.geom_type() != GeometryType::DAG &&
       !neighbor_list_find_cell(*this)) {
     mark_as_lost("Couldn't find particle after reflecting from surface " +
-                 std::to_string(surf.id_) + ".");
+                 std::to_string(surf.id()) + ".");
     return;
   }
 
@@ -890,7 +890,7 @@ void Particle::cross_reflective_bc(const Surface& surf, Direction new_u)
 
   // Diagnostic message
   if (settings::verbosity >= 10 || trace()) {
-    write_message(1, "    Reflected from surface {}", surf.id_);
+    write_message(1, "    Reflected from surface {}", surf.id());
   }
 }
 
@@ -931,7 +931,7 @@ void Particle::cross_periodic_bc(
   if (!neighbor_list_find_cell(*this)) {
     mark_as_lost("Couldn't find particle after hitting periodic "
                  "boundary on surface " +
-                 std::to_string(surf.id_) + ".");
+                 std::to_string(surf.id()) + ".");
     return;
   }
 
@@ -940,7 +940,7 @@ void Particle::cross_periodic_bc(
 
   // Diagnostic message
   if (settings::verbosity >= 10 || trace()) {
-    write_message(1, "    Hit periodic boundary on surface {}", surf.id_);
+    write_message(1, "    Hit periodic boundary on surface {}", surf.id());
   }
 }
 
@@ -1143,7 +1143,7 @@ void add_surf_source_to_bank(Particle& p, const Surface& surf)
   site.time = p.time();
   site.wgt = p.wgt();
   site.delayed_group = p.delayed_group();
-  site.surf_id = surf.id_;
+  site.surf_id = surf.id();
   site.particle = p.type();
   site.parent_id = p.id();
   site.progeny_id = p.n_progeny();

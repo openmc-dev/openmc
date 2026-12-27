@@ -77,7 +77,7 @@ void IdData::set_value(size_t y, size_t x, const Particle& p, int level,
     data_(y, x, 0) = NOT_FOUND;
     data_(y, x, 1) = NOT_FOUND;
   } else {
-    data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id_;
+    data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id();
     data_(y, x, 1) = level == p.n_coord() - 1
                        ? p.cell_instance()
                        : cell_instance_at_level(p, level);
@@ -89,7 +89,7 @@ void IdData::set_value(size_t y, size_t x, const Particle& p, int level,
     data_(y, x, 2) = MATERIAL_VOID;
   } else if (c->type_ == Fill::MATERIAL) {
     Material* m = model::materials.at(p.material()).get();
-    data_(y, x, 2) = m->id_;
+    data_(y, x, 2) = m->id();
   }
 }
 
@@ -134,7 +134,7 @@ void RasterData::set_value(size_t y, size_t x, const Particle& p, int level,
     id_data_(y, x, 0) = NOT_FOUND;
     id_data_(y, x, 1) = NOT_FOUND;
   } else {
-    id_data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id_;
+    id_data_(y, x, 0) = model::cells.at(p.coord(level).cell())->id();
     id_data_(y, x, 1) = level == p.n_coord() - 1
                           ? p.cell_instance()
                           : cell_instance_at_level(p, level);
@@ -146,7 +146,7 @@ void RasterData::set_value(size_t y, size_t x, const Particle& p, int level,
     id_data_(y, x, 2) = MATERIAL_VOID;
   } else if (c->type_ == Fill::MATERIAL) {
     Material* m = model::materials.at(p.material()).get();
-    id_data_(y, x, 2) = m->id_;
+    id_data_(y, x, 2) = m->id();
   }
 
   // set filter index (only if filter is being used)
@@ -189,7 +189,7 @@ void RasterData::set_overlap(size_t y, size_t x, int overlap_idx)
 
 namespace model {
 
-std::unordered_map<int, int> plot_map;
+std::unordered_map<int32_t, int32_t> plot_map;
 vector<std::unique_ptr<PlottableInterface>> plots;
 uint64_t plotter_seed = 1;
 
@@ -319,7 +319,6 @@ void read_plots_xml(pugi::xml_node root)
         fatal_error(fmt::format(
           "Unsupported plot type '{}' in plot {}", type_str, plot_desc));
       }
-      model::plot_map[model::plots.back()->id()] = model::plots.size() - 1;
     } else {
       fatal_error(fmt::format("Must specify plot type in plot {}", plot_desc));
     }
@@ -375,45 +374,6 @@ ImageData Plot::create_image() const
   }
 
   return data;
-}
-
-void PlottableInterface::set_id(pugi::xml_node plot_node)
-{
-  int id {C_NONE};
-  if (check_for_node(plot_node, "id")) {
-    id = std::stoi(get_node_value(plot_node, "id"));
-  }
-
-  try {
-    set_id(id);
-  } catch (const std::runtime_error& e) {
-    fatal_error(e.what());
-  }
-}
-
-void PlottableInterface::set_id(int id)
-{
-  if (id < 0 && id != C_NONE) {
-    throw std::runtime_error {fmt::format("Invalid plot ID: {}", id)};
-  }
-
-  if (id == C_NONE) {
-    id = 1;
-    for (const auto& p : model::plots) {
-      id = std::max(id, p->id() + 1);
-    }
-  }
-
-  if (id_ == id)
-    return;
-
-  // Check to make sure this ID doesn't already exist
-  if (model::plot_map.find(id) != model::plot_map.end()) {
-    throw std::runtime_error {
-      fmt::format("Two or more plots use the same unique ID: {}", id)};
-  }
-
-  id_ = id;
 }
 
 // Checks if png or ppm is already present
@@ -848,7 +808,12 @@ void PlottableInterface::set_overlap_color(pugi::xml_node plot_node)
 
 PlottableInterface::PlottableInterface(pugi::xml_node plot_node)
 {
-  set_id(plot_node);
+  // Plot IDs are optional; one is assigned automatically if not given
+  if (check_for_node(plot_node, "id")) {
+    read_id(plot_node);
+  } else {
+    set_id();
+  }
   set_bg_color(plot_node);
   set_universe(plot_node);
   set_color_by(plot_node);
@@ -2088,20 +2053,12 @@ extern "C" int openmc_plot_set_id(int32_t index, int32_t id)
     return OPENMC_E_INVALID_ARGUMENT;
   }
 
-  auto* plot = model::plots[index].get();
-  int32_t old_id = plot->id();
-  if (id == old_id)
-    return 0;
-
-  model::plot_map.erase(old_id);
   try {
-    plot->set_id(id);
+    model::plots[index]->set_id(id);
   } catch (const std::runtime_error& e) {
-    model::plot_map[old_id] = index;
     set_errmsg(e.what());
     return OPENMC_E_INVALID_ID;
   }
-  model::plot_map[plot->id()] = index;
   return 0;
 }
 
@@ -2183,10 +2140,8 @@ extern "C" int openmc_solidraytrace_plot_create(int32_t* index)
 #else
     new_plot->path_plot() = fmt::format("plot_{}.ppm", new_plot_id);
 #endif
-    int32_t new_plot_index = model::plots.size();
+    *index = new_plot->index();
     model::plots.emplace_back(std::move(new_plot));
-    model::plot_map[new_plot_id] = new_plot_index;
-    *index = new_plot_index;
   } catch (const std::exception& e) {
     set_errmsg(e.what());
     return OPENMC_E_ALLOCATE;

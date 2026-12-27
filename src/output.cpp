@@ -224,17 +224,17 @@ void print_particle(Particle& p)
 
     if (p.coord(i).cell() != C_NONE) {
       const Cell& c {*model::cells[p.coord(i).cell()]};
-      fmt::print("    Cell             = {}\n", c.id_);
+      fmt::print("    Cell             = {}\n", c.id());
     }
 
     if (p.coord(i).universe() != C_NONE) {
       const Universe& u {*model::universes[p.coord(i).universe()]};
-      fmt::print("    Universe         = {}\n", u.id_);
+      fmt::print("    Universe         = {}\n", u.id());
     }
 
     if (p.coord(i).lattice() != C_NONE) {
       const Lattice& lat {*model::lattices[p.coord(i).lattice()]};
-      fmt::print("    Lattice          = {}\n", lat.id_);
+      fmt::print("    Lattice          = {}\n", lat.id());
       fmt::print("    Lattice position = ({},{},{})\n",
         p.coord(i).lattice_index()[0], p.coord(i).lattice_index()[1],
         p.coord(i).lattice_index()[2]);
@@ -248,7 +248,7 @@ void print_particle(Particle& p)
   if (p.surface() != SURFACE_NONE) {
     // Surfaces identifiers are >= 1, but indices are >= 0 so we need -1
     const Surface& surf {*model::surfaces[p.surface_index()]};
-    fmt::print("  Surface = {}\n", (p.surface() > 0) ? surf.id_ : -surf.id_);
+    fmt::print("  Surface = {}\n", (p.surface() > 0) ? surf.id() : -surf.id());
   }
   fmt::print("  Weight = {}\n", p.wgt());
   if (settings::run_CE) {
@@ -293,9 +293,9 @@ void print_overlap_check()
     vector<int32_t> sparse_cell_ids;
     for (int i = 0; i < model::cells.size(); i++) {
       fmt::print(
-        " {:8} {:17}\n", model::cells[i]->id_, model::overlap_check_count[i]);
+        " {:8} {:17}\n", model::cells[i]->id(), model::overlap_check_count[i]);
       if (model::overlap_check_count[i] < 10) {
-        sparse_cell_ids.push_back(model::cells[i]->id_);
+        sparse_cell_ids.push_back(model::cells[i]->id());
       }
     }
 
@@ -684,7 +684,7 @@ void write_tallies()
     const auto& tally {*model::tallies[i_tally]};
 
     // Write header block.
-    std::string tally_header("TALLY " + std::to_string(tally.id_));
+    std::string tally_header("TALLY " + std::to_string(tally.id()));
     if (!tally.name_.empty())
       tally_header += ": " + tally.name_;
     fmt::print(tallies_out, "{}\n\n", header(tally_header));
@@ -721,7 +721,7 @@ void write_tallies()
       default:
         fatal_error(fmt::format("Differential tally dependent variable for "
                                 "tally {} not defined in output.cpp",
-          tally.id_));
+          tally.id()));
       }
     }
 

@@ -72,7 +72,7 @@ void MeshFilter::get_all_bins(
 void MeshFilter::to_statepoint(hid_t filter_group) const
 {
   Filter::to_statepoint(filter_group);
-  write_dataset(filter_group, "bins", model::meshes[mesh_]->id_);
+  write_dataset(filter_group, "bins", model::meshes[mesh_]->id());
   if (translated_) {
     write_dataset(filter_group, "translation", translation_);
   }

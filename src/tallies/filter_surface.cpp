@@ -61,13 +61,13 @@ void SurfaceFilter::to_statepoint(hid_t filter_group) const
   Filter::to_statepoint(filter_group);
   vector<int32_t> surface_ids;
   for (auto c : surfaces_)
-    surface_ids.push_back(model::surfaces[c]->id_);
+    surface_ids.push_back(model::surfaces[c]->id());
   write_dataset(filter_group, "bins", surface_ids);
 }
 
 std::string SurfaceFilter::text_label(int bin) const
 {
-  return fmt::format("Surface {}", model::surfaces[surfaces_[bin]]->id_);
+  return fmt::format("Surface {}", model::surfaces[surfaces_[bin]]->id());
 }
 
 } // namespace openmc

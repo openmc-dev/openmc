@@ -2,6 +2,7 @@
 #define OPENMC_TALLIES_TALLY_H
 
 #include "openmc/constants.h"
+#include "openmc/id_manager.h"
 #include "openmc/memory.h" // for unique_ptr
 #include "openmc/span.h"
 #include "openmc/tallies/filter.h"
@@ -16,25 +17,45 @@
 
 namespace openmc {
 
+class Tally;
+
+namespace model {
+extern std::unordered_map<int32_t, int32_t> tally_map;
+extern vector<unique_ptr<Tally>> tallies;
+extern vector<int> active_tallies;
+extern vector<int> active_analog_tallies;
+extern vector<int> active_tracklength_tallies;
+extern vector<int> active_timed_tracklength_tallies;
+extern vector<int> active_collision_tallies;
+extern vector<int> active_meshsurf_tallies;
+extern vector<int> active_surface_tallies;
+extern vector<int> active_pulse_height_tallies;
+extern vector<int32_t> pulse_height_cells;
+extern vector<double> time_grid;
+
+} // namespace model
+
 //==============================================================================
 //! A user-specified flux-weighted (or current) measurement.
 //==============================================================================
 
-class Tally {
+class Tally : public IDManagerMixin<Tally> {
 public:
+  //----------------------------------------------------------------------------
+  // ID management
+
+  static auto& id_registry() { return model::tallies; }
+  static auto& id_map() { return model::tally_map; }
+  static constexpr std::string_view id_name {"tally"};
+
   //----------------------------------------------------------------------------
   // Constructors, destructors, factory functions
   explicit Tally(int32_t id);
   explicit Tally(pugi::xml_node node);
-  ~Tally();
   static Tally* create(int32_t id = -1);
 
   //----------------------------------------------------------------------------
   // Accessors
-
-  void set_id(int32_t id);
-
-  int id() const { return id_; }
 
   void set_active(bool active) { active_ = active; }
 
@@ -135,8 +156,6 @@ public:
   //----------------------------------------------------------------------------
   // Major public data members.
 
-  int id_ {C_NONE}; //!< User-defined identifier
-
   std::string name_; //!< User-defined name
 
   TallyType type_ {TallyType::VOLUME}; //!< e.g. volume, surface current
@@ -193,29 +212,11 @@ private:
 
   //! Whether to accumulate higher moments (third and fourth)
   bool higher_moments_ {false};
-
-  int64_t index_;
 };
 
 //==============================================================================
 // Global variable declarations
 //==============================================================================
-
-namespace model {
-extern std::unordered_map<int, int> tally_map;
-extern vector<unique_ptr<Tally>> tallies;
-extern vector<int> active_tallies;
-extern vector<int> active_analog_tallies;
-extern vector<int> active_tracklength_tallies;
-extern vector<int> active_timed_tracklength_tallies;
-extern vector<int> active_collision_tallies;
-extern vector<int> active_meshsurf_tallies;
-extern vector<int> active_surface_tallies;
-extern vector<int> active_pulse_height_tallies;
-extern vector<int32_t> pulse_height_cells;
-extern vector<double> time_grid;
-
-} // namespace model
 
 namespace simulation {
 //! Global tallies (such as k-effective estimators)

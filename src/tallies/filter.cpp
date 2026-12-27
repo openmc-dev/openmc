@@ -53,7 +53,7 @@ namespace openmc {
 //==============================================================================
 
 namespace model {
-std::unordered_map<int, int> filter_map;
+std::unordered_map<int32_t, int32_t> filter_map;
 vector<unique_ptr<Filter>> tally_filters;
 } // namespace model
 
@@ -70,15 +70,7 @@ extern "C" size_t tally_filters_size()
 // Filter implementation
 //==============================================================================
 
-Filter::Filter()
-{
-  index_ = model::tally_filters.size(); // Avoids warning about narrowing
-}
-
-Filter::~Filter()
-{
-  model::filter_map.erase(id_);
-}
+Filter::Filter() {}
 
 Filter* Filter::create(pugi::xml_node node)
 {
@@ -174,36 +166,6 @@ Filter* Filter::create(const std::string& type, int32_t id)
     throw std::runtime_error {fmt::format("Unknown filter type: {}", type)};
   }
   return nullptr;
-}
-
-void Filter::set_id(int32_t id)
-{
-  assert(id >= 0 || id == C_NONE);
-
-  // Clear entry in filter map if an ID was already assigned before
-  if (id_ != C_NONE) {
-    model::filter_map.erase(id_);
-    id_ = C_NONE;
-  }
-
-  // Make sure no other filter has same ID
-  if (model::filter_map.find(id) != model::filter_map.end()) {
-    throw std::runtime_error {
-      "Two filters have the same ID: " + std::to_string(id)};
-  }
-
-  // If no ID specified, auto-assign next ID in sequence
-  if (id == C_NONE) {
-    id = 0;
-    for (const auto& f : model::tally_filters) {
-      id = std::max(id, f->id_);
-    }
-    ++id;
-  }
-
-  // Update ID and entry in filter map
-  id_ = id;
-  model::filter_map[id] = index_;
 }
 
 //==============================================================================

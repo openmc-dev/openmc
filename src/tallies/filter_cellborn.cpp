@@ -16,7 +16,7 @@ void CellBornFilter::get_all_bins(
 
 std::string CellBornFilter::text_label(int bin) const
 {
-  return "Birth Cell " + std::to_string(model::cells[cells_[bin]]->id_);
+  return "Birth Cell " + std::to_string(model::cells[cells_[bin]]->id());
 }
 
 } // namespace openmc

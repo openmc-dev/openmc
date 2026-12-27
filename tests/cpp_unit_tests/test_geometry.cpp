@@ -44,17 +44,17 @@ public:
     openmc::model::cells.push_back(make_cell(2, 1, -1, "-1"));
     openmc::model::cells.push_back(make_cell(3, 1, -1, "+1"));
     for (int i = 0; i < openmc::model::cells.size(); ++i)
-      openmc::model::cell_map[openmc::model::cells[i]->id_] = i;
+      openmc::model::cell_map[openmc::model::cells[i]->id()] = i;
 
     auto root = std::make_unique<openmc::Universe>();
-    root->id_ = 0;
+    root->set_id(0);
     root->cells_ = {0};
     root->n_instances_ = 1;
     openmc::model::universes.push_back(std::move(root));
     openmc::model::universe_map[0] = 0;
 
     auto nested = std::make_unique<openmc::Universe>();
-    nested->id_ = 1;
+    nested->set_id(1);
     nested->cells_ = {1, 2};
     nested->n_instances_ = 1;
     openmc::model::universes.push_back(std::move(nested));

@@ -292,7 +292,7 @@ double score_neutron_heating(const Particle& p, const Tally& tally, double flux,
   int rxn_bin, int i_nuclide, double atom_density)
 {
   // Get heating macroscopic "cross section"
-  double heating_xs;
+  double heating_xs = 0.0;
   if (i_nuclide >= 0) {
     const Nuclide& nuc {*data::nuclides[i_nuclide]};
     heating_xs = get_nuclide_neutron_heating(p, nuc, rxn_bin, i_nuclide);
@@ -303,7 +303,6 @@ double score_neutron_heating(const Particle& p, const Tally& tally, double flux,
     }
   } else {
     if (p.material() != MATERIAL_VOID) {
-      heating_xs = 0.0;
       const Material& material {*model::materials[p.material()]};
       for (auto i = 0; i < material.nuclide_.size(); ++i) {
         int j_nuclide = material.nuclide_[i];

@@ -1123,6 +1123,33 @@ def test_slice_data(lib_init):
     assert np.allclose(expected_properties, properties, atol=1e-04)
 
 
+def test_voxel_data(lib_init):
+    from openmc.lib.plot import _voxel_data
+
+    origin = (0.0, 0.0, 0.0)
+    width = (1.26, 1.26, 0.2)
+    voxels = _voxel_data(origin, width, (3, 3, 1))
+    slices, _ = openmc.lib.slice_data(
+        origin, width=width[:2], pixels=(3, 3), include_properties=False)
+
+    assert voxels.shape == (1, 3, 3, 3)
+    assert voxels.dtype == np.int32
+    np.testing.assert_array_equal(voxels[0], slices[::-1])
+
+    level_voxels = _voxel_data(origin, width, (3, 3, 1), level=0)
+    level_slices, _ = openmc.lib.slice_data(
+        origin,
+        width=width[:2],
+        pixels=(3, 3),
+        level=0,
+        include_properties=False,
+    )
+    np.testing.assert_array_equal(level_voxels[0], level_slices[::-1])
+
+    with pytest.raises(ValueError, match='pixels'):
+        _voxel_data(origin, width, (3, 0, 1))
+
+
 def test_solid_raytrace_plot(lib_init, pincell_model):
     # Ensure plot mapping can be accessed and grows after allocation
     n0 = len(openmc.lib.plots)

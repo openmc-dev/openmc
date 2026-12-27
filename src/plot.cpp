@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <sstream>
 
 #include "openmc/tensor.h"
@@ -2018,6 +2019,74 @@ extern "C" int openmc_slice_data(const double origin[3], const double u_span[3],
     if (property_data != nullptr) {
       std::copy(
         data.property_data_.begin(), data.property_data_.end(), property_data);
+    }
+  } catch (const std::exception& e) {
+    set_errmsg(e.what());
+    return OPENMC_E_UNASSIGNED;
+  }
+
+  return 0;
+}
+
+extern "C" int openmc_voxel_data(const double origin[3], const double width[3],
+  const size_t pixels[3], bool show_overlaps, int level, int32_t* geom_data)
+{
+  if (!origin || !width || !pixels || !geom_data) {
+    set_errmsg("Null pointer passed to voxel data generation.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+  for (int i = 0; i < 3; ++i) {
+    if (!std::isfinite(origin[i]) || !std::isfinite(width[i]) ||
+        width[i] <= 0.0 || pixels[i] == 0) {
+      set_errmsg("Voxel origins must be finite and dimensions and widths "
+                 "must be positive.");
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
+  }
+  if (level < -1) {
+    set_errmsg("Voxel plot level must be -1 or greater.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+  size_t max_voxels = std::numeric_limits<size_t>::max() / 3;
+  if (pixels[0] > max_voxels / pixels[1] ||
+      pixels[0] * pixels[1] > max_voxels / pixels[2]) {
+    set_errmsg("Voxel dimensions exceed the supported size.");
+    return OPENMC_E_INVALID_ARGUMENT;
+  }
+
+  try {
+    SlicePlotBase plot_params;
+    plot_params.origin_ = Position {origin[0], origin[1], origin[2]};
+    plot_params.u_span_ = Direction {width[0], 0.0, 0.0};
+    plot_params.v_span_ = Direction {0.0, width[1], 0.0};
+    plot_params.pixels()[0] = pixels[0];
+    plot_params.pixels()[1] = pixels[1];
+    plot_params.show_overlaps_ = show_overlaps;
+    plot_params.slice_level_ = level;
+
+    if (show_overlaps && model::overlap_check_count.empty()) {
+      model::overlap_check_count.resize(model::cells.size());
+    }
+    model::overlap_keys.clear();
+    model::overlap_key_index.clear();
+
+    Position lower_left {origin[0] - 0.5 * width[0], origin[1] - 0.5 * width[1],
+      origin[2] - 0.5 * width[2]};
+    double z_step = width[2] / static_cast<double>(pixels[2]);
+    size_t row_size = pixels[0] * 3;
+
+    for (size_t z = 0; z < pixels[2]; ++z) {
+      plot_params.origin_.z =
+        lower_left.z + (static_cast<double>(z) + 0.5) * z_step;
+      IdData ids = plot_params.get_map<IdData>();
+
+      for (size_t y = 0; y < pixels[1]; ++y) {
+        size_t source_row = pixels[1] - y - 1;
+        size_t destination_row = (z * pixels[1] + y) * row_size;
+        std::copy(ids.data_.data() + source_row * row_size,
+          ids.data_.data() + (source_row + 1) * row_size,
+          geom_data + destination_row);
+      }
     }
   } catch (const std::exception& e) {
     set_errmsg(e.what());

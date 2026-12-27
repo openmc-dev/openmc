@@ -238,6 +238,7 @@ def finalize():
     """Finalize simulation and free memory"""
     _dll.openmc_finalize()
     openmc.lib.is_initialized = False
+    openmc.lib.active_model = None
 
 
 def find_cell(xyz):
@@ -353,6 +354,7 @@ def init(args=None, intracomm=None, output=True):
     with quiet_dll(output):
         _dll.openmc_init(argc, argv, intracomm)
     openmc.lib.is_initialized = True
+    openmc.lib.active_model = None
 
 
 def is_statepoint_batch():
@@ -677,7 +679,7 @@ class TemporarySession:
         Working directory in which to run OpenMC. If None, a temporary directory
         is created and deleted automatically.
     **init_kwargs
-        Keyword arguments to pass to :func:`openmc.lib.init`.
+        Keyword arguments passed directly to :func:`openmc.lib.init`.
 
     Attributes
     ----------
@@ -732,6 +734,7 @@ class TemporarySession:
             self.model.export_to_model_xml()
         self.comm.barrier()
         openmc.lib.init(**self.init_kwargs)
+        openmc.lib.active_model = self.model
 
         return self
 

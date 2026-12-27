@@ -361,6 +361,14 @@ class Region(ABC):
         openmc.Cell.next_id = next_id
         return c.plot(*args, **kwargs)
 
+    def voxel_plot(self, *args, **kwargs):
+        """Create a three-dimensional voxel plot of the region."""
+        next_id = openmc.Cell.next_id
+        c = openmc.Cell(region=self)
+        openmc.Cell.used_ids.remove(c.id)
+        openmc.Cell.next_id = next_id
+        return c.voxel_plot(*args, **kwargs)
+
 
 class Intersection(Region, MutableSequence):
     r"""Intersection of two or more regions.

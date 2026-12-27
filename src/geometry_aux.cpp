@@ -298,6 +298,51 @@ void get_temperatures(
 
 //==============================================================================
 
+void check_geom_valid_for_delta()
+{
+  // To ensure that no errors are encountered when applying boundary conditions
+  // in delta tracking, we require that boundary surfaces are only used
+  // in cells contained in the root universe. Delta tracking also doesn't
+  // support boundary conditions applied to DAGMC surfaces.
+
+  const auto root_uni_cells = model::universes[model::root_universe]->cells_;
+  for (int32_t surf_idx = 0; surf_idx < model::surfaces.size(); ++surf_idx) {
+    if (model::surfaces[surf_idx]->bc_) {
+      if (model::surfaces[surf_idx]->geom_type() == GeometryType::DAG) {
+        fatal_error(
+          "At present, the application of boundary conditions to "
+          "DAGMC surfaces is not supported when running with delta "
+          "tracking. If you wish to use DAGMC models with delta "
+          "tracking, please remove all boundary conditions from the "
+          "DAGMC universe (including the graveyard) and instead apply "
+          "them with CSG cells filled with the DAGMC universe.");
+      }
+
+      bool in_root_uni = false;
+      for (auto cell_idx : root_uni_cells) {
+        const auto cell_surfaces = model::cells[cell_idx]->surfaces();
+        in_root_uni |= std::find(cell_surfaces.begin(), cell_surfaces.end(),
+                         surf_idx + 1) != cell_surfaces.end();
+        in_root_uni |= std::find(cell_surfaces.begin(), cell_surfaces.end(),
+                         -(surf_idx + 1)) != cell_surfaces.end();
+      }
+
+      if (!in_root_uni) {
+        fatal_error(
+          "Delta tracking requires all boundary surfaces "
+          "(non-transmission boundary conditions) to define cells "
+          "contained in the root universe. Please ensure boundary "
+          "conditions are only applied to cells in the root universe.");
+      }
+    }
+  }
+
+  // For now, DAGMC boundary surfaces are not supported when running delta
+  // tracking.
+}
+
+//==============================================================================
+
 void finalize_geometry()
 {
   // Perform some final operations to set up the geometry
@@ -307,6 +352,12 @@ void finalize_geometry()
 
   // Assign temperatures to cells that don't have temperatures already assigned
   assign_temperatures();
+
+  // Check to make sure the geometry is valid for the application of boundary
+  // conditions in delta tracking.
+  if (settings::delta_tracking) {
+    check_geom_valid_for_delta();
+  }
 
   // Determine number of nested coordinate levels in the geometry
   model::n_coord_levels = maximum_levels(model::root_universe);

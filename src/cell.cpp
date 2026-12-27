@@ -955,19 +955,20 @@ std::string Region::str() const
 //==============================================================================
 
 std::pair<double, int32_t> Region::distance(
-  Position r, Direction u, int32_t on_surface) const
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   if (simple_) {
-    return distance_to_nearest_surface(r, u, on_surface, false);
+    return distance_to_nearest_surface(r, u, on_surface, false, bc_only);
   } else {
-    return distance_complex(r, u, on_surface);
+    return distance_complex(r, u, on_surface, bc_only);
   }
 }
 
 //==============================================================================
 
 std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
-  Direction u, int32_t on_surface, bool ignore_coincident_surfaces) const
+  Direction u, int32_t on_surface, bool ignore_coincident_surfaces,
+  bool bc_only) const
 {
   double min_dist {INFTY};
   int32_t i_surf {std::numeric_limits<int32_t>::max()};
@@ -976,6 +977,11 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
     // Ignore this token if it corresponds to an operator rather than a region.
     if (token >= OP_UNION)
       continue;
+
+    // Skip surfaces without BCs if requested.
+    if (bc_only && model::surfaces[abs(token) - 1]->bc_ == nullptr) {
+      continue;
+    }
 
     // Calculate the distance to this surface.
     // Note the off-by-one indexing
@@ -1004,14 +1010,14 @@ std::pair<double, int32_t> Region::distance_to_nearest_surface(Position r,
 //==============================================================================
 
 std::pair<double, int32_t> Region::distance_complex(
-  Position r, Direction u, int32_t on_surface) const
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
-  const bool in_region = contains_complex(r, u, on_surface);
+  const bool in_region = contains_complex(r, u, on_surface, bc_only);
   double total_distance {0.0};
 
   while (true) {
     auto [distance, i_surf] =
-      distance_to_nearest_surface(r, u, on_surface, on_surface != 0);
+      distance_to_nearest_surface(r, u, on_surface, on_surface != 0, bc_only);
     if (distance == INFTY) {
       return {INFTY, std::numeric_limits<int32_t>::max()};
     }
@@ -1030,7 +1036,7 @@ std::pair<double, int32_t> Region::distance_complex(
 
     // If crossing the candidate changes the region membership, it is a true
     // boundary. Otherwise, continue the search from the virtual crossing.
-    if (contains_complex(r, u, i_surf) != in_region) {
+    if (contains_complex(r, u, i_surf, bc_only) != in_region) {
       return {total_distance, i_surf};
     }
     on_surface = i_surf;
@@ -1039,20 +1045,26 @@ std::pair<double, int32_t> Region::distance_complex(
 
 //==============================================================================
 
-bool Region::contains(Position r, Direction u, int32_t on_surface) const
+bool Region::contains(
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   if (simple_) {
-    return contains_simple(r, u, on_surface);
+    return contains_simple(r, u, on_surface, bc_only);
   } else {
-    return contains_complex(r, u, on_surface);
+    return contains_complex(r, u, on_surface, bc_only);
   }
 }
 
 //==============================================================================
 
-bool Region::contains_simple(Position r, Direction u, int32_t on_surface) const
+bool Region::contains_simple(
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   for (int32_t token : expression_) {
+    // Skip over this surface if we only want to include BC surfaces.
+    if (model::surfaces[abs(token) - 1]->bc_ == nullptr && bc_only) {
+      continue;
+    }
     // Assume that no tokens are operators. Evaluate the sense of particle with
     // respect to the surface and see if the token matches the sense. If the
     // particle's surface attribute is set and matches the token, that
@@ -1073,7 +1085,8 @@ bool Region::contains_simple(Position r, Direction u, int32_t on_surface) const
 
 //==============================================================================
 
-bool Region::contains_complex(Position r, Direction u, int32_t on_surface) const
+bool Region::contains_complex(
+  Position r, Direction u, int32_t on_surface, bool bc_only) const
 {
   bool in_cell = true;
   int total_depth = 0;
@@ -1092,8 +1105,13 @@ bool Region::contains_complex(Position r, Direction u, int32_t on_surface) const
         in_cell = false;
       } else {
         // Note the off-by-one indexing
-        bool sense = model::surfaces[abs(token) - 1]->sense(r, u);
-        in_cell = (sense == (token > 0));
+        if (!bc_only) {
+          bool sense = model::surfaces[abs(token) - 1]->sense(r, u);
+          in_cell = (sense == (token > 0));
+        } else if (bc_only && model::surfaces[abs(token) - 1]->bc_ != nullptr) {
+          bool sense = model::surfaces[abs(token) - 1]->sense(r, u);
+          in_cell = (sense == (token > 0));
+        }
       }
     } else if ((token == OP_UNION && in_cell == true) ||
                (token == OP_INTERSECTION && in_cell == false)) {

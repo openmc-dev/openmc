@@ -177,6 +177,14 @@ Tally::Tally(pugi::xml_node node)
         estimator_ = TallyEstimator::COLLISION;
       }
     }
+
+    // Check to make sure the user isn't adding a filter unsupported by delta
+    // tracking.
+    if (settings::delta_tracking && (filt_type == FilterType::SURFACE ||
+                                      filt_type == FilterType::MUSURFACE ||
+                                      filt_type == FilterType::MESH_SURFACE)) {
+      fatal_error("Surface filters cannot be used with delta tracking.");
+    }
   }
 
   // =======================================================================
@@ -295,6 +303,11 @@ Tally::Tally(pugi::xml_node node)
 
   // Check for a tally derivative.
   if (check_for_node(node, "derivative")) {
+    if (settings::delta_tracking) {
+      fatal_error("At present tally derivatives cannot be computed when "
+                  "using delta tracking!");
+    }
+
     int deriv_id = std::stoi(get_node_value(node, "derivative"));
 
     // Find the derivative with the given id, and store it's index.
@@ -336,6 +349,12 @@ Tally::Tally(pugi::xml_node node)
   // If settings.xml trigger is turned on, create tally triggers
   if (settings::trigger_on) {
     this->init_triggers(node);
+  }
+
+  // If we're running with delta tracking, the default estimator must be set to
+  // collision or analog.
+  if (settings::delta_tracking && estimator_ == TallyEstimator::TRACKLENGTH) {
+    estimator_ = TallyEstimator::COLLISION;
   }
 
   // =======================================================================
@@ -588,6 +607,12 @@ void Tally::set_scores(const vector<std::string>& scores)
         type_ = TallyType::SURFACE;
         estimator_ = TallyEstimator::ANALOG;
       }
+      // TODO: score flux tallies by the majorant cross section instead of the
+      // total cross section.
+      if (settings::delta_tracking) {
+        warning("When using delta tracking, flux tallies in void regions will "
+                "be zero due to the use of collision estimators.");
+      }
       break;
 
     case SCORE_TOTAL:
@@ -619,6 +644,10 @@ void Tally::set_scores(const vector<std::string>& scores)
       break;
 
     case SCORE_CURRENT:
+      if (settings::delta_tracking) {
+        fatal_error(
+          "At present, currents cannot be tallied when using delta tracking!");
+      }
       // Check which type of current is desired: mesh or surface currents.
       if (meshsurface_present) {
         if (non_meshsurface_types_present)
@@ -1310,6 +1339,11 @@ extern "C" int openmc_tally_set_estimator(int32_t index, const char* estimator)
   } else if (est == "collision") {
     t->estimator_ = TallyEstimator::COLLISION;
   } else if (est == "tracklength") {
+    if (settings::delta_tracking) {
+      set_errmsg("At present 'tracklength' estimators cannot be applied when "
+                 "OpenMC is using delta tracking.");
+      return OPENMC_E_INVALID_ARGUMENT;
+    }
     t->estimator_ = TallyEstimator::TRACKLENGTH;
   } else {
     set_errmsg("Unknown tally estimator: " + est);

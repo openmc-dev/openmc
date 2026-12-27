@@ -566,7 +566,9 @@ void write_attr(hid_t obj_id, int ndim, const hsize_t* dims, const char* name,
   // Create attribute and Write data
   hid_t attr =
     H5Acreate(obj_id, name, mem_type_id, dspace, H5P_DEFAULT, H5P_DEFAULT);
-  H5Awrite(attr, mem_type_id, buffer);
+  const auto n = H5Sget_simple_extent_npoints(dspace);
+  if (attr < 0 || n < 0 || (n > 0 && H5Awrite(attr, mem_type_id, buffer) < 0))
+    fatal_error(fmt::format("Failed to write HDF5 attribute \"{}\"", name));
 
   // Free resources
   H5Aclose(attr);
@@ -626,11 +628,14 @@ void write_dataset_lowlevel(hid_t group_id, int ndim, const hsize_t* dims,
     H5Pset_dxpl_mpio(plist, data_xfer_mode);
 
     // Write data
-    H5Dwrite(dset, mem_type_id, mem_space_id, H5S_ALL, plist, buffer);
+    if (H5Dwrite(dset, mem_type_id, mem_space_id, H5S_ALL, plist, buffer) < 0)
+      fatal_error(fmt::format("Failed to write HDF5 dataset \"{}\"", name));
     H5Pclose(plist);
 #endif
   } else {
-    H5Dwrite(dset, mem_type_id, mem_space_id, H5S_ALL, H5P_DEFAULT, buffer);
+    if (H5Dwrite(
+          dset, mem_type_id, mem_space_id, H5S_ALL, H5P_DEFAULT, buffer) < 0)
+      fatal_error(fmt::format("Failed to write HDF5 dataset \"{}\"", name));
   }
 
   // Free resources

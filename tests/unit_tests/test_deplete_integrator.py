@@ -8,7 +8,10 @@ will be left unimplemented and testing will be done via regression.
 
 import copy
 from functools import partial
+import os
 from random import uniform
+import subprocess
+import sys
 from unittest.mock import MagicMock
 
 import h5py
@@ -24,6 +27,7 @@ from openmc.deplete import (
 from openmc.lib import cram_solve
 
 from tests import dummy_operator
+from tests.regression_tests import config
 
 
 INTEGRATORS = [
@@ -38,7 +42,9 @@ INTEGRATORS = [
 ]
 
 
-def test_results_save(run_in_tmpdir):
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("compression", [None, "gzip", "lzf"])
+def test_results_save(run_in_tmpdir, dtype, compression):
     """Test data save module"""
 
     rng = np.random.RandomState(comm.rank)
@@ -104,19 +110,29 @@ def test_results_save(run_in_tmpdir):
     )
     res = Results('out/put/depletion.h5')
 
-    # saves with default filename
-    StepResult.save(op, x1, op_result1, t1, 0, 0, write_rates=True)
+    # saves with default filename. The second step adds to the existing file,
+    # which keeps the data type and compression of the first step.
+    StepResult.save(op, x1, op_result1, t1, 0, 0, write_rates=True,
+                    hdf5_dtype=dtype, hdf5_compression=compression)
     StepResult.save(op, x2, op_result2, t2, 0, 1, write_rates=True)
+
+    with h5py.File("depletion_results.h5", "r") as handle:
+        for name in ("number", "reaction rates"):
+            assert handle[name].dtype == dtype
+            assert handle[name].compression == compression
+        assert handle["time"].dtype == "float64"
 
     # Load the files
     res = Results("depletion_results.h5")
 
     for mat_i, mat in enumerate(burn_list):
         for nuc_i, nuc in enumerate(nuc_list):
-            assert res[0][mat, nuc] == x1[mat_i][nuc_i]
-            assert res[1][mat, nuc] == x2[mat_i][nuc_i]
-    np.testing.assert_array_equal(res[0].rates, rate1)
-    np.testing.assert_array_equal(res[1].rates, rate2)
+            assert res[0][mat, nuc] == x1[mat_i][nuc_i].astype(dtype)
+            assert res[1][mat, nuc] == x2[mat_i][nuc_i].astype(dtype)
+    # The file holds the materials of all MPI processes
+    local = slice(2*comm.rank, 2*comm.rank + 2)
+    np.testing.assert_array_equal(res[0].rates[local], rate1.astype(dtype))
+    np.testing.assert_array_equal(res[1].rates[local], rate2.astype(dtype))
 
     np.testing.assert_array_equal(res[0].k, eigvl1)
     np.testing.assert_array_equal(res[0].time, t1)
@@ -149,6 +165,34 @@ def test_results_save_without_rates(run_in_tmpdir):
 
     res = Results('depletion_results.h5')
     assert res[0].rates.size == 0
+
+
+def test_results_save_bad_options():
+    """Test that invalid HDF5 options are rejected"""
+    args = (MagicMock(), [], None, [0.0, 1.0], 0.0, 0)
+    with pytest.raises(ValueError, match="hdf5_dtype"):
+        StepResult.save(*args, hdf5_dtype="float16")
+    with pytest.raises(ValueError, match="hdf5_compression"):
+        StepResult.save(*args, hdf5_compression="szip")
+
+
+@pytest.mark.skipif(not h5py.get_config().mpi, reason="Requires parallel h5py")
+def test_results_save_mpi(run_in_tmpdir):
+    """Run test_results_save with MPI processes, which share this directory.
+
+    HDF5 does not support independent parallel writes to compressed datasets,
+    so the root process has to write a compressed file.
+    """
+    if not config['mpi']:
+        pytest.skip("Requires the --mpi option")
+
+    # The MPI processes import this module with the import path of pytest
+    mpi_args = [config['mpiexec'], '-n', config['mpi_np']]
+    script = (f"from {__name__} import test_results_save; "
+              "test_results_save(None, 'float64', 'gzip')")
+    subprocess.run(
+        [*mpi_args, sys.executable, '-c', script], check=True, timeout=60,
+        env={**os.environ, 'PYTHONPATH': os.pathsep.join(sys.path)})
 
 
 def test_bad_integrator_inputs():

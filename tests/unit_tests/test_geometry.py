@@ -403,3 +403,58 @@ def test_redundant_surfaces():
     geom = openmc.Geometry([c3])
     redundant_surfs = geom.remove_redundant_surfaces()
     assert len(redundant_surfs) == 0
+
+
+@pytest.mark.parametrize(
+    'universe_id, lattice_ids, error',
+    [
+        pytest.param(
+            10, [10], 'Lattice ID 10 is already used by a universe',
+            id='lattice-reuses-universe-id'),
+        pytest.param(
+            5, [10, 10], 'Two or more lattices use the same unique ID: 10',
+            id='duplicate-lattice-ids'),
+    ],
+)
+def test_lattice_id_conflicts(run_in_tmpdir, universe_id, lattice_ids, error):
+    # The Python API keeps universe and lattice IDs unique, so a conflicting
+    # geometry has to be written by hand, the way an external generator would.
+    # No cell is filled with a lattice: the conflict is between the definitions
+    # and has to be caught whether or not the ID is ever used.
+    lattices = '\n'.join(f'''  <lattice id="{lattice_id}">
+    <pitch>2.0 2.0</pitch>
+    <dimension>2 2</dimension>
+    <lower_left>-1.0 -1.0</lower_left>
+    <universes>
+      1 1
+      1 1
+    </universes>
+  </lattice>''' for lattice_id in lattice_ids)
+    Path('geometry.xml').write_text(f'''<?xml version='1.0' encoding='utf-8'?>
+<geometry>
+  <surface id="1" type="sphere" coeffs="0 0 0 10" boundary="vacuum"/>
+  <cell id="1" universe="1" region="-1" material="1"/>
+  <cell id="2" universe="{universe_id}" region="-1" material="1"/>
+{lattices}
+</geometry>
+''')
+    Path('materials.xml').write_text('''<?xml version='1.0' encoding='utf-8'?>
+<materials>
+  <material id="1">
+    <density value="10.0" units="g/cm3"/>
+    <nuclide name="U235" ao="1.0"/>
+    <nuclide name="O16" ao="2.0"/>
+  </material>
+</materials>
+''')
+    Path('settings.xml').write_text('''<?xml version='1.0' encoding='utf-8'?>
+<settings>
+  <run_mode>eigenvalue</run_mode>
+  <particles>100</particles>
+  <batches>2</batches>
+  <inactive>1</inactive>
+</settings>
+''')
+
+    with pytest.raises(RuntimeError, match=error):
+        openmc.run(output=False)

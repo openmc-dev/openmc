@@ -183,7 +183,7 @@ MeshCrossing XDGMesh::next_mesh_crossing(
   if (current_bin == C_NONE) {
     // If the bin doesn't exist, attempt to find it. If we do find it, we can
     // early out a distance of zero and the mesh element.
-    current_elem = xdg_->find_element(p);
+    current_elem = xdg_->find_element(p + d * TINY_BIT);
     if (current_elem != xdg::ID_NONE) {
       return {0.0, mesh_id_to_bin(current_elem)};
     }
@@ -223,7 +223,7 @@ MeshCrossing XDGMesh::next_mesh_crossing(
   dist *= scale;
   if (next_elem_id == xdg::ID_NONE) {
     // Track is leaving the mesh.
-    return {INFTY, C_NONE};
+    return {dist > 0.0 ? dist : INFTY, C_NONE};
   }
 
   return {dist, mesh_id_to_bin(next_elem_id)};

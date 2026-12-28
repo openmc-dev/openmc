@@ -534,7 +534,7 @@ private:
   int n_delayed_bank_[MAX_DELAYED_GROUPS];
 
   int cell_born_ {-1};
-  double E_born_;
+  double E_born_ {0.0};
 
   // Iterated Fission Probability
   double lifetime_ {0.0}; //!< neutron lifetime [s]
@@ -693,7 +693,10 @@ public:
   int& cell_born() { return cell_born_; }
   const int& cell_born() const { return cell_born_; }
 
-  // Energy particle is born with
+  // Energy associated with the start of the current particle history.
+  // Secondary particles inherit this value from their parent.
+  // For new source and fission-bank particles, it is initialized
+  // from the site's energy when no positive E_born value is already stored.
   double& E_born() { return E_born_; } // for EnergyBorn filter
   const double& E_born() const { return E_born_; }
 

@@ -7,7 +7,11 @@
 namespace openmc {
 
 //==============================================================================
-//! Bins tally events based on the birth energy of the particle.
+// Filter tally events according to the energy at the start of the particle
+// history. Secondary particles inherit their parent's E_born, so their
+// individual emission energies do not determine the filter bin. New histories
+// started from source or fission-bank sites use the site's energy when no
+// positive E_born value is already stored.
 //==============================================================================
 
 class EnergyBornFilter : public EnergyFilter {

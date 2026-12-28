@@ -40,3 +40,14 @@ def test_energy_born_filter():
 
     with raises(ValueError):
         openmc.EnergyBornFilter([0.0, 2.0e6, 1.0e6])
+
+def test_energyborn_filter_ordering():
+    energy_filter = openmc.EnergyFilter([1.0, 2.0])
+    energy_born_filter = openmc.EnergyBornFilter([1.0, 2.0])
+
+    assert energy_filter < energy_born_filter
+    assert energy_born_filter > energy_filter
+
+    assert sorted([energy_born_filter, energy_filter]) == [
+        energy_filter, energy_born_filter
+    ]

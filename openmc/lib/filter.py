@@ -222,8 +222,8 @@ class EnergyFilter(Filter):
 
     @bins.setter
     def bins(self, bins):
-        # Get numpy array as a double*
-        energies = np.asarray(bins)
+        # Get a contiguous numpy array of double values
+        energies = np.ascontiguousarray(bins, dtype=np.float64)
         energies_p = energies.ctypes.data_as(POINTER(c_double))
 
         _dll.openmc_energy_filter_set_bins(
@@ -239,6 +239,12 @@ class EnergyoutFilter(EnergyFilter):
 
 
 class EnergyBornFilter(EnergyFilter):
+    """Filter tally events based on the particle's recorded birth energy.
+
+    This filter uses the same interface as EnergyFilter but assigns tally
+    events to bins according to the birth/source energy recorded for the
+    particle history.
+    """
     filter_type = 'energyborn'
 
 

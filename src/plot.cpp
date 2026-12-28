@@ -151,14 +151,19 @@ void RasterData::set_value(size_t y, size_t x, const Particle& p, int level,
 
   // set filter index (only if filter is being used)
   if (include_filter_ && filter) {
-    filter->get_all_bins(p, TallyEstimator::COLLISION, *match);
-    if (match->bins_.empty()) {
+    if (filter->type() == FilterType::ENERGYBORN) {
+      // Raster particles do not have a physical birth energy.
       id_data_(y, x, 3) = -1;
     } else {
-      id_data_(y, x, 3) = match->bins_[0];
+      filter->get_all_bins(p, TallyEstimator::COLLISION, *match);
+      if (match->bins_.empty()) {
+        id_data_(y, x, 3) = -1;
+      } else {
+        id_data_(y, x, 3) = match->bins_[0];
+      }
+      match->bins_.clear();
+      match->weights_.clear();
     }
-    match->bins_.clear();
-    match->weights_.clear();
   }
 
   // set temperature (in K)

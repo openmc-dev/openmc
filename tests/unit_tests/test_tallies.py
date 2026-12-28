@@ -508,3 +508,12 @@ def test_vov_stochastic(sphere_model, run_in_tmpdir):
     expected_vov[nonzero] = num[nonzero]/den[nonzero] - 1.0/n
 
     assert np.allclose(expected_vov, sp_tally.vov, rtol=1e-7, atol=0.0)
+
+def test_can_merge_tallies_with_differently_ordered_filters():
+    energy = openmc.EnergyFilter([1.0, 2.0])
+    energy_born = openmc.EnergyBornFilter([1.0, 2.0])
+
+    tally1 = openmc.Tally(filters=[energy, energy_born])
+    tally2 = openmc.Tally(filters=[energy_born, energy])
+
+    assert tally1.can_merge(tally2)

@@ -71,6 +71,9 @@ public:
   void bins_crossed(Position r0, Position r1, const Direction& u,
     vector<int>& bins, vector<double>& lengths) const override;
 
+  MeshCrossing next_mesh_crossing(
+    int current_bin, Position r, Direction u) const override;
+
   int get_bin(Position r) const override;
 
   int n_bins() const override;

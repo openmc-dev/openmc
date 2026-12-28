@@ -22,17 +22,25 @@ class ScalarField:
         cv.check_type('values', values, Iterable, Real)
 
         # Check mesh compatibility
-        if not isinstance(mesh, (openmc.RegularMesh, openmc.RectilinearMesh)):
+        if not isinstance(mesh, (openmc.RegularMesh, openmc.RectilinearMesh, openmc.UnstructuredMesh)):
             raise TypeError(
-                f"{type(self)} only implemented for regular and "
-                "rectilinear meshes.")
+                f"{type(self)} only implemented for regular, "
+                "rectilinear, and xdg unstructured meshes.")
 
-        # Check values/mesh size consistency
-        if mesh.n_elements != len(values):
-            raise ValueError(
-                f"Inconsistent number of values '{len(values)}' compared to "
-                f"the number of mesh cells '{mesh.n_elements}' declared in "
-                f"an instance of {type(self)}.")
+        if isinstance(mesh, openmc.UnstructuredMesh):
+            if mesh.interface != 'xdg':
+                raise ValueError(
+                    "When using a field with an unstructured mesh, "
+                    "only the xdg backend is supported.")
+
+        # Check values/mesh size consistency. Can only perform this check
+        # on analytic meshes.
+        if not isinstance(mesh, openmc.UnstructuredMesh):
+            if mesh.n_elements != len(values):
+                raise ValueError(
+                    f"Inconsistent number of values '{len(values)}' compared to "
+                    f"the number of mesh cells '{mesh.n_elements}' declared in "
+                    f"an instance of {type(self)}.")
 
         # Assign
         self.mesh = mesh

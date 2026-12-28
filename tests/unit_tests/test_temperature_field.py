@@ -48,6 +48,16 @@ def test_invalid_mesh_type():
         openmc.TemperatureField(mesh, values)
 
 
+def test_invalid_umesh_interface():
+    """Check to make sure an error is raised on the native backend."""
+    mesh = openmc.UnstructuredMesh(filename="blah.exo", library='libmesh')
+    mesh.interface = 'native'
+    values = []
+
+    with pytest.raises(ValueError):
+        openmc.TemperatureField(mesh, values)
+
+
 def test_inconsistent_values_and_cells_sizes(mesh):
     """Check inconsistency in number of values / mesh cells."""
     values = [0.0] * 7

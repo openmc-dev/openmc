@@ -1500,20 +1500,23 @@ class RegularMesh(StructuredMesh):
         openmc.RegularMesh
             RegularMesh instance.
         """
-        mesh = cls(mesh_id=mesh_id, name=name)
-        mesh.lower_left = bbox[0]
-        mesh.upper_right = bbox[1]
+        # Compute the dimensions before constructing the mesh so that a
+        # sizing failure does not reserve a mesh ID.
+        auto_dimension = None
         if isinstance(dimension, int):
             cv.check_greater_than("dimension", dimension, 1, equality=True)
             # If a single integer is provided, divide the domain into that many
             # mesh cells with roughly equal lengths in each direction
             ideal_cube_volume = bbox.volume / dimension
             ideal_cube_size = ideal_cube_volume ** (1 / 3)
-            dimension = [
+            auto_dimension = [
                 max(1, int(round(side / ideal_cube_size)))
                 for side in bbox.width
             ]
-        mesh.dimension = dimension
+        mesh = cls(mesh_id=mesh_id, name=name)
+        mesh.lower_left = bbox[0]
+        mesh.upper_right = bbox[1]
+        mesh.dimension = auto_dimension if auto_dimension is not None else dimension
         return mesh
 
     def to_xml_element(self):

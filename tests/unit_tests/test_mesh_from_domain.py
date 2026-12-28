@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 import openmc
 import pytest
@@ -196,3 +197,25 @@ def test_dimensions_from_domain_dimensions_from_int():
     cell = openmc.Cell(region=-region)
     mesh = openmc.RegularMesh.from_domain(domain=cell, dimension=1000)
     assert mesh.dimension == (14, 14, 5)
+
+
+def test_reg_mesh_from_disjoint_bounding_box_does_not_reserve_id():
+    from openmc.mixin import IDWarning
+
+    bb_a = openmc.BoundingBox((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+    bb_b = openmc.BoundingBox((2.0, 0.0, 0.0), (3.0, 1.0, 1.0))
+    mesh_id = max(openmc.MeshBase.used_ids, default=0) + 100
+    before = set(openmc.MeshBase.used_ids)
+
+    with pytest.raises(OverflowError):
+        openmc.RegularMesh.from_bounding_box(bb_a & bb_b, mesh_id=mesh_id)
+    assert openmc.MeshBase.used_ids == before
+
+    with pytest.raises(OverflowError):
+        openmc.RegularMesh.from_bounding_box(bb_a & bb_b)
+    assert openmc.MeshBase.used_ids == before
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", IDWarning)
+        mesh = openmc.RegularMesh.from_bounding_box(bb_a, mesh_id=mesh_id)
+    assert mesh.id == mesh_id

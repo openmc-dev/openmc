@@ -2665,27 +2665,13 @@ class EnergyFunctionFilter(Filter):
 
     def __gt__(self, other):
         if type(self) is not type(other):
-            if self.short_name in _FILTER_TYPES and \
-                    other.short_name in _FILTER_TYPES:
-                delta = _FILTER_TYPES.index(self.short_name) - \
-                    _FILTER_TYPES.index(other.short_name)
-                return delta > 0
-            else:
-                return False
-        else:
-            return False
+            return super().__gt__(other)
+        return False
 
     def __lt__(self, other):
         if type(self) is not type(other):
-            if self.short_name in _FILTER_TYPES and \
-                    other.short_name in _FILTER_TYPES:
-                delta = _FILTER_TYPES.index(self.short_name) - \
-                    _FILTER_TYPES.index(other.short_name)
-                return delta < 0
-            else:
-                return False
-        else:
-            return False
+            return super().__lt__(other)
+        return False
 
     def __hash__(self):
         string = type(self).__name__ + '\n'

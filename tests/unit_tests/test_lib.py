@@ -1376,7 +1376,7 @@ def test_restart_internal_tally(run_in_tmpdir, mpi_intracomm):
     assert os.path.exists('statepoint.6.h5')
 
 
-def test_energyborn_filter_bins_input():
+def test_energyborn_filter_bins_input(lib_init, run_in_tmpdir):
     # Test integer input
     int_bins = [0, 1_000_000, 2_000_000]
     filt = openmc.lib.EnergyBornFilter(int_bins)

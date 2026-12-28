@@ -259,6 +259,7 @@ void create_fission_sites(Particle& p, int i_nuclide, const Reaction& rx)
       site.wgt_born = p.wgt_born();
       site.wgt_ww_born = p.wgt_ww_born();
       site.n_split = p.n_split();
+      site.E_born = p.E_born();
       p.local_secondary_bank().push_back(site);
       p.n_secondaries()++;
     }

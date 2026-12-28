@@ -1553,6 +1553,7 @@ struct ParentCellStack {
       if (cell->type_ == Fill::UNIVERSE) {
         instance += cell->offset_[distribcell_index];
       } else if (cell->type_ == Fill::LATTICE) {
+        instance += cell->offset_[distribcell_index];
         auto& lattice = model::lattices[cell->fill_];
         instance +=
           lattice->offset(distribcell_index, parent_cell.lattice_index);
@@ -1753,6 +1754,7 @@ void Cell::get_contained_cells_inner(
         if (cell->type_ == Fill::UNIVERSE) {
           instance += cell->offset_[distribcell_index_];
         } else if (cell->type_ == Fill::LATTICE) {
+          instance += cell->offset_[distribcell_index_];
           auto& lattice = model::lattices[cell->fill_];
           instance += lattice->offset(
             this->distribcell_index_, parent_cell.lattice_index);

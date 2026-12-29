@@ -1301,6 +1301,35 @@ class Tally(IDManagerMixin):
         equal_nuclides = sorted(self.nuclides) == sorted(other.nuclides)
         equal_scores = sorted(self.scores) == sorted(other.scores)
 
+        # Align filter order if the tallies have the same filters
+        if equal_filters:
+            filter_order = [
+                other_copy.filters.index(filt) for filt in self.filters
+            ]
+
+            if filter_order != list(range(self.num_filters)):
+                axes = filter_order + [
+                    self.num_filters, self.num_filters + 1
+                ]
+
+                # Reorder all result arrays to match self.filters
+                for value in (
+                    'sum', 'sum_sq', 'sum_third', 'sum_fourth',
+                    'mean', 'std_dev'
+                ):
+                    if getattr(other_copy, f'_{value}') is not None:
+                        data = other_copy.get_reshaped_data(value=value)
+                        data = np.transpose(data, axes=axes)
+                        setattr(
+                            other_copy,
+                            f'_{value}',
+                            np.reshape(data, other_copy.shape)
+                        )
+
+                other_copy.filters = [
+                    other_copy.filters[i] for i in filter_order
+                ]
+
         # If two tallies can be merged along a filter's bins
         if merge_filters and not equal_filters:
 
@@ -1341,9 +1370,6 @@ class Tally(IDManagerMixin):
         # If results have not been read, then return tally for input generation
         if self._results_read is None:
             return merged_tally
-        # Otherwise, this is a derived tally which needs merged results arrays
-        else:
-            self._derived = True
 
         # Concatenate sum arrays if present in both tallies
         if self.sum is not None and other_copy.sum is not None:
@@ -1431,6 +1457,9 @@ class Tally(IDManagerMixin):
 
         # Sparsify merged tally if both tallies are sparse
         merged_tally.sparse = self.sparse and other.sparse
+
+        # Mark the original tally as derived after merging its results.
+        self._derived = True
 
         return merged_tally
 

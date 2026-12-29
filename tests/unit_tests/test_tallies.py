@@ -517,3 +517,103 @@ def test_can_merge_tallies_with_differently_ordered_filters():
     tally2 = openmc.Tally(filters=[energy_born, energy])
 
     assert tally1.can_merge(tally2)
+
+def test_merge_tallies_with_differently_ordered_filters():
+    energy = openmc.EnergyFilter([1.0, 2.0, 3.0])
+    energy_born = openmc.EnergyBornFilter([1.0, 2.0, 3.0])
+
+    tally1 = openmc.Tally(
+        filters=[energy, energy_born],
+        nuclides=['total'],
+        scores=['flux']
+    )
+    tally2 = openmc.Tally(
+        filters=[energy_born, energy],
+        nuclides=['total'],
+        scores=['absorption']
+    )
+
+    # Populate results in each tally's native filter order.
+    tally1._sum = np.array(
+        [11., 12., 21., 22.]
+    ).reshape(4, 1, 1)
+
+    tally2._sum = np.array(
+        [101., 201., 102., 202.]
+    ).reshape(4, 1, 1)
+
+    tally1._sum_sq = np.array(
+        [1., 4., 9., 16.]
+    ).reshape(4, 1, 1)
+
+    tally2._sum_sq = np.array(
+        [100., 400., 900., 1600.]
+    ).reshape(4, 1, 1)
+
+    # Populate derived statistics explicitly.
+    tally1._mean = np.array(
+        [11., 12., 21., 22.]
+    ).reshape(4, 1, 1)
+
+    tally2._mean = np.array(
+        [101., 201., 102., 202.]
+    ).reshape(4, 1, 1)
+
+    tally1._std_dev = np.array(
+        [1., 2., 3., 4.]
+    ).reshape(4, 1, 1)
+
+    tally2._std_dev = np.array(
+        [10., 20., 30., 40.]
+    ).reshape(4, 1, 1)
+
+    # Mimic tallies whose results have been loaded from a statepoint.
+    tally1._sp_filename = 'synthetic-statepoint.h5'
+    tally2._sp_filename = 'synthetic-statepoint.h5'
+
+    tally1._results_read = True
+    tally2._results_read = True
+
+    assert tally1.can_merge(tally2)
+
+    merged = tally1.merge(tally2)
+
+    expected_sum = np.array([
+        [[11., 101.], [12., 102.]],
+        [[21., 201.], [22., 202.]]
+    ])
+
+    expected_sum_sq = np.array([
+        [[1., 100.], [4., 900.]],
+        [[9., 400.], [16., 1600.]]
+    ])
+
+    np.testing.assert_array_equal(
+        merged.get_reshaped_data('sum')[:, :, 0, :],
+        expected_sum
+    )
+
+    np.testing.assert_array_equal(
+        merged.get_reshaped_data('sum_sq')[:, :, 0, :],
+        expected_sum_sq
+    )
+
+    expected_mean = np.array([
+        [[11., 101.], [12., 102.]],
+        [[21., 201.], [22., 202.]]
+    ])
+
+    expected_std_dev = np.array([
+        [[1., 10.], [2., 30.]],
+        [[3., 20.], [4., 40.]]
+    ])
+
+    np.testing.assert_array_equal(
+        merged.get_reshaped_data('mean')[:, :, 0, :],
+        expected_mean
+    )
+
+    np.testing.assert_array_equal(
+        merged.get_reshaped_data('std_dev')[:, :, 0, :],
+        expected_std_dev
+    )

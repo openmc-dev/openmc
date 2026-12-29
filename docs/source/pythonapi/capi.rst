@@ -72,6 +72,7 @@ Classes
    DelayedGroupFilter
    DistribcellFilter
    EnergyFilter
+   EnergyBornFilter
    EnergyFunctionFilter
    EnergyoutFilter
    Filter

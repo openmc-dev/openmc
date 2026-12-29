@@ -19,7 +19,7 @@ from .mesh import _get_mesh
 __all__ = [
     'Filter', 'AzimuthalFilter', 'CellFilter', 'CellbornFilter', 'CellfromFilter',
     'CellInstanceFilter', 'CollisionFilter', 'DistribcellFilter', 'DelayedGroupFilter',
-    'EnergyFilter', 'EnergyoutFilter', 'EnergyFunctionFilter', 'LegendreFilter',
+    'EnergyFilter', 'EnergyBornFilter', 'EnergyoutFilter', 'EnergyFunctionFilter', 'LegendreFilter',
     'MaterialFilter', 'MaterialFromFilter', 'MeshFilter', 'MeshBornFilter',
     'MeshMaterialFilter', 'MeshSurfaceFilter', 'MuFilter', 'MuSurfaceFilter',
     'ParentNuclideFilter', 'ParticleFilter', 'ParticleProductionFilter', 'PolarFilter',
@@ -222,8 +222,8 @@ class EnergyFilter(Filter):
 
     @bins.setter
     def bins(self, bins):
-        # Get numpy array as a double*
-        energies = np.asarray(bins)
+        # Get a contiguous numpy array of double values
+        energies = np.ascontiguousarray(bins, dtype=np.float64)
         energies_p = energies.ctypes.data_as(POINTER(c_double))
 
         _dll.openmc_energy_filter_set_bins(
@@ -236,6 +236,16 @@ class CollisionFilter(Filter):
 
 class EnergyoutFilter(EnergyFilter):
     filter_type = 'energyout'
+
+
+class EnergyBornFilter(EnergyFilter):
+    """Filter tally events based on the particle's recorded birth energy.
+
+    This filter uses the same interface as EnergyFilter but assigns tally
+    events to bins according to the birth/source energy recorded for the
+    particle history.
+    """
+    filter_type = 'energyborn'
 
 
 class AzimuthalFilter(Filter):
@@ -717,6 +727,7 @@ _FILTER_TYPE_MAP = {
     'delayedgroup': DelayedGroupFilter,
     'distribcell': DistribcellFilter,
     'energy': EnergyFilter,
+    'energyborn': EnergyBornFilter,
     'energyout': EnergyoutFilter,
     'energyfunction': EnergyFunctionFilter,
     'legendre': LegendreFilter,

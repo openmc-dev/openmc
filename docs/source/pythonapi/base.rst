@@ -134,6 +134,7 @@ Constructing Tallies
    openmc.MeshMaterialFilter
    openmc.MeshSurfaceFilter
    openmc.EnergyFilter
+   openmc.EnergyBornFilter
    openmc.EnergyoutFilter
    openmc.ParticleProductionFilter
    openmc.MuFilter

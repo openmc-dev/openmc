@@ -115,6 +115,7 @@ bool Particle::create_secondary(
   bank.wgt_ww_born = wgt_ww_born();
   bank.n_split = n_split();
   bank.parent_nuclide = parent_nuclide();
+  bank.E_born = this->E_born();
 
   local_secondary_bank().emplace_back(bank);
   return true;
@@ -128,6 +129,7 @@ void Particle::split(double wgt)
   bank.r = r();
   bank.u = u();
   bank.E = settings::run_CE ? E() : g();
+  bank.E_born = this->E_born();
   bank.time = time();
 
   // Convert signed index to a signed surface ID
@@ -189,6 +191,7 @@ void Particle::from_source(const SourceSite* src)
   time_last() = src->time;
   parent_nuclide() = src->parent_nuclide;
   delayed_group() = src->delayed_group;
+  E_born() = (src->E_born > 0.0) ? src->E_born : E();
 
   // Convert signed surface ID to signed index
   if (src->surf_id != SURFACE_NONE) {

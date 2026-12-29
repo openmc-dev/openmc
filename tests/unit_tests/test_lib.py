@@ -22,7 +22,7 @@ def pincell_model():
 
     # Add a tally
     filter1 = openmc.MaterialFilter(pincell.materials)
-    filter2 = openmc.EnergyFilter([0.0, 1.0, 1.0e3, 20.0e6])
+    filter2 = openmc.EnergyBornFilter([0.0, 1.0, 1.0e3, 20.0e6])
     mat_tally = openmc.Tally()
     mat_tally.filters = [filter1, filter2]
     mat_tally.nuclides = ['U235', 'U238']
@@ -421,7 +421,7 @@ def test_tally(lib_init):
     assert t.type == 'volume'
     assert len(t.filters) == 2
     assert isinstance(t.filters[0], openmc.lib.MaterialFilter)
-    assert isinstance(t.filters[1], openmc.lib.EnergyFilter)
+    assert isinstance(t.filters[1], openmc.lib.EnergyBornFilter)
 
     # Create new filter and replace existing
     with pytest.raises(exc.AllocationError):
@@ -1374,3 +1374,22 @@ def test_restart_internal_tally(run_in_tmpdir, mpi_intracomm):
         kwargs['mpi_args'] = [config['mpiexec'], '-n', config['mpi_np']]
     openmc.run(**kwargs)
     assert os.path.exists('statepoint.6.h5')
+
+
+def test_energyborn_filter_bins_input(lib_init, run_in_tmpdir):
+    # Test integer input
+    int_bins = [0, 1_000_000, 2_000_000]
+    filt = openmc.lib.EnergyBornFilter(int_bins)
+
+    np.testing.assert_array_equal(
+        filt.bins, np.array(int_bins, dtype=np.float64))
+
+    # Test non-contiguous float64 input
+    base = np.array([0., 99., 1e6, 99., 2e6])
+    strided_bins = base[::2]
+
+    assert not strided_bins.flags.c_contiguous
+
+    filt.bins = strided_bins
+
+    np.testing.assert_array_equal(filt.bins, strided_bins)

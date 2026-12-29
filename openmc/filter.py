@@ -23,7 +23,7 @@ from ._xml import get_elem_list, get_text
 
 _FILTER_TYPES = (
     'universe', 'material', 'cell', 'cellborn', 'surface', 'mesh', 'energy',
-    'energyout', 'mu', 'musurface', 'polar', 'azimuthal', 'distribcell',
+    'energyborn', 'energyout', 'mu', 'musurface', 'polar', 'azimuthal', 'distribcell',
     'delayedgroup', 'energyfunction', 'cellfrom', 'materialfrom', 'legendre',
     'spatiallegendre', 'sphericalharmonics', 'zernike', 'zernikeradial', 'particle',
     'particleproduction', 'cellinstance', 'collision', 'time', 'parentnuclide',
@@ -129,15 +129,22 @@ class Filter(IDManagerMixin, metaclass=FilterMeta):
 
     def __gt__(self, other):
         if type(self) is not type(other):
-            if self.short_name in _FILTER_TYPES and \
-                    other.short_name in _FILTER_TYPES:
-                delta = _FILTER_TYPES.index(self.short_name) - \
-                    _FILTER_TYPES.index(other.short_name)
-                return delta > 0
-            else:
-                return False
-        else:
-            return max(self.bins) > max(other.bins)
+            self_type = getattr(self, 'short_name', None)
+            other_type = getattr(other, 'short_name', None)
+
+            if self_type is not None and other_type is not None:
+                self_type = self_type.lower()
+                other_type = other_type.lower()
+
+                if self_type in _FILTER_TYPES and \
+                        other_type in _FILTER_TYPES:
+                    delta = _FILTER_TYPES.index(self_type) - \
+                        _FILTER_TYPES.index(other_type)
+                    return delta > 0
+
+            return False
+
+        return max(self.bins) > max(other.bins)
 
     def __lt__(self, other):
         return not self > other
@@ -357,7 +364,7 @@ class Filter(IDManagerMixin, metaclass=FilterMeta):
             The bin is the integer ID for 'material', 'surface', 'cell',
             'cellborn', and 'universe' Filters. The bin is an integer for the
             cell instance ID for 'distribcell' Filters. The bin is a 2-tuple of
-            floats for 'energy' and 'energyout' filters corresponding to the
+            floats for 'energy', 'energyout', and 'energyborn' filters corresponding to the
             energy boundaries of the bin of interest. The bin is an (x,y,z)
             3-tuple for 'mesh' filters corresponding to the mesh cell of
             interest.
@@ -1781,6 +1788,44 @@ class EnergyFilter(RealFilter):
         return cls(openmc.mgxs.GROUP_STRUCTURES[group_structure.upper()])
 
 
+class EnergyBornFilter(EnergyFilter):
+    """Bins tally events according to the energy at the start of a particle
+    history.
+
+    Secondary particles inherit the E_born value of their parent particle.
+    Consequently, tally events from secondary particles are binned according
+    to the energy that initiated the particle history, not the individual
+    secondary particle's emission energy. For example, a 1 MeV secondary
+    produced during a history initiated by a 14 MeV source particle is
+    assigned to the 14 MeV birth-energy bin.
+
+    For a new history, E_born is initialized from the energy of the source
+    or fission-bank site when the site does not already carry a positive
+    E_born value.
+
+    Parameters
+    ----------
+    values : Iterable of Real
+        A list of energy boundaries in [eV] for which each successive pair
+        constitutes a range of birth energies for a single bin. Entries must
+        be nonnegative and ascending.
+    filter_id : int, optional
+        Unique identifier for the filter.
+
+    Attributes
+    ----------
+    values : numpy.ndarray
+        An array of energy boundaries in [eV].
+    id : int
+        Unique identifier for the filter.
+    bins : numpy.ndarray
+        An array of shape (N, 2) where each row is a pair of birth energies
+        in [eV] for a single filter bin.
+    num_bins : int
+        The number of filter bins.
+    """
+
+
 class EnergyoutFilter(EnergyFilter):
     """Bins tally events based on outgoing particle energy.
 
@@ -2620,27 +2665,13 @@ class EnergyFunctionFilter(Filter):
 
     def __gt__(self, other):
         if type(self) is not type(other):
-            if self.short_name in _FILTER_TYPES and \
-                    other.short_name in _FILTER_TYPES:
-                delta = _FILTER_TYPES.index(self.short_name) - \
-                    _FILTER_TYPES.index(other.short_name)
-                return delta > 0
-            else:
-                return False
-        else:
-            return False
+            return super().__gt__(other)
+        return False
 
     def __lt__(self, other):
         if type(self) is not type(other):
-            if self.short_name in _FILTER_TYPES and \
-                    other.short_name in _FILTER_TYPES:
-                delta = _FILTER_TYPES.index(self.short_name) - \
-                    _FILTER_TYPES.index(other.short_name)
-                return delta < 0
-            else:
-                return False
-        else:
-            return False
+            return super().__lt__(other)
+        return False
 
     def __hash__(self):
         string = type(self).__name__ + '\n'

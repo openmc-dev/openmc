@@ -307,7 +307,7 @@ double score_neutron_heating(const Particle& p, const Tally& tally, double flux,
       const Material& material {*model::materials[p.material()]};
       for (auto i = 0; i < material.nuclide_.size(); ++i) {
         int j_nuclide = material.nuclide_[i];
-        double atom_density {material.atom_density_(i)};
+        double atom_density {material.atom_density(i, p.density_mult())};
         const Nuclide& nuc {*data::nuclides[j_nuclide]};
         heating_xs += atom_density *
                       get_nuclide_neutron_heating(p, nuc, rxn_bin, j_nuclide);

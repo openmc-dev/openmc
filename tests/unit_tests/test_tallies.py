@@ -369,6 +369,31 @@ def test_b1_b2_scipy_and_theory(draw, skew_true, kurt_true):
     assert abs(b2_t - kurt_true) < tol_kurt
 
 
+def test_merge_without_nuclides():
+    # A tally without nuclides scores the total for the whole material
+    total = openmc.Tally()
+    total.scores = ['fission']
+    u235 = openmc.Tally()
+    u235.scores = ['fission']
+    u235.nuclides = ['U235']
+
+    # Merging these would leave only U235, so the total would be lost
+    assert not total.can_merge(u235)
+    assert not u235.can_merge(total)
+
+    # An explicit 'total' is kept next to the nuclide
+    total.nuclides = ['total']
+    assert set(total.merge(u235).nuclides) == {'total', 'U235'}
+
+    # Two tallies without nuclides can still be merged
+    absorption = openmc.Tally()
+    absorption.scores = ['absorption']
+    total.nuclides = []
+    merged = total.merge(absorption)
+    assert merged.nuclides == []
+    assert set(merged.scores) == {'fission', 'absorption'}
+
+
 def test_kurtosis_bias_fisher_combinations():
     """Test that all combinations of bias and fisher match scipy.stats.kurtosis"""
     rng = np.random.default_rng(42)

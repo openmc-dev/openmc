@@ -508,3 +508,25 @@ def test_vov_stochastic(sphere_model, run_in_tmpdir):
     expected_vov[nonzero] = num[nonzero]/den[nonzero] - 1.0/n
 
     assert np.allclose(expected_vov, sp_tally.vov, rtol=1e-7, atol=0.0)
+
+
+def test_merge_tallies():
+    # All tallies that only differ in their scores end up in one tally
+    cell_filter = openmc.CellFilter([1])
+    tallies = openmc.Tallies()
+    for score in ['flux', 'fission', 'absorption', 'total']:
+        tally = openmc.Tally()
+        tally.filters = [cell_filter]
+        tally.scores = [score]
+        tallies.append(tally)
+
+    # This tally can't be merged with the others
+    other = openmc.Tally()
+    other.filters = [openmc.EnergyFilter([0., 1.])]
+    other.scores = ['flux']
+    tallies.insert(1, other)
+
+    tallies.merge_tallies()
+    assert len(tallies) == 2
+    assert set(tallies[0].scores) == {'flux', 'fission', 'absorption', 'total'}
+    assert tallies[1] is other

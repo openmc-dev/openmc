@@ -1149,8 +1149,9 @@ class Tally(IDManagerMixin):
         """Determine if another tally's nuclides can be merged with this one's
 
         The nuclides between the two tallies must be mutually exclusive or
-        identically matching. This is a helper method for the can_merge(...)
-        and merge(...) methods.
+        identically matching. A tally without nuclides can only be merged with
+        another tally without nuclides. This is a helper method for the
+        can_merge(...) and merge(...) methods.
 
         Parameters
         ----------
@@ -1158,6 +1159,11 @@ class Tally(IDManagerMixin):
             Tally to check for mergeable nuclides
 
         """
+
+        # A tally without nuclides scores the total for the whole material, which
+        # would be lost by adding the nuclides of the other tally to it
+        if not self.nuclides or not other.nuclides:
+            return not self.nuclides and not other.nuclides
 
         no_nuclides_match = True
         all_nuclides_match = True

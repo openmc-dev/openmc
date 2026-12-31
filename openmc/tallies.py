@@ -3847,23 +3847,29 @@ class Tallies(cv.CheckedList):
 
         """
 
-        for i, tally1 in enumerate(self):
-            for j, tally2 in enumerate(self):
-                # Do not merge the same tally with itself
-                if i == j:
+        i = 0
+        while i < len(self):
+            for j in range(i + 1, len(self)):
+                # Merging isn't symmetric (e.g., a tally with more scores can
+                # absorb one with fewer), so check both orders
+                if self[i].can_merge(self[j]):
+                    merged_tally = self[i].merge(self[j])
+                elif self[j].can_merge(self[i]):
+                    merged_tally = self[j].merge(self[i])
+                else:
                     continue
 
-                # If the two tallies are mergeable
-                if tally1.can_merge(tally2):
-                    # Replace tally 1 with the merged tally
-                    merged_tally = tally1.merge(tally2)
-                    self[i] = merged_tally
+                # Replace the first tally with the merged tally and remove the
+                # second one since it is no longer needed
+                self[i] = merged_tally
+                self.pop(j)
 
-                    # Remove tally 2 since it is no longer needed
-                    self.pop(j)
-
-                    # Continue iterating from the first loop
-                    break
+                # The merged tally may now be mergeable with an earlier one, so
+                # start again from the first tally
+                i = 0
+                break
+            else:
+                i += 1
 
     def add_results(self, statepoint: cv.PathLike | openmc.StatePoint):
         """Add results from the provided statepoint file

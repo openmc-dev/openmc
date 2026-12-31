@@ -508,3 +508,53 @@ def test_vov_stochastic(sphere_model, run_in_tmpdir):
     expected_vov[nonzero] = num[nonzero]/den[nonzero] - 1.0/n
 
     assert np.allclose(expected_vov, sp_tally.vov, rtol=1e-7, atol=0.0)
+
+
+def test_merge_tallies():
+    # All tallies that only differ in their scores end up in one tally
+    cell_filter = openmc.CellFilter([1])
+    tallies = openmc.Tallies()
+    for score in ['flux', 'fission', 'absorption', 'total']:
+        tally = openmc.Tally()
+        tally.filters = [cell_filter]
+        tally.scores = [score]
+        tallies.append(tally)
+
+    # This tally can't be merged with the others
+    other = openmc.Tally()
+    other.filters = [openmc.EnergyFilter([0., 1.])]
+    other.scores = ['flux']
+    tallies.insert(1, other)
+
+    tallies.merge_tallies()
+    assert len(tallies) == 2
+    assert set(tallies[0].scores) == {'flux', 'fission', 'absorption', 'total'}
+    assert tallies[1] is other
+
+
+@pytest.mark.parametrize('order', [(0, 1), (1, 0)])
+def test_merge_tallies_subset(order):
+    # The tally with more scores can absorb the other one in either order
+    tallies = openmc.Tallies()
+    for i in order:
+        tally = openmc.Tally()
+        tally.scores = [['flux', 'fission'], ['flux']][i]
+        tallies.append(tally)
+
+    tallies.merge_tallies()
+    assert len(tallies) == 1
+    assert set(tallies[0].scores) == {'flux', 'fission'}
+
+
+def test_merge_tallies_earlier():
+    # Merging the last two tallies gives one that matches the first tally
+    tallies = openmc.Tallies()
+    for nuclides in [['U235', 'U238'], ['U235'], ['U238']]:
+        tally = openmc.Tally()
+        tally.nuclides = nuclides
+        tally.scores = ['fission']
+        tallies.append(tally)
+
+    tallies.merge_tallies()
+    assert len(tallies) == 1
+    assert set(tallies[0].nuclides) == {'U235', 'U238'}

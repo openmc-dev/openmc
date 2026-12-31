@@ -127,6 +127,32 @@ def test_powerlaw(run_in_tmpdir, model):
 
 
 @pytest.mark.flaky(reruns=1)
+@pytest.mark.parametrize("n", [-1.0, -0.5])
+def test_powerlaw_exponent(run_in_tmpdir, model, n):
+    """Test exponent -1 (1/E spectrum) and a non-integer exponent."""
+    a, b = 2.0, 20.0
+    if n == -1.0:
+        exp_mean = (b - a)/np.log(b/a)
+    else:
+        exp_mean = (n+1)*(b**(n+2) - a**(n+2))/((n+2)*(b**(n+1) - a**(n+1)))
+
+    energy_dist = openmc.stats.PowerLaw(a, b, n)
+    model.settings.source[0].energy = energy_dist
+    particles = model.sample_external_source(10_000)
+    energies = np.array([p.E for p in particles])
+    assert_sample_mean(energies, exp_mean)
+
+    # Sample from biased distribution
+    energy_dist.bias = openmc.stats.PowerLaw(a, b, 1.0)
+    particles = model.sample_external_source(10_000)
+    energies = np.array([p.E for p in particles])
+    weights = np.array([p.wgt for p in particles])
+    assert_sample_mean(weights, 1.0)
+    assert_sample_mean(energies * weights, exp_mean)
+    assert np.any(weights != 1.0)
+
+
+@pytest.mark.flaky(reruns=1)
 def test_maxwell(run_in_tmpdir, model):
     """Test Maxwell distribution sampling via C++ routines."""
     theta = 1.2895e6

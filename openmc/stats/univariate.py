@@ -713,7 +713,8 @@ class PowerLaw(Univariate):
     Parameters
     ----------
     a : float, optional
-        Lower bound of the sampling interval. Defaults to zero.
+        Lower bound of the sampling interval. Must be positive if n <= -1.
+        Defaults to zero.
     b : float, optional
         Upper bound of the sampling interval. Defaults to unity.
     n : float, optional
@@ -743,6 +744,9 @@ class PowerLaw(Univariate):
         if a >= b:
             raise ValueError(
                 "Lower bound of sampling interval must be less than upper bound.")
+        if a == 0 and n <= -1:
+            raise ValueError("Lower bound of sampling interval must be "
+                             "positive if n <= -1.")
         self.a = a
         self.b = b
         self.n = n
@@ -792,12 +796,17 @@ class PowerLaw(Univariate):
         rng = np.random.RandomState(seed)
         xi = rng.random(n_samples)
         pwr = self.n + 1
+        if pwr == 0:
+            return self.a * (self.b/self.a)**xi
         offset = self.a**pwr
         span = self.b**pwr - offset
         return np.power(offset + xi * span, 1/pwr)
 
     def evaluate(self, x):
-        c = (self.n + 1)/(self.b**(self.n + 1) - self.a**(self.n + 1))
+        if self.n == -1:
+            c = 1/log(self.b/self.a)
+        else:
+            c = (self.n + 1)/(self.b**(self.n + 1) - self.a**(self.n + 1))
         return np.where((self.a <= x) & (x <= self.b), c * np.abs(x)**self.n, 0.0)
 
     def to_xml_element(self, element_name: str):

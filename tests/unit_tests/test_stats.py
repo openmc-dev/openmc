@@ -203,6 +203,22 @@ def test_powerlaw():
 
 
 @pytest.mark.flaky(reruns=1)
+def test_powerlaw_log():
+    # For n = -1 the PDF is 1/(x log(b/a))
+    a, b = 2.0, 20.0
+    d = openmc.stats.PowerLaw(a, b, -1.0)
+    x = np.array([1.0, 4.0, 10.0, 30.0])
+    c = 1/np.log(b/a)
+    assert d.evaluate(x) == pytest.approx([0.0, c/4.0, c/10.0, 0.0])
+    samples, _ = d.sample(100_000)
+    assert_sample_mean(samples, (b - a)/np.log(b/a))
+
+    # The PDF cannot be normalized down to zero
+    with pytest.raises(ValueError):
+        openmc.stats.PowerLaw(0.0, 1.0, -1.0)
+
+
+@pytest.mark.flaky(reruns=1)
 def test_maxwell():
     theta = 1.2895e6
     d = openmc.stats.Maxwell(theta)

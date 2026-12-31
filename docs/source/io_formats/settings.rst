@@ -1248,7 +1248,8 @@ variable and whose sub-elements/attributes are as follows:
   For a "powerlaw" distribution, ``parameters`` should be given as three real
   numbers :math:`a` and :math:`b` that define the interval :math:`[a,b]` over
   which random variates are sampled and :math:`n` that defines the exponent of
-  the probability distribution :math:`p(x)=c x^n`
+  the probability distribution :math:`p(x)=c x^n`. If :math:`n \le -1`,
+  :math:`a` must be positive.
 
   For a "discrete" or "tabular" distribution, ``parameters`` provides the
   :math:`(x,p)` pairs defining the discrete/tabular distribution. All :math:`x`

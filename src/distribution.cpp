@@ -290,8 +290,13 @@ PowerLaw::PowerLaw(pugi::xml_node node)
   const double b = params.at(1);
   const double n = params.at(2);
 
-  offset_ = std::pow(a, n + 1);
-  span_ = std::pow(b, n + 1) - offset_;
+  if (a <= 0.0 && n <= -1.0) {
+    fatal_error("PowerLaw distribution with an exponent of -1 or less must "
+                "have a positive lower bound.");
+  }
+
+  offset_ = n == -1 ? std::log(a) : std::pow(a, n + 1);
+  span_ = (n == -1 ? std::log(b) : std::pow(b, n + 1)) - offset_;
   ninv_ = 1 / (n + 1);
 
   read_bias_from_xml(node);
@@ -304,15 +309,14 @@ double PowerLaw::evaluate(double x) const
   } else if (x >= b()) {
     return 0.0;
   } else {
-    int pwr = n() + 1;
-    double norm = pwr / span_;
+    double norm = (is_log() ? 1.0 : n() + 1) / span_;
     return norm * std::pow(std::fabs(x), n());
   }
 }
 
 double PowerLaw::sample_unbiased(uint64_t* seed) const
 {
-  return std::pow(offset_ + prn(seed) * span_, ninv_);
+  return invert(offset_ + prn(seed) * span_);
 }
 
 //==============================================================================

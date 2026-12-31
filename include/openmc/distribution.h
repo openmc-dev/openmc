@@ -185,7 +185,8 @@ class PowerLaw : public Distribution {
 public:
   explicit PowerLaw(pugi::xml_node node);
   PowerLaw(double a, double b, double n)
-    : offset_ {std::pow(a, n + 1)}, span_ {std::pow(b, n + 1) - offset_},
+    : offset_ {n == -1 ? std::log(a) : std::pow(a, n + 1)},
+      span_ {(n == -1 ? std::log(b) : std::pow(b, n + 1)) - offset_},
       ninv_ {1 / (n + 1)} {};
 
   //! Evaluate probability density, f(x), at a point
@@ -193,8 +194,8 @@ public:
   //! \return f(x)
   double evaluate(double x) const override;
 
-  double a() const { return std::pow(offset_, ninv_); }
-  double b() const { return std::pow(offset_ + span_, ninv_); }
+  double a() const { return invert(offset_); }
+  double b() const { return invert(offset_ + span_); }
   double n() const { return 1 / ninv_ - 1; }
 
 protected:
@@ -204,10 +205,19 @@ protected:
   double sample_unbiased(uint64_t* seed) const override;
 
 private:
+  //! Whether n = -1, for which the integral of x^n is a logarithm
+  bool is_log() const { return std::isinf(ninv_); }
+
+  //! Get x from x^(n+1), or from log(x) if n = -1
+  double invert(double y) const
+  {
+    return is_log() ? std::exp(y) : std::pow(y, ninv_);
+  }
+
   //! Store processed values in object to allow for faster sampling
-  double offset_; //!< a^(n+1)
-  double span_;   //!< b^(n+1) - a^(n+1)
-  double ninv_;   //!< 1/(n+1)
+  double offset_; //!< a^(n+1), or log(a) if n = -1
+  double span_;   //!< b^(n+1) - a^(n+1), or log(b) - log(a) if n = -1
+  double ninv_;   //!< 1/(n+1), infinite if n = -1
 };
 
 //==============================================================================

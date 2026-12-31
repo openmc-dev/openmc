@@ -148,6 +148,32 @@ TEMPLATE_TEST_CASE("Combining multigroup data with different multiplicities",
   check_sample_weights(combined, 1, 1.4);
 }
 
+TEST_CASE(
+  "Combining histogram data does not depend on the bin width", "[scattdata]")
+{
+  // Four bins have a width of 0.5, so a bin integral differs from a density.
+  openmc::tensor::Tensor<int> gmin({1}, 0);
+  openmc::tensor::Tensor<int> gmax({1}, 0);
+  double_2dvec multiplicity(1);
+  multiplicity[0] = {1.0};
+  double_3dvec coefficients(1);
+  coefficients[0].push_back({0.1, 0.2, 0.3, 0.4});
+
+  openmc::ScattDataHistogram data;
+  data.init(gmin, gmax, multiplicity, coefficients);
+  openmc::ScattDataHistogram combined;
+  combined.combine({&data}, {2.0});
+
+  CHECK_THAT(
+    data.get_xs(MgxsType::SCATTER, 0, nullptr, nullptr), WithinAbs(1.0, 1e-12));
+  CHECK_THAT(combined.get_xs(MgxsType::SCATTER, 0, nullptr, nullptr),
+    WithinAbs(2.0, 1e-12));
+  for (double mu : {-0.75, -0.25, 0.25, 0.75}) {
+    CHECK_THAT(
+      combined.calc_f(0, 0, mu), WithinAbs(data.calc_f(0, 0, mu), 1e-12));
+  }
+}
+
 TEST_CASE("Legendre to tabular conversion preserves variable multiplicity",
   "[scattdata]")
 {

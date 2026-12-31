@@ -586,8 +586,9 @@ tensor::Tensor<double> ScattDataHistogram::get_matrix(size_t max_order)
     for (int i_gout = 0; i_gout < energy[gin].size(); i_gout++) {
       int gout = i_gout + gmin[gin];
       for (int l = 0; l < order_dim; l++) {
+        // init() expects the integral over each bin, but fmu is a density
         matrix(gin, gout, l) =
-          scattxs[gin] * energy[gin][i_gout] * fmu[gin][i_gout][l];
+          scattxs[gin] * energy[gin][i_gout] * fmu[gin][i_gout][l] * dmu;
       }
     }
   }

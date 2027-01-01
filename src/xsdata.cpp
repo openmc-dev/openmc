@@ -646,22 +646,23 @@ void XsData::combine(
               chi_prompt(a, gin, gout) +=
                 scalar * pnf_sum(a) * that->chi_prompt(a, gin, gout);
       }
-      // Accumulate chi_delayed weighted by total delayed nu-fission
-      // (summed over energy groups) for this constituent
+      // Accumulate chi_delayed and decay_rate weighted by total delayed
+      // nu-fission (summed over energy groups) for this constituent
       {
         auto dnf_sum = that->delayed_nu_fission.sum(2);
         size_t n_ang = chi_delayed.shape(0);
         size_t n_dg = chi_delayed.shape(1);
         size_t n_g = chi_delayed.shape(2);
         for (size_t a = 0; a < n_ang; a++)
-          for (size_t d = 0; d < n_dg; d++)
+          for (size_t d = 0; d < n_dg; d++) {
+            decay_rate(a, d) += scalar * dnf_sum(a, d) * that->decay_rate(a, d);
             for (size_t gin = 0; gin < n_g; gin++)
               for (size_t gout = 0; gout < n_g; gout++)
                 chi_delayed(a, d, gin, gout) +=
                   scalar * dnf_sum(a, d) * that->chi_delayed(a, d, gin, gout);
+          }
       }
     }
-    decay_rate += scalar * that->decay_rate;
   }
 
   // Normalize chi_prompt so it sums to 1 over outgoing groups
@@ -685,6 +686,15 @@ void XsData::combine(
           tensor::View<double> row = chi_delayed.slice(a, d, gin);
           row /= row.sum();
         }
+  }
+
+  // Normalize decay_rate by the combined delayed nu-fission
+  if (!delayed_nu_fission.empty()) {
+    auto dnf_sum = delayed_nu_fission.sum(2);
+    for (size_t a = 0; a < decay_rate.shape(0); a++)
+      for (size_t d = 0; d < decay_rate.shape(1); d++)
+        if (dnf_sum(a, d) > 0.0)
+          decay_rate(a, d) /= dnf_sum(a, d);
   }
 
   // Allow the ScattData object to combine itself

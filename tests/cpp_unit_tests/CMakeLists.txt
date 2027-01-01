@@ -15,6 +15,7 @@ set(TEST_NAMES
   test_scattdata
   test_surface
   test_tensor
+  test_xsdata
   test_geometry
   # Add additional unit test files here
 )
